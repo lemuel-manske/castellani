@@ -12,11 +12,13 @@ interface PublicationLedger {
   recordPublicationDecision(
     identity: PublicationIdentity,
     messageId: string,
+    outboxEntries?: readonly OutboxEntry[],
   ): Promise<void>;
 
   recordReplayPublished(
     identity: PublicationIdentity,
     messageId: string,
+    outboxEntries?: readonly OutboxEntry[],
   ): Promise<void>;
 
   recordCompensationDecision(

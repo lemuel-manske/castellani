@@ -15,6 +15,7 @@ import {
   recordPublicationDecisionQuery,
   recordReplayPublishedQuery,
 } from "./publication-ledger-queries.js";
+import { outboxEntriesMatch } from "./outbox-queries.js";
 import { isConditionalCheckFailure } from "./error-handling.js";
 
 class DynamoDBPublicationLedger implements PublicationLedger {
@@ -30,13 +31,19 @@ class DynamoDBPublicationLedger implements PublicationLedger {
   async recordPublicationDecision(
     identity: PublicationIdentity,
     messageId: string,
+    outboxEntries: readonly OutboxEntry[] = [],
   ): Promise<void> {
     const facts = await this.get(identity.archiveId);
 
     recordPublicationDecision(facts, identity);
 
     try {
-      await recordPublicationDecisionQuery(this.client, identity, messageId);
+      await recordPublicationDecisionQuery(
+        this.client,
+        identity,
+        messageId,
+        outboxEntries,
+      );
     } catch (error) {
       if (!isConditionalCheckFailure(error)) {
         throw error;
@@ -44,26 +51,32 @@ class DynamoDBPublicationLedger implements PublicationLedger {
 
       const current = await this.get(identity.archiveId);
 
-      if (recordPublicationDecision(current, identity) === current) {
-        return;
-      }
+      recordPublicationDecision(current, identity);
 
-      throw new PublicationConflictError(
-        "publication state changed concurrently; retry the operation",
-      );
+      if (!(await outboxEntriesMatch(this.client, outboxEntries))) {
+        throw new PublicationConflictError(
+          "publication acknowledgement was not durably recorded",
+        );
+      }
     }
   }
 
   async recordReplayPublished(
     identity: PublicationIdentity,
     messageId: string,
+    outboxEntries: readonly OutboxEntry[] = [],
   ): Promise<void> {
     const facts = await this.get(identity.archiveId);
 
     recordReplayPublished(facts, identity);
 
     try {
-      await recordReplayPublishedQuery(this.client, identity, messageId);
+      await recordReplayPublishedQuery(
+        this.client,
+        identity,
+        messageId,
+        outboxEntries,
+      );
     } catch (error) {
       if (!isConditionalCheckFailure(error)) {
         throw error;
@@ -71,13 +84,13 @@ class DynamoDBPublicationLedger implements PublicationLedger {
 
       const current = await this.get(identity.archiveId);
 
-      if (recordReplayPublished(current, identity) === current) {
-        return;
-      }
+      recordReplayPublished(current, identity);
 
-      throw new PublicationConflictError(
-        "publication state changed concurrently; retry the operation",
-      );
+      if (!(await outboxEntriesMatch(this.client, outboxEntries))) {
+        throw new PublicationConflictError(
+          "publication acknowledgement was not durably recorded",
+        );
+      }
     }
   }
 

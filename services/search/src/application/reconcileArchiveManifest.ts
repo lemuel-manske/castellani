@@ -2,20 +2,24 @@ import {
   reconcileManifest,
   type ManifestReconciliation,
   type ManifestSnapshot,
+  type SnapshotLedgerEntry,
 } from "../domain/index.js";
 
 import type { IndexingLedger } from "../ports/indexing-ledger.js";
 
 async function reconcileArchiveManifest(
-  archiveId: string,
   snapshots: readonly ManifestSnapshot[],
   ledger: IndexingLedger,
 ): Promise<ManifestReconciliation> {
-  if (!archiveId) {
-    throw new Error("archiveId must not be empty");
-  }
+  const entries: SnapshotLedgerEntry[] = [];
 
-  const entries = await ledger.listByArchive(archiveId);
+  for (const snapshot of snapshots) {
+    const entry = await ledger.get(snapshot.snapshotId);
+
+    if (entry !== undefined) {
+      entries.push(entry);
+    }
+  }
 
   return reconcileManifest(snapshots, entries);
 }

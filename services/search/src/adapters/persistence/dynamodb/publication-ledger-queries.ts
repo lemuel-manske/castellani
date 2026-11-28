@@ -3,7 +3,10 @@ import {
   TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
-import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import type {
+  DynamoDBDocumentClient,
+  TransactWriteCommandInput,
+} from "@aws-sdk/lib-dynamodb";
 
 import {
   emptyPublicationFacts,
@@ -16,6 +19,12 @@ import { OUTBOX_STATE } from "../../../ports/outbox.js";
 import type { OutboxEntry } from "../../../ports/outbox.js";
 
 import { OUTBOX, PUBLICATION_LEDGER } from "../../../topology/tables.js";
+
+import { outboxPut } from "./outbox-queries.js";
+
+type TransactionUpdate = NonNullable<
+  NonNullable<TransactWriteCommandInput["TransactItems"]>[number]["Update"]
+>;
 
 interface PublicationLedgerItem {
   publicationDecision?: string;
@@ -46,62 +55,85 @@ async function getPublicationFacts(
   return factsFromItem(await getPublicationEntry(client, archiveId));
 }
 
+async function recordUpdateWithOutbox(
+  client: DynamoDBDocumentClient,
+  update: TransactionUpdate,
+  outboxEntries: readonly OutboxEntry[],
+): Promise<void> {
+  if (outboxEntries.length === 0) {
+    await client.send(new UpdateCommand(update));
+
+    return;
+  }
+
+  await client.send(
+    new TransactWriteCommand({
+      TransactItems: [
+        { Update: update },
+        ...outboxEntries.map((entry) => outboxPut(entry)),
+      ],
+    }),
+  );
+}
+
 async function recordPublicationDecisionQuery(
   client: DynamoDBDocumentClient,
   identity: PublicationIdentity,
   messageId: string,
+  outboxEntries: readonly OutboxEntry[],
 ): Promise<void> {
-  await client.send(
-    new UpdateCommand({
-      TableName: PUBLICATION_LEDGER,
-      Key: { archiveId: identity.archiveId },
-      UpdateExpression:
-        "SET #publication = :identity, #processed = list_append(if_not_exists(#processed, :empty), :messages)",
-      ConditionExpression:
-        "attribute_not_exists(#compensation) AND (attribute_not_exists(#replay) OR #replay = :identity) AND (attribute_not_exists(#publication) OR #publication = :identity) AND (attribute_not_exists(#processed) OR NOT contains(#processed, :message))",
-      ExpressionAttributeNames: {
-        "#publication": "publicationDecision",
-        "#replay": "replayPublication",
-        "#compensation": "compensationDecision",
-        "#processed": "processedMessageIds",
-      },
-      ExpressionAttributeValues: {
-        ":identity": serializeFact(identity),
-        ":empty": [],
-        ":messages": [messageId],
-        ":message": messageId,
-      },
-    }),
-  );
+  const update: TransactionUpdate = {
+    TableName: PUBLICATION_LEDGER,
+    Key: { archiveId: identity.archiveId },
+    UpdateExpression:
+      "SET #publication = :identity, #processed = list_append(if_not_exists(#processed, :empty), :messages)",
+    ConditionExpression:
+      "attribute_not_exists(#compensation) AND (attribute_not_exists(#replay) OR #replay = :identity) AND (attribute_not_exists(#publication) OR #publication = :identity) AND (attribute_not_exists(#processed) OR NOT contains(#processed, :message))",
+    ExpressionAttributeNames: {
+      "#publication": "publicationDecision",
+      "#replay": "replayPublication",
+      "#compensation": "compensationDecision",
+      "#processed": "processedMessageIds",
+    },
+    ExpressionAttributeValues: {
+      ":identity": serializeFact(identity),
+      ":empty": [],
+      ":messages": [messageId],
+      ":message": messageId,
+    },
+  };
+
+  await recordUpdateWithOutbox(client, update, outboxEntries);
 }
 
 async function recordReplayPublishedQuery(
   client: DynamoDBDocumentClient,
   identity: PublicationIdentity,
   messageId: string,
+  outboxEntries: readonly OutboxEntry[],
 ): Promise<void> {
-  await client.send(
-    new UpdateCommand({
-      TableName: PUBLICATION_LEDGER,
-      Key: { archiveId: identity.archiveId },
-      UpdateExpression:
-        "SET #replay = :identity, #processed = list_append(if_not_exists(#processed, :empty), :messages)",
-      ConditionExpression:
-        "attribute_not_exists(#compensation) AND (attribute_not_exists(#publication) OR #publication = :identity) AND (attribute_not_exists(#replay) OR #replay = :identity) AND (attribute_not_exists(#processed) OR NOT contains(#processed, :message))",
-      ExpressionAttributeNames: {
-        "#publication": "publicationDecision",
-        "#replay": "replayPublication",
-        "#compensation": "compensationDecision",
-        "#processed": "processedMessageIds",
-      },
-      ExpressionAttributeValues: {
-        ":identity": serializeFact(identity),
-        ":empty": [],
-        ":messages": [messageId],
-        ":message": messageId,
-      },
-    }),
-  );
+  const update: TransactionUpdate = {
+    TableName: PUBLICATION_LEDGER,
+    Key: { archiveId: identity.archiveId },
+    UpdateExpression:
+      "SET #replay = :identity, #processed = list_append(if_not_exists(#processed, :empty), :messages)",
+    ConditionExpression:
+      "attribute_not_exists(#compensation) AND (attribute_not_exists(#publication) OR #publication = :identity) AND (attribute_not_exists(#replay) OR #replay = :identity) AND (attribute_not_exists(#processed) OR NOT contains(#processed, :message))",
+    ExpressionAttributeNames: {
+      "#publication": "publicationDecision",
+      "#replay": "replayPublication",
+      "#compensation": "compensationDecision",
+      "#processed": "processedMessageIds",
+    },
+    ExpressionAttributeValues: {
+      ":identity": serializeFact(identity),
+      ":empty": [],
+      ":messages": [messageId],
+      ":message": messageId,
+    },
+  };
+
+  await recordUpdateWithOutbox(client, update, outboxEntries);
 }
 
 async function recordCompensationDecisionTransaction(

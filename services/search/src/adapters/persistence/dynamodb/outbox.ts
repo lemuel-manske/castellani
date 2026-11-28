@@ -15,6 +15,7 @@ import { OUTBOX } from "../../../topology/tables.js";
 import { stringValue } from "../../../utils/index.js";
 
 import { isConditionalCheckFailure } from "./error-handling.js";
+import { outboxUpdate } from "./outbox-queries.js";
 
 const SCAN_LIMIT = 50;
 
@@ -54,6 +55,10 @@ class DynamoDBOutbox implements Outbox {
     );
 
     return entryFromItem(response.Item);
+  }
+
+  async record(entry: OutboxEntry): Promise<void> {
+    await this.client.send(new UpdateCommand(outboxUpdate(entry)));
   }
 
   async claim(

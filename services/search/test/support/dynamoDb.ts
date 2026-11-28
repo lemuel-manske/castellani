@@ -46,6 +46,7 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
     ledger,
     publicationLedger,
     manifestLedger,
+    outbox,
 
     async getIndexingEntry(
       snapshotId: string,
@@ -82,6 +83,20 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
         new GetCommand({
           TableName: MANIFEST_LEDGER,
           Key: { archiveId, snapshotId: "!manifest" },
+          ConsistentRead: true,
+        }),
+      );
+
+      return response.Item;
+    },
+
+    async getOutboxEntry(
+      messageId: string,
+    ): Promise<Record<string, unknown> | undefined> {
+      const response = await documentClient.send(
+        new GetCommand({
+          TableName: OUTBOX,
+          Key: { messageId },
           ConsistentRead: true,
         }),
       );

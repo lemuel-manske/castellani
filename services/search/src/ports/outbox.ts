@@ -20,6 +20,8 @@ interface ClaimedOutboxMessage extends OutboxEntry {
 interface Outbox {
   get(messageId: string): Promise<OutboxEntry | undefined>;
 
+  record(entry: OutboxEntry): Promise<void>;
+
   claim(
     leaseDurationSeconds: number,
   ): Promise<ClaimedOutboxMessage | undefined>;

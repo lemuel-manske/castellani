@@ -1,14 +1,10 @@
-import { GetCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import type {
-  DynamoDBDocumentClient,
-  QueryCommandInput,
-} from "@aws-sdk/lib-dynamodb";
+import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 
 import {
   INDEXING_OUTCOME,
   INDEXING_REASON_CODE,
   type IndexingOutcome,
-  type SnapshotLedgerEntry,
   type TerminalIndexingOutcome,
 } from "../../../domain/index.js";
 
@@ -136,44 +132,6 @@ async function exhaustIndexingEntry(
   );
 }
 
-async function listIndexingEntriesByArchive(
-  client: DynamoDBDocumentClient,
-  archiveId: string,
-): Promise<SnapshotLedgerEntry[]> {
-  const entries: SnapshotLedgerEntry[] = [];
-  let lastEvaluatedKey: QueryCommandInput["ExclusiveStartKey"];
-
-  do {
-    const response = await client.send(
-      new QueryCommand({
-        TableName: INDEXING_LEDGER,
-        IndexName: "archiveId-snapshotId-index",
-        KeyConditionExpression: "#archive = :archive",
-        ProjectionExpression: "#snapshot, #state",
-        ExpressionAttributeNames: {
-          "#archive": "archiveId",
-          "#snapshot": "snapshotId",
-          "#state": "state",
-        },
-        ExpressionAttributeValues: { ":archive": archiveId },
-        ...(lastEvaluatedKey === undefined
-          ? {}
-          : { ExclusiveStartKey: lastEvaluatedKey }),
-      }),
-    );
-
-    entries.push(
-      ...(response.Items ?? []).map((item) => ({
-        snapshotId: String(item.snapshotId),
-        outcome: item.state as IndexingOutcome,
-      })),
-    );
-    lastEvaluatedKey = response.LastEvaluatedKey;
-  } while (lastEvaluatedKey !== undefined);
-
-  return entries;
-}
-
 async function getIndexingEntry(
   client: DynamoDBDocumentClient,
   snapshotId: string,
@@ -265,6 +223,5 @@ export {
   completeIndexingEntry,
   exhaustIndexingEntry,
   getIndexingEntry,
-  listIndexingEntriesByArchive,
   releaseIndexingEntry,
 };

@@ -1,3 +1,5 @@
+import type { OutboxEntry } from "./outbox.js";
+
 interface ArchiveManifest {
   archiveId: string;
   manifestDigest: string;
@@ -6,7 +8,13 @@ interface ArchiveManifest {
 }
 
 interface ManifestLedger {
-  record(manifest: ArchiveManifest, messageId: string): Promise<void>;
+  get(archiveId: string): Promise<ArchiveManifest | undefined>;
+
+  record(
+    manifest: ArchiveManifest,
+    messageId: string,
+    outboxEntries?: readonly OutboxEntry[],
+  ): Promise<void>;
 
   contains(
     archiveId: string,

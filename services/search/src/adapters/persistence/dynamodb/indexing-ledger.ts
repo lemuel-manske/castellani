@@ -20,7 +20,6 @@ import {
   completeIndexingEntry,
   exhaustIndexingEntry,
   getIndexingEntry,
-  listIndexingEntriesByArchive,
   releaseIndexingEntry,
 } from "./indexing-ledger-queries.js";
 import { isConditionalCheckFailure } from "./error-handling.js";
@@ -29,6 +28,16 @@ const DEFAULT_MAX_ATTEMPTS = 5;
 
 class DynamoDBIndexingLedger implements IndexingLedger {
   constructor(private readonly client: DynamoDBDocumentClient) {}
+
+  async get(snapshotId: string): Promise<SnapshotLedgerEntry | undefined> {
+    const item = await getIndexingEntry(this.client, snapshotId);
+
+    if (item === undefined || item.state === undefined) {
+      return undefined;
+    }
+
+    return { snapshotId, outcome: item.state };
+  }
 
   async claim(
     archiveId: string,
@@ -164,14 +173,6 @@ class DynamoDBIndexingLedger implements IndexingLedger {
         leaseUntil: item.leaseUntil ?? now,
       };
     }
-  }
-
-  async listByArchive(archiveId: string): Promise<SnapshotLedgerEntry[]> {
-    if (!archiveId) {
-      throw new Error("archiveId must not be empty");
-    }
-
-    return listIndexingEntriesByArchive(this.client, archiveId);
   }
 
   async complete(

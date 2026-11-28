@@ -1,0 +1,81 @@
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
+import type {
+  DynamoDBDocumentClient,
+  TransactWriteCommandInput,
+} from "@aws-sdk/lib-dynamodb";
+
+import { OUTBOX_STATE } from "../../../ports/outbox.js";
+import type { OutboxEntry } from "../../../ports/outbox.js";
+
+import { OUTBOX } from "../../../topology/tables.js";
+
+type TransactionUpdate = NonNullable<
+  NonNullable<TransactWriteCommandInput["TransactItems"]>[number]["Update"]
+>;
+
+type TransactWriteItem = NonNullable<
+  TransactWriteCommandInput["TransactItems"]
+>[number];
+
+function outboxUpdate(entry: OutboxEntry): TransactionUpdate {
+  return {
+    TableName: OUTBOX,
+    Key: { messageId: entry.messageId },
+    UpdateExpression:
+      "SET #correlation = if_not_exists(#correlation, :correlation), #type = if_not_exists(#type, :type), #occurred = if_not_exists(#occurred, :occurred), #envelope = if_not_exists(#envelope, :envelope), #cleanup = if_not_exists(#cleanup, :cleanup), #state = if_not_exists(#state, :state), #attempts = if_not_exists(#attempts, :zero), #created = if_not_exists(#created, :occurred)",
+    ConditionExpression:
+      "attribute_not_exists(messageId) OR (#type = :type AND #correlation = :correlation)",
+    ExpressionAttributeNames: {
+      "#correlation": "correlationId",
+      "#type": "type",
+      "#occurred": "occurredAt",
+      "#envelope": "envelope",
+      "#cleanup": "cleanupRequired",
+      "#state": "state",
+      "#attempts": "attempts",
+      "#created": "createdAt",
+    },
+    ExpressionAttributeValues: {
+      ":correlation": entry.correlationId,
+      ":type": entry.type,
+      ":occurred": entry.occurredAt,
+      ":envelope": entry.envelope,
+      ":cleanup": entry.cleanupRequired,
+      ":state": OUTBOX_STATE.PENDING,
+      ":zero": 0,
+    },
+  };
+}
+
+function outboxPut(entry: OutboxEntry): TransactWriteItem {
+  return { Update: outboxUpdate(entry) };
+}
+
+async function outboxEntriesMatch(
+  client: DynamoDBDocumentClient,
+  entries: readonly OutboxEntry[],
+): Promise<boolean> {
+  for (const entry of entries) {
+    const response = await client.send(
+      new GetCommand({
+        TableName: OUTBOX,
+        Key: { messageId: entry.messageId },
+        ConsistentRead: true,
+      }),
+    );
+
+    const stored = response.Item;
+
+    if (
+      stored === undefined ||
+      stored["type"] !== entry.type ||
+      stored["correlationId"] !== entry.correlationId
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export { outboxEntriesMatch, outboxPut, outboxUpdate };

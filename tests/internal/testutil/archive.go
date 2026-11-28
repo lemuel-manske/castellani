@@ -85,6 +85,80 @@ func WaitForArchiveStatus(
 	return status
 }
 
+func WaitForArchiveSearchProgress(
+	t *testing.T,
+	url string,
+	status string,
+	indexed int,
+	expected int,
+	timeout time.Duration,
+) contracts.ArchiveStatus {
+	t.Helper()
+
+	var archive contracts.ArchiveStatus
+
+	require.Eventually(
+		t,
+		func() bool {
+			response := Get(t, url)
+
+			if response.Status != http.StatusOK {
+				return false
+			}
+
+			archive = Decode[contracts.ArchiveStatus](t, response)
+
+			return archive.Search.Status == status &&
+				archive.Search.Indexed == indexed &&
+				archive.Search.Expected == expected
+		},
+		timeout,
+		500*time.Millisecond,
+		"archive search did not reach %s with indexed=%d expected=%d",
+		status,
+		indexed,
+		expected,
+	)
+
+	return archive
+}
+
+func WaitForArchiveSearchIndexed(
+	t *testing.T,
+	url string,
+	indexed int,
+	expected int,
+	timeout time.Duration,
+) contracts.ArchiveStatus {
+	t.Helper()
+
+	var archive contracts.ArchiveStatus
+
+	require.Eventually(
+		t,
+		func() bool {
+			response := Get(t, url)
+
+			if response.Status != http.StatusOK {
+				return false
+			}
+
+			archive = Decode[contracts.ArchiveStatus](t, response)
+
+			return archive.Search.Indexed == indexed &&
+				archive.Search.Expected == expected &&
+				archive.Search.Status != "PENDING"
+		},
+		timeout,
+		500*time.Millisecond,
+		"archive search did not report indexed=%d expected=%d",
+		indexed,
+		expected,
+	)
+
+	return archive
+}
+
 func WaitForArchiveStatusProgression(
 	t *testing.T,
 	url string,

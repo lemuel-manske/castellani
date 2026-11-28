@@ -4,18 +4,39 @@ import type {
   ArchiveManifest,
   ManifestLedger,
 } from "../../../ports/manifest-ledger.js";
+import type { OutboxEntry } from "../../../ports/outbox.js";
 import {
   getMetadata,
   getSnapshotDigest,
   putMetadata,
   putSnapshot,
 } from "./manifest-ledger-queries.js";
+import { outboxEntriesMatch } from "./outbox-queries.js";
 import { isConditionalCheckFailure } from "./error-handling.js";
 
 class DynamoDBManifestLedger implements ManifestLedger {
   constructor(private readonly client: DynamoDBDocumentClient) {}
 
-  async record(manifest: ArchiveManifest, messageId: string): Promise<void> {
+  async get(archiveId: string): Promise<ArchiveManifest | undefined> {
+    const metadata = await getMetadata(this.client, archiveId);
+
+    if (metadata === null || metadata.snapshotIds === undefined) {
+      return undefined;
+    }
+
+    return {
+      archiveId,
+      manifestDigest: metadata.manifestDigest,
+      collectionId: metadata.collectionId,
+      snapshotIds: metadata.snapshotIds,
+    };
+  }
+
+  async record(
+    manifest: ArchiveManifest,
+    messageId: string,
+    outboxEntries: readonly OutboxEntry[] = [],
+  ): Promise<void> {
     if (
       !manifest.archiveId ||
       !manifest.manifestDigest ||
@@ -42,7 +63,7 @@ class DynamoDBManifestLedger implements ManifestLedger {
     }
 
     try {
-      await putMetadata(this.client, manifest, messageId);
+      await putMetadata(this.client, manifest, messageId, outboxEntries);
     } catch (error) {
       if (!isConditionalCheckFailure(error)) {
         throw error;
@@ -50,11 +71,16 @@ class DynamoDBManifestLedger implements ManifestLedger {
 
       const metadata = await getMetadata(this.client, manifest.archiveId);
 
+      const entriesRecorded = await outboxEntriesMatch(
+        this.client,
+        outboxEntries,
+      );
+
       if (
         metadata?.manifestDigest !== manifest.manifestDigest ||
         metadata.collectionId !== manifest.collectionId ||
         metadata.snapshotCount !== manifest.snapshotIds.length ||
-        !metadata.processedMessageIds?.includes(messageId)
+        (!metadata.processedMessageIds?.includes(messageId) && !entriesRecorded)
       ) {
         throw new PublicationConflictError(
           "archive manifest changed concurrently; retry the operation",
@@ -72,6 +98,8 @@ class DynamoDBManifestLedger implements ManifestLedger {
 
     if (
       !metadata ||
+      metadata.snapshotIds === undefined ||
+      !metadata.snapshotIds.includes(snapshotId) ||
       (collectionId !== undefined && metadata.collectionId !== collectionId)
     )
       return false;

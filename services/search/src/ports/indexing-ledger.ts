@@ -45,6 +45,8 @@ class IndexingIdentityConflictError extends Error {
 }
 
 interface IndexingLedger {
+  get(snapshotId: string): Promise<SnapshotLedgerEntry | undefined>;
+
   claim(
     archiveId: string,
     snapshotId: string,
@@ -60,8 +62,6 @@ interface IndexingLedger {
   ): Promise<void>;
 
   release(claim: SnapshotClaim, reason: string): Promise<void>;
-
-  listByArchive(archiveId: string): Promise<SnapshotLedgerEntry[]>;
 }
 
 export { IndexingClaimLostError, IndexingIdentityConflictError };
