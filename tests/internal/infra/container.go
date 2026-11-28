@@ -67,8 +67,8 @@ func (c Container) Stop(ctx context.Context, timeout time.Duration) error {
 		ctx,
 		c.id,
 		dockertypes.StopOptions{
-		Timeout: &seconds,
-	},
+			Timeout: &seconds,
+		},
 	)
 }
 

@@ -24,4 +24,6 @@
 
 - Keep restartable services on suite-owned fixed host ports; only scaled services may use ephemeral ports.
 
+- Keep `pull_policy: build` on every locally built service in `tests/compose.yaml` so the suite runs current source instead of a stale image.
+
 - Treat the capture-worker replica count as a suite-wide constant; do not rescale it from individual tests.

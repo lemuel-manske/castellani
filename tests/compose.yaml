@@ -11,7 +11,12 @@ services:
       timeout: 2s
       retries: 15
 
+  coordinator:
+    pull_policy: build
+
   capture-worker:
+    pull_policy: build
+
     deploy:
       replicas: 3
 
@@ -21,3 +26,12 @@ services:
     depends_on:
       fixture-site:
         condition: service_healthy
+
+  capture-login:
+    pull_policy: build
+
+  search:
+    pull_policy: build
+
+  gateway:
+    pull_policy: build

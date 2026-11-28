@@ -5,17 +5,24 @@ from mypy_boto3_s3.client import S3Client
 from adapters.artifacts.s3 import S3ArtifactStore
 from adapters.persistence.dynamodb.finalize import DynamoDBArchiveFinalizationRepository
 from application.capture.archive_finalization import ArchiveManifestFinalizer
-from ports.capture import CrawlFinalizer
+from ports.capture import ArchiveFinalizationRepository, CrawlFinalizer
 from ports.clock import Clock
 
 
 @pytest.fixture
-def manifest_finalizer(
+def finalization_repository(
     dynamodb: DynamoDBClient,
-    s3: S3Client,
     clock: Clock,
+) -> ArchiveFinalizationRepository:
+    return DynamoDBArchiveFinalizationRepository(dynamodb, clock=clock)
+
+
+@pytest.fixture
+def manifest_finalizer(
+    finalization_repository: ArchiveFinalizationRepository,
+    s3: S3Client,
 ) -> CrawlFinalizer:
     return ArchiveManifestFinalizer(
-        repository=DynamoDBArchiveFinalizationRepository(dynamodb, clock=clock),
+        repository=finalization_repository,
         artifacts=S3ArtifactStore(s3),
     )

@@ -37,21 +37,21 @@ func TestArchive_OutboxDrainsAfterBrokerOutage(t *testing.T) {
 		t,
 		services.RabbitMQ,
 		func() {
-		response := testutil.Post(
-			t,
-			services.Gateway.URL("/archives"),
-			requestBody,
-			headers,
-		)
+			response := testutil.Post(
+				t,
+				services.Gateway.URL("/archives"),
+				requestBody,
+				headers,
+			)
 
-		require.Equal(
-			t,
-			http.StatusAccepted,
-			response.Status,
-		)
+			require.Equal(
+				t,
+				http.StatusAccepted,
+				response.Status,
+			)
 
-		accepted = testutil.Decode[contracts.ArchiveAccepted](t, response)
-	},
+			accepted = testutil.Decode[contracts.ArchiveAccepted](t, response)
+		},
 	)
 
 	status := testutil.WaitForArchiveTerminalState(

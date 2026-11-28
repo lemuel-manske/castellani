@@ -13,13 +13,16 @@ import {
   SearchPublishedDocumentsInput,
 } from "./types.js";
 
+const defaultSearchLimit = 25;
+
 async function searchPublishedDocuments(
   input: SearchPublishedDocumentsInput,
   reader: SearchDocumentReader,
   publicationLedger: PublicationLedger,
   manifestLedger: ManifestLedger,
 ): Promise<PublishedSearchPage> {
-  const { limit, cursor } = input;
+  const { cursor } = input;
+  const limit = input.limit ?? defaultSearchLimit;
 
   const query: SearchQuery = {
     ...input,
@@ -29,56 +32,66 @@ async function searchPublishedDocuments(
 
   const authorization = new Map<string, ReturnType<PublicationLedger["get"]>>();
 
-  let nextCursor = cursor;
+  let readerCursor = cursor;
+  let resultCursor: string | null = null;
 
-  const page = await reader.search(query, limit, nextCursor);
+  while (results.length < limit) {
+    const page = await reader.search(query, limit, readerCursor);
 
-  if (page.candidates.length === 0) return { results, nextCursor: null };
-
-  const archiveIds = [
-    ...new Set(page.candidates.map(({ document }) => document.archiveId)),
-  ];
-
-  archiveIds.forEach((archiveId) => {
-    if (!authorization.has(archiveId)) {
-      authorization.set(archiveId, publicationLedger.get(archiveId));
+    if (page.candidates.length === 0) {
+      return { results, nextCursor: null };
     }
-  });
 
-  for (const candidate of page.candidates) {
-    const archiveId = candidate.document.archiveId;
+    const archiveIds = [
+      ...new Set(page.candidates.map(({ document }) => document.archiveId)),
+    ];
 
-    const facts = await authorization.get(archiveId);
+    archiveIds.forEach((archiveId) => {
+      if (!authorization.has(archiveId)) {
+        authorization.set(archiveId, publicationLedger.get(archiveId));
+      }
+    });
 
-    const exists = await manifestLedger.contains(
-      archiveId,
-      candidate.document.snapshotId,
-      input.collectionId,
-    );
+    for (const candidate of page.candidates) {
+      const archiveId = candidate.document.archiveId;
 
-    const authorized = isPublicationAuthorized(facts) && exists;
+      const facts = await authorization.get(archiveId);
 
-    if (authorized)
-      results.push({
+      const exists = await manifestLedger.contains(
         archiveId,
-        snapshotId: candidate.document.snapshotId,
-        url: candidate.document.url,
-        capturedAt: candidate.document.capturedAt,
-        title: candidate.document.title,
-        snippet: candidate.snippet,
-        score: candidate.score,
-      });
+        candidate.document.snapshotId,
+        input.collectionId,
+      );
 
-    nextCursor = candidate.cursor;
+      const authorized = isPublicationAuthorized(facts) && exists;
 
-    if (results.length === limit) return { results, nextCursor };
+      if (authorized) {
+        results.push({
+          archiveId,
+          snapshotId: candidate.document.snapshotId,
+          url: candidate.document.url,
+          capturedAt: candidate.document.capturedAt,
+          title: candidate.document.title,
+          snippet: candidate.snippet,
+          score: candidate.score,
+        });
 
-    if (page.nextCursor === null) return { results, nextCursor: null };
+        resultCursor = candidate.cursor;
 
-    nextCursor = page.nextCursor;
+        if (results.length === limit) {
+          return { results, nextCursor: resultCursor };
+        }
+      }
+    }
+
+    if (page.nextCursor === null) {
+      return { results, nextCursor: null };
+    }
+
+    readerCursor = page.nextCursor;
   }
 
-  return { results, nextCursor: nextCursor ?? null };
+  return { results, nextCursor: resultCursor };
 }
 
 export { searchPublishedDocuments };

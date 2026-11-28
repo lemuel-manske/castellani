@@ -27,7 +27,7 @@ from .queries.finalize import (
     manifest_source,
     plain_attributes,
     query_frontier,
-    query_snapshots,
+    query_snapshots_for_frontier,
 )
 from .queries.task import read_outbox, read_run
 from .values import optional_string
@@ -60,10 +60,12 @@ class DynamoDBArchiveFinalizationRepository(ArchiveFinalizationRepository):
             ):
                 return None
 
+            frontier = query_frontier(self.client, archive_id)
+
             return manifest_source(
                 plain_attributes(run),
-                query_snapshots(self.client, archive_id),
-                query_frontier(self.client, archive_id),
+                query_snapshots_for_frontier(self.client, frontier),
+                frontier,
             )
 
         return await asyncio.to_thread(read)

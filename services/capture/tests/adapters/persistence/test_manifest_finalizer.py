@@ -10,10 +10,12 @@ from domain.capture import (
     PageCapture,
     PendingPackage,
     StartCrawl,
+    TaskClaim,
     identify_url,
     manifest_key,
 )
 from ports.capture import (
+    ArchiveFinalizationRepository,
     ArchivePublicationRepository,
     CrawlFinalizer,
     CrawlStarter,
@@ -150,4 +152,87 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
         manifest_digest=package.manifest_digest,
         closed_at="2027-01-15T08:00:00Z",
         lease_owner="owner-1",
+    )
+
+
+async def test_repository_reads_every_completed_snapshot_after_closure(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+    finalization_repository: ArchiveFinalizationRepository,
+) -> None:
+    seed_url = "https://example.org/"
+    discovered_url = "https://example.org/next"
+    seed_identity = identify_url(seed_url)
+    discovered_identity = identify_url(discovered_url)
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=1,
+            max_pages=2,
+        )
+    )
+
+    seed_claim = await task_repository.claim("archive-1", seed_identity.url_key)
+
+    assert seed_claim is not None
+
+    await task_repository.admit_discovered(seed_claim, (discovered_url,))
+    await task_repository.complete(
+        outcome_for(seed_claim, "snapshot-1", datetime(2027, 1, 15, 8, 0, tzinfo=UTC))
+    )
+
+    discovered_claim = await task_repository.claim("archive-1", discovered_identity.url_key)
+
+    assert discovered_claim is not None
+
+    await task_repository.complete(
+        outcome_for(
+            discovered_claim,
+            "snapshot-2",
+            datetime(2027, 1, 15, 8, 1, tzinfo=UTC),
+        )
+    )
+
+    source = await finalization_repository.read_manifest_source("archive-1")
+
+    assert source is not None
+    assert [snapshot.snapshot_id for snapshot in source.snapshots] == [
+        "snapshot-1",
+        "snapshot-2",
+    ]
+    assert source.seed_succeeded is True
+
+
+WARC_ARTIFACT = ArtifactReference(
+    bucket="warcs",
+    key="warcs/seed.warc.gz",
+    sha256="0" * 64,
+    size_bytes=10,
+)
+
+
+def outcome_for(
+    claim: TaskClaim,
+    snapshot_id: str,
+    captured_at: datetime,
+) -> CaptureOutcome:
+    return CaptureOutcome(
+        archive_id=claim.task.archive_id,
+        url_key=claim.task.url_key,
+        attempt_id=claim.attempt_id,
+        fence=claim.fence,
+        snapshot_id=snapshot_id,
+        capture=PageCapture(
+            requested_url=claim.task.url,
+            final_url=claim.task.url,
+            redirect_chain=(),
+            status_code=None,
+            content_type=None,
+            title="",
+            captured_at=captured_at,
+            discovered_urls=(),
+        ),
+        warc_artifacts=(WARC_ARTIFACT,),
     )
