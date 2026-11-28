@@ -25,16 +25,49 @@ from .common import outbox_put, with_cursor
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
-_SNAPSHOT_INDEX = "archiveId-capturedAt-index"
 _PAGE_SIZE = 100
+_BATCH_SIZE = 100
 
 
-def query_snapshots(client: DynamoDBClient, archive_id: str) -> list[dict[str, Any]]:
-    return query_by_archive(
-        client,
-        SNAPSHOTS_TABLE,
-        archive_id,
-        index=_SNAPSHOT_INDEX,
+def query_snapshots_for_frontier(
+    client: DynamoDBClient,
+    frontier: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    snapshot_ids = [
+        str(item["snapshotId"]) for item in frontier if item.get("snapshotId") is not None
+    ]
+
+    items: list[dict[str, Any]] = []
+
+    for start in range(0, len(snapshot_ids), _BATCH_SIZE):
+        batch = snapshot_ids[start : start + _BATCH_SIZE]
+        request: dict[str, Any] = {
+            "RequestItems": {
+                SNAPSHOTS_TABLE: {
+                    "Keys": [{"snapshotId": {"S": snapshot_id}} for snapshot_id in batch],
+                    "ConsistentRead": True,
+                }
+            }
+        }
+
+        while True:
+            response = client.batch_get_item(**request)
+
+            items.extend(
+                plain_attributes(item)
+                for item in response.get("Responses", {}).get(SNAPSHOTS_TABLE, [])
+            )
+
+            remaining = response.get("UnprocessedKeys", {}).get(SNAPSHOTS_TABLE)
+
+            if not remaining or not remaining.get("Keys"):
+                break
+
+            request = {"RequestItems": {SNAPSHOTS_TABLE: remaining}}
+
+    return sorted(
+        items,
+        key=lambda item: (str(item.get("capturedAt", "")), str(item.get("snapshotId", ""))),
     )
 
 
