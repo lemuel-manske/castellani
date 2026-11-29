@@ -35,7 +35,7 @@ class DynamoDBManifestLedger implements ManifestLedger {
   async record(
     manifest: ArchiveManifest,
     messageId: string,
-    outboxEntries: readonly OutboxEntry[] = [],
+    outboxEntries: OutboxEntry[] = [],
   ): Promise<void> {
     if (
       !manifest.archiveId ||

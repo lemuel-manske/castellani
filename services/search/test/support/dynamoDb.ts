@@ -6,6 +6,9 @@ import {
 } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 
+import type { IndexingOutcome } from "../../src/domain/index.js";
+import type { OutboxEntry } from "../../src/ports/outbox.js";
+
 import {
   MANIFEST_LEDGER,
   OUTBOX,
@@ -19,6 +22,29 @@ import { DynamoDBOutbox } from "../../src/adapters/persistence/dynamodb/outbox.j
 import { DynamoDBPublicationLedger } from "../../src/adapters/persistence/dynamodb/publication-ledger.js";
 
 import type { SearchSettings } from "../../src/config.js";
+
+interface IndexingRecord {
+  archiveId: string;
+  snapshotId: string;
+  state: IndexingOutcome;
+  attempts: number;
+  processedMessageIds?: string[];
+}
+
+interface PublicationRecord {
+  publicationDecision?: string;
+  replayPublication?: string;
+  compensationDecision?: string;
+  processedMessageIds?: string[];
+}
+
+interface ManifestMetadataRecord {
+  manifestDigest: string;
+  collectionId: string;
+  snapshotCount: number;
+  snapshotIds?: string[];
+  processedMessageIds?: string[];
+}
 
 function createDynamoDbTestSupport(settings: SearchSettings) {
   const client = new DynamoDBClient({
@@ -50,7 +76,7 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
 
     async getIndexingEntry(
       snapshotId: string,
-    ): Promise<Record<string, unknown> | undefined> {
+    ): Promise<IndexingRecord | undefined> {
       const response = await documentClient.send(
         new GetCommand({
           TableName: INDEXING_LEDGER,
@@ -59,12 +85,12 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
         }),
       );
 
-      return response.Item;
+      return response.Item as IndexingRecord | undefined;
     },
 
     async getPublicationEntry(
       archiveId: string,
-    ): Promise<Record<string, unknown> | undefined> {
+    ): Promise<PublicationRecord | undefined> {
       const response = await documentClient.send(
         new GetCommand({
           TableName: PUBLICATION_LEDGER,
@@ -73,12 +99,12 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
         }),
       );
 
-      return response.Item;
+      return response.Item as PublicationRecord | undefined;
     },
 
     async getManifestMetadata(
       archiveId: string,
-    ): Promise<Record<string, unknown> | undefined> {
+    ): Promise<ManifestMetadataRecord | undefined> {
       const response = await documentClient.send(
         new GetCommand({
           TableName: MANIFEST_LEDGER,
@@ -87,21 +113,11 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
         }),
       );
 
-      return response.Item;
+      return response.Item as ManifestMetadataRecord | undefined;
     },
 
-    async getOutboxEntry(
-      messageId: string,
-    ): Promise<Record<string, unknown> | undefined> {
-      const response = await documentClient.send(
-        new GetCommand({
-          TableName: OUTBOX,
-          Key: { messageId },
-          ConsistentRead: true,
-        }),
-      );
-
-      return response.Item;
+    async getOutboxEntry(messageId: string): Promise<OutboxEntry | undefined> {
+      return outbox.get(messageId);
     },
 
     async setup(): Promise<void> {

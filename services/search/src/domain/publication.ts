@@ -10,10 +10,10 @@ interface CompensationDecision {
   reasonCode: string;
 }
 
-interface SearchCompensationAck {
+type SearchCompensationAck = {
   archiveId: string;
   decisionVersion: number;
-}
+};
 
 interface PublicationFacts {
   publicationDecision: PublicationIdentity | null;

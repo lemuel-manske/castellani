@@ -20,7 +20,7 @@ import type { OutboxEntry } from "../../../ports/outbox.js";
 
 import { OUTBOX, PUBLICATION_LEDGER } from "../../../topology/tables.js";
 
-import { outboxPut } from "./outbox-queries.js";
+import { outboxPut, serializeOutboxEnvelope } from "./outbox-queries.js";
 
 type TransactionUpdate = NonNullable<
   NonNullable<TransactWriteCommandInput["TransactItems"]>[number]["Update"]
@@ -58,7 +58,7 @@ async function getPublicationFacts(
 async function recordUpdateWithOutbox(
   client: DynamoDBDocumentClient,
   update: TransactionUpdate,
-  outboxEntries: readonly OutboxEntry[],
+  outboxEntries: OutboxEntry[],
 ): Promise<void> {
   if (outboxEntries.length === 0) {
     await client.send(new UpdateCommand(update));
@@ -80,7 +80,7 @@ async function recordPublicationDecisionQuery(
   client: DynamoDBDocumentClient,
   identity: PublicationIdentity,
   messageId: string,
-  outboxEntries: readonly OutboxEntry[],
+  outboxEntries: OutboxEntry[],
 ): Promise<void> {
   const update: TransactionUpdate = {
     TableName: PUBLICATION_LEDGER,
@@ -110,7 +110,7 @@ async function recordReplayPublishedQuery(
   client: DynamoDBDocumentClient,
   identity: PublicationIdentity,
   messageId: string,
-  outboxEntries: readonly OutboxEntry[],
+  outboxEntries: OutboxEntry[],
 ): Promise<void> {
   const update: TransactionUpdate = {
     TableName: PUBLICATION_LEDGER,
@@ -175,7 +175,7 @@ async function recordCompensationDecisionTransaction(
               correlationId: outboxEntry.correlationId,
               type: outboxEntry.type,
               occurredAt: outboxEntry.occurredAt,
-              envelope: outboxEntry.envelope,
+              envelope: serializeOutboxEnvelope(outboxEntry.envelope),
               cleanupRequired: outboxEntry.cleanupRequired,
               state: OUTBOX_STATE.PENDING,
               attempts: 0,

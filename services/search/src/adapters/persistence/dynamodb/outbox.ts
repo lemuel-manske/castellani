@@ -15,7 +15,7 @@ import { OUTBOX } from "../../../topology/tables.js";
 import { stringValue } from "../../../utils/index.js";
 
 import { isConditionalCheckFailure } from "./error-handling.js";
-import { outboxUpdate } from "./outbox-queries.js";
+import { deserializeOutboxEnvelope, outboxUpdate } from "./outbox-queries.js";
 
 const SCAN_LIMIT = 50;
 
@@ -27,8 +27,9 @@ function entryFromItem(
   }
 
   const messageId = stringValue(item["messageId"]);
+  const envelope = deserializeOutboxEnvelope(item["envelope"]);
 
-  if (!messageId) {
+  if (!messageId || envelope === undefined) {
     return undefined;
   }
 
@@ -37,7 +38,7 @@ function entryFromItem(
     correlationId: stringValue(item["correlationId"]),
     type: stringValue(item["type"]),
     occurredAt: stringValue(item["occurredAt"]),
-    envelope: stringValue(item["envelope"]),
+    envelope,
     cleanupRequired: item["cleanupRequired"] === true,
   };
 }
@@ -128,7 +129,7 @@ class DynamoDBOutbox implements Outbox {
           const entry = entryFromItem(response.Attributes);
 
           if (entry === undefined) {
-            throw new Error("claimed outbox entry is missing messageId");
+            throw new Error("claimed outbox entry is invalid");
           }
 
           return { ...entry, leaseToken };

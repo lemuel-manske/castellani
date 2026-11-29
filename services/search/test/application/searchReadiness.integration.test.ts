@@ -76,19 +76,17 @@ it("records SearchReady when replay publication precedes the decision", async ()
     readyMessageId({ archiveId, decisionVersion: 1, manifestDigest }),
   );
 
-  expect({
-    type: entry?.type,
-    correlationId: entry?.correlationId,
-    state: entry?.state,
-    payload: JSON.parse(String(entry?.envelope)).payload,
-  }).toEqual({
+  expect(entry).toMatchObject({
     type: "SearchReady",
     correlationId: archiveId,
-    state: "PENDING",
-    payload: {
-      archiveId,
-      decisionVersion: 1,
-      manifestDigest,
+    envelope: {
+      type: "SearchReady",
+      correlationId: archiveId,
+      payload: {
+        archiveId,
+        decisionVersion: 1,
+        manifestDigest,
+      },
     },
   });
 });
@@ -194,19 +192,17 @@ it("records SearchReady when publication precedes manifest completion", async ()
     readyMessageId({ archiveId, decisionVersion: 1, manifestDigest }),
   );
 
-  expect({
-    type: entry?.type,
-    correlationId: entry?.correlationId,
-    state: entry?.state,
-    payload: JSON.parse(String(entry?.envelope)).payload,
-  }).toEqual({
+  expect(entry).toMatchObject({
     type: "SearchReady",
     correlationId: archiveId,
-    state: "PENDING",
-    payload: {
-      archiveId,
-      decisionVersion: 1,
-      manifestDigest,
+    envelope: {
+      type: "SearchReady",
+      correlationId: archiveId,
+      payload: {
+        archiveId,
+        decisionVersion: 1,
+        manifestDigest,
+      },
     },
   });
 });

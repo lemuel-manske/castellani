@@ -9,20 +9,20 @@ import type { OutboxEntry } from "../ports/outbox.js";
 
 const MESSAGE_VERSION = 1;
 
-interface SearchIndexingCompletedPayload {
+type SearchIndexingCompletedPayload = {
   archiveId: string;
   manifestDigest: string;
   expected: number;
   indexed: number;
   failed: number;
   unsupported: number;
-}
+};
 
-interface SearchReadyPayload {
+type SearchReadyPayload = {
   archiveId: string;
   decisionVersion: number;
   manifestDigest: string;
-}
+};
 
 function messageDigest(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -49,14 +49,14 @@ function outboxEntry(
     correlationId: payload.archiveId,
     type,
     occurredAt,
-    envelope: JSON.stringify({
+    envelope: {
       messageId,
       correlationId: payload.archiveId,
       type,
       version: MESSAGE_VERSION,
       occurredAt,
       payload,
-    }),
+    },
     cleanupRequired: false,
   };
 }

@@ -31,7 +31,7 @@ class DynamoDBPublicationLedger implements PublicationLedger {
   async recordPublicationDecision(
     identity: PublicationIdentity,
     messageId: string,
-    outboxEntries: readonly OutboxEntry[] = [],
+    outboxEntries: OutboxEntry[] = [],
   ): Promise<void> {
     const facts = await this.get(identity.archiveId);
 
@@ -64,7 +64,7 @@ class DynamoDBPublicationLedger implements PublicationLedger {
   async recordReplayPublished(
     identity: PublicationIdentity,
     messageId: string,
-    outboxEntries: readonly OutboxEntry[] = [],
+    outboxEntries: OutboxEntry[] = [],
   ): Promise<void> {
     const facts = await this.get(identity.archiveId);
 

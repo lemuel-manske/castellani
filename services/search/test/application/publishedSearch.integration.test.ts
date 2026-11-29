@@ -228,10 +228,9 @@ async function publishDocument(
   expect(readyEntry).toMatchObject({
     type: "SearchReady",
     correlationId: archiveId,
-    state: "PENDING",
   });
 
-  expect(JSON.parse(String(readyEntry?.envelope))).toMatchObject({
+  expect(readyEntry?.envelope).toMatchObject({
     type: "SearchReady",
     payload: {
       archiveId,

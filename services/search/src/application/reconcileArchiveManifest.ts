@@ -8,7 +8,7 @@ import {
 import type { IndexingLedger } from "../ports/indexing-ledger.js";
 
 async function reconcileArchiveManifest(
-  snapshots: readonly ManifestSnapshot[],
+  snapshots: ManifestSnapshot[],
   ledger: IndexingLedger,
 ): Promise<ManifestReconciliation> {
   const entries: SnapshotLedgerEntry[] = [];

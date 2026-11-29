@@ -58,7 +58,7 @@ async function putMetadata(
   client: DynamoDBDocumentClient,
   manifest: ArchiveManifest,
   messageId: string,
-  outboxEntries: readonly OutboxEntry[],
+  outboxEntries: OutboxEntry[],
 ): Promise<void> {
   const update: TransactionUpdate = {
     TableName: MANIFEST_LEDGER,

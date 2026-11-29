@@ -4,7 +4,7 @@ interface ArchiveManifest {
   archiveId: string;
   manifestDigest: string;
   collectionId: string;
-  snapshotIds: readonly string[];
+  snapshotIds: string[];
 }
 
 interface ManifestLedger {
@@ -13,7 +13,7 @@ interface ManifestLedger {
   record(
     manifest: ArchiveManifest,
     messageId: string,
-    outboxEntries?: readonly OutboxEntry[],
+    outboxEntries?: OutboxEntry[],
   ): Promise<void>;
 
   contains(

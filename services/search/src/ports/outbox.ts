@@ -4,12 +4,21 @@ const OUTBOX_STATE = {
   PUBLISHED: "PUBLISHED",
 } as const;
 
+interface OutboxEnvelope {
+  messageId: string;
+  correlationId: string;
+  type: string;
+  version: 1;
+  occurredAt: string;
+  payload: Record<string, unknown>;
+}
+
 interface OutboxEntry {
   messageId: string;
   correlationId: string;
   type: string;
   occurredAt: string;
-  envelope: string;
+  envelope: OutboxEnvelope;
   cleanupRequired: boolean;
 }
 
@@ -33,4 +42,4 @@ interface Outbox {
 
 export { OUTBOX_STATE };
 
-export type { ClaimedOutboxMessage, Outbox, OutboxEntry };
+export type { ClaimedOutboxMessage, Outbox, OutboxEnvelope, OutboxEntry };

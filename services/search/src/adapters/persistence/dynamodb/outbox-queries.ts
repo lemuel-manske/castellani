@@ -5,9 +5,11 @@ import type {
 } from "@aws-sdk/lib-dynamodb";
 
 import { OUTBOX_STATE } from "../../../ports/outbox.js";
-import type { OutboxEntry } from "../../../ports/outbox.js";
+import type { OutboxEnvelope, OutboxEntry } from "../../../ports/outbox.js";
 
 import { OUTBOX } from "../../../topology/tables.js";
+
+import { isRecord } from "../../../utils/index.js";
 
 type TransactionUpdate = NonNullable<
   NonNullable<TransactWriteCommandInput["TransactItems"]>[number]["Update"]
@@ -16,6 +18,42 @@ type TransactionUpdate = NonNullable<
 type TransactWriteItem = NonNullable<
   TransactWriteCommandInput["TransactItems"]
 >[number];
+
+function serializeOutboxEnvelope(envelope: OutboxEnvelope): string {
+  return JSON.stringify(envelope);
+}
+
+function deserializeOutboxEnvelope(value: unknown): OutboxEnvelope | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(value);
+
+    if (!isRecord(parsed)) {
+      return undefined;
+    }
+
+    const { messageId, correlationId, type, occurredAt, version, payload } =
+      parsed;
+
+    if (
+      typeof messageId !== "string" ||
+      typeof correlationId !== "string" ||
+      typeof type !== "string" ||
+      typeof occurredAt !== "string" ||
+      version !== 1 ||
+      !isRecord(payload)
+    ) {
+      return undefined;
+    }
+
+    return { messageId, correlationId, type, version, occurredAt, payload };
+  } catch {
+    return undefined;
+  }
+}
 
 function outboxUpdate(entry: OutboxEntry): TransactionUpdate {
   return {
@@ -39,7 +77,7 @@ function outboxUpdate(entry: OutboxEntry): TransactionUpdate {
       ":correlation": entry.correlationId,
       ":type": entry.type,
       ":occurred": entry.occurredAt,
-      ":envelope": entry.envelope,
+      ":envelope": serializeOutboxEnvelope(entry.envelope),
       ":cleanup": entry.cleanupRequired,
       ":state": OUTBOX_STATE.PENDING,
       ":zero": 0,
@@ -53,7 +91,7 @@ function outboxPut(entry: OutboxEntry): TransactWriteItem {
 
 async function outboxEntriesMatch(
   client: DynamoDBDocumentClient,
-  entries: readonly OutboxEntry[],
+  entries: OutboxEntry[],
 ): Promise<boolean> {
   for (const entry of entries) {
     const response = await client.send(
@@ -78,4 +116,10 @@ async function outboxEntriesMatch(
   return true;
 }
 
-export { outboxEntriesMatch, outboxPut, outboxUpdate };
+export {
+  deserializeOutboxEnvelope,
+  outboxEntriesMatch,
+  outboxPut,
+  outboxUpdate,
+  serializeOutboxEnvelope,
+};

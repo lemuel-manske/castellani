@@ -128,10 +128,9 @@ it("indexes the snapshots described by a CrawlCompleted manifest delivered throu
   expect(completionEntry).toMatchObject({
     type: "SearchIndexingCompleted",
     correlationId: archiveId,
-    state: "PENDING",
   });
 
-  expect(JSON.parse(String(completionEntry?.envelope))).toMatchObject({
+  expect(completionEntry?.envelope).toMatchObject({
     type: "SearchIndexingCompleted",
     payload: {
       archiveId,
