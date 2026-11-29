@@ -629,9 +629,8 @@ async def test_decline_waiting_fails_the_blocked_page(
     assert await task_repository.claim("archive-1", identity.url_key) is None
     assert await archive_retrieval.read_auth_wait("archive-1") is None
 
-    pages = {
-        page.url: page for page in (await archive_retrieval.list_pages("archive-1", 10, None)).items
-    }
+    pages = await archive_retrieval.list_pages("archive-1", 10, None)
+    pages = {page.url: page for page in pages.items}
 
     assert pages[identity.navigation_url].status == "FAILED"
     assert pages[identity.navigation_url].error_code == "auth_declined"
