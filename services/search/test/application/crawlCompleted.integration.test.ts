@@ -207,9 +207,9 @@ it("publishes terminal indexing failure reasons with completion", async () => {
     5,
   );
 
-   if (claim.status !== INDEXING_CLAIM_STATUS.CLAIMED) {
-     throw new Error("expected to claim the failed snapshot");
-   }
+  if (claim.status !== INDEXING_CLAIM_STATUS.CLAIMED) {
+    throw new Error("expected to claim the failed snapshot");
+  }
 
   await dynamodb.ledger.complete(
     claim.claim,
