@@ -14,6 +14,7 @@ import type { OutboxEntry } from "../../../ports/outbox.js";
 
 import { MANIFEST_LEDGER } from "../../../topology/tables.js";
 
+import { metadataFromItem, type ManifestMetadata } from "./items.js";
 import { outboxPut } from "./outbox-queries.js";
 
 const METADATA_KEY = "!manifest";
@@ -21,14 +22,6 @@ const METADATA_KEY = "!manifest";
 type TransactionUpdate = NonNullable<
   NonNullable<TransactWriteCommandInput["TransactItems"]>[number]["Update"]
 >;
-
-interface ManifestMetadata {
-  manifestDigest: string;
-  collectionId: string;
-  snapshotCount: number;
-  snapshotIds?: string[];
-  processedMessageIds?: string[];
-}
 
 async function putSnapshot(
   client: DynamoDBDocumentClient,
@@ -114,22 +107,8 @@ async function getMetadata(
       ConsistentRead: true,
     }),
   );
-  const item = response.Item;
 
-  return item?.complete === true &&
-    typeof item.manifestDigest === "string" &&
-    typeof item.collectionId === "string" &&
-    typeof item.snapshotCount === "number"
-    ? {
-        manifestDigest: item.manifestDigest,
-        collectionId: item.collectionId,
-        snapshotCount: item.snapshotCount,
-        snapshotIds: Array.isArray(item.snapshotIds)
-          ? (item.snapshotIds as string[])
-          : undefined,
-        processedMessageIds: item.processedMessageIds as string[] | undefined,
-      }
-    : null;
+  return metadataFromItem(response.Item);
 }
 
 async function getSnapshotDigest(

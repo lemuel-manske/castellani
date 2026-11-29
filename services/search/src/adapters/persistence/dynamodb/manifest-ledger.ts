@@ -20,7 +20,7 @@ class DynamoDBManifestLedger implements ManifestLedger {
   async get(archiveId: string): Promise<ArchiveManifest | undefined> {
     const metadata = await getMetadata(this.client, archiveId);
 
-    if (metadata === null || metadata.snapshotIds === undefined) {
+    if (metadata === null) {
       return undefined;
     }
 
@@ -80,7 +80,7 @@ class DynamoDBManifestLedger implements ManifestLedger {
         metadata?.manifestDigest !== manifest.manifestDigest ||
         metadata.collectionId !== manifest.collectionId ||
         metadata.snapshotCount !== manifest.snapshotIds.length ||
-        (!metadata.processedMessageIds?.includes(messageId) && !entriesRecorded)
+        (!metadata.processedMessageIds.includes(messageId) && !entriesRecorded)
       ) {
         throw new PublicationConflictError(
           "archive manifest changed concurrently; retry the operation",
@@ -98,7 +98,6 @@ class DynamoDBManifestLedger implements ManifestLedger {
 
     if (
       !metadata ||
-      metadata.snapshotIds === undefined ||
       !metadata.snapshotIds.includes(snapshotId) ||
       (collectionId !== undefined && metadata.collectionId !== collectionId)
     )

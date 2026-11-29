@@ -9,8 +9,6 @@ import type { OutboxEnvelope, OutboxEntry } from "../../../ports/outbox.js";
 
 import { OUTBOX } from "../../../topology/tables.js";
 
-import { isRecord } from "../../../utils/index.js";
-
 type TransactionUpdate = NonNullable<
   NonNullable<TransactWriteCommandInput["TransactItems"]>[number]["Update"]
 >;
@@ -21,38 +19,6 @@ type TransactWriteItem = NonNullable<
 
 function serializeOutboxEnvelope(envelope: OutboxEnvelope): string {
   return JSON.stringify(envelope);
-}
-
-function deserializeOutboxEnvelope(value: unknown): OutboxEnvelope | undefined {
-  if (typeof value !== "string") {
-    return undefined;
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(value);
-
-    if (!isRecord(parsed)) {
-      return undefined;
-    }
-
-    const { messageId, correlationId, type, occurredAt, version, payload } =
-      parsed;
-
-    if (
-      typeof messageId !== "string" ||
-      typeof correlationId !== "string" ||
-      typeof type !== "string" ||
-      typeof occurredAt !== "string" ||
-      version !== 1 ||
-      !isRecord(payload)
-    ) {
-      return undefined;
-    }
-
-    return { messageId, correlationId, type, version, occurredAt, payload };
-  } catch {
-    return undefined;
-  }
 }
 
 function outboxUpdate(entry: OutboxEntry): TransactionUpdate {
@@ -116,10 +82,4 @@ async function outboxEntriesMatch(
   return true;
 }
 
-export {
-  deserializeOutboxEnvelope,
-  outboxEntriesMatch,
-  outboxPut,
-  outboxUpdate,
-  serializeOutboxEnvelope,
-};
+export { outboxEntriesMatch, outboxPut, outboxUpdate, serializeOutboxEnvelope };

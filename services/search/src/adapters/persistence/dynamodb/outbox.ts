@@ -12,36 +12,11 @@ import type {
 
 import { OUTBOX } from "../../../topology/tables.js";
 
-import { stringValue } from "../../../utils/index.js";
-
 import { isConditionalCheckFailure } from "./error-handling.js";
-import { deserializeOutboxEnvelope, outboxUpdate } from "./outbox-queries.js";
+import { entryFromItem } from "./items.js";
+import { outboxUpdate } from "./outbox-queries.js";
 
 const SCAN_LIMIT = 50;
-
-function entryFromItem(
-  item: Record<string, unknown> | undefined,
-): OutboxEntry | undefined {
-  if (item === undefined) {
-    return undefined;
-  }
-
-  const messageId = stringValue(item["messageId"]);
-  const envelope = deserializeOutboxEnvelope(item["envelope"]);
-
-  if (!messageId || envelope === undefined) {
-    return undefined;
-  }
-
-  return {
-    messageId,
-    correlationId: stringValue(item["correlationId"]),
-    type: stringValue(item["type"]),
-    occurredAt: stringValue(item["occurredAt"]),
-    envelope,
-    cleanupRequired: item["cleanupRequired"] === true,
-  };
-}
 
 class DynamoDBOutbox implements Outbox {
   constructor(private readonly client: DynamoDBDocumentClient) {}
@@ -93,7 +68,9 @@ class DynamoDBOutbox implements Outbox {
       );
 
       for (const item of page.Items ?? []) {
-        const id = stringValue(item["messageId"]);
+        const entry = entryFromItem(item);
+
+        const id = entry?.messageId;
 
         if (!id) {
           continue;
