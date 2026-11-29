@@ -52,7 +52,7 @@ Service-level CI checks are green. Targeted stack-level reruns cover scoped craw
 
 ## 4. Priority
 
-1. Verify the closed publish path at stack level. Coordinator decision reconciliation, manifest mismatch, and stalled-decision recovery now have real-infrastructure application integration coverage; targeted scoped-crawl, crawl-depth, lifecycle, and search e2e reruns passed. A full live e2e pass remains (0014/0023/0027).
-2. Verify authenticated capture end to end with the `capture-login` harness and add site-specific rejection detection beyond HTTP 401/403 (0015). Stored generations, isolated contexts, stale-worker fencing, per-page `WAITING_FOR_AUTH`, renewal/continue, protected profile storage, and polling notification already exist (0015/0028).
+1. Verify the closed publish path at stack level. Coordinator tests for decision reconciliation, manifest mismatch, and stalled-decision recovery are in place; WACZ packaging/publication, `ArchivePrepared`/`ArchivePublished`, decision consumption, and publish-path SAGA completion now exist (0014/0023/0027).
+2. Finish authenticated capture: detect auth rejection, block only affected tasks in `WAITING_FOR_AUTH`, support renewal/continue and notify the client (0015). Stored generations, isolated contexts and stale-worker fencing, plus the dedicated manager and protected profile storage, already exist (0015/0028).
 3. Add fault injection, F1–F8 scenarios and metrics (0018); expose a client-facing indexing failure reason distinct from capture failures (0019). The Search outbox, `SearchCompensated` acknowledgement, `SearchIndexingCompleted`, and `SearchReady` are in place.
 4. Deploy self-hosted ReplayWeb.page delivery/byte ranges and resolve remaining contradictions in 0020, 0021/0018 and 0026.
