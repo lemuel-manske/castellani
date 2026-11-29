@@ -4,7 +4,6 @@ import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import {
   INDEXING_OUTCOME,
   INDEXING_REASON_CODE,
-  type IndexingOutcome,
   type TerminalIndexingOutcome,
 } from "../../../domain/index.js";
 
@@ -12,13 +11,7 @@ import type { SnapshotClaim } from "../../../ports/indexing-ledger.js";
 
 import { INDEXING_LEDGER } from "../../../topology/tables.js";
 
-interface LedgerItem {
-  archiveId?: string;
-  snapshotId?: string;
-  state?: IndexingOutcome;
-  leaseUntil?: number;
-  attempts?: number;
-}
+import type { IndexingLedgerItem } from "./items.js";
 
 interface ClaimIndexingEntryInput {
   archiveId: string;
@@ -55,7 +48,7 @@ interface ReleaseIndexingEntryInput {
 async function claimIndexingEntry(
   client: DynamoDBDocumentClient,
   input: ClaimIndexingEntryInput,
-): Promise<LedgerItem> {
+): Promise<IndexingLedgerItem> {
   const response = await client.send(
     new UpdateCommand({
       TableName: INDEXING_LEDGER,
@@ -90,7 +83,7 @@ async function claimIndexingEntry(
     }),
   );
 
-  return (response.Attributes ?? {}) as LedgerItem;
+  return (response.Attributes ?? {}) as IndexingLedgerItem;
 }
 
 async function exhaustIndexingEntry(
@@ -135,7 +128,7 @@ async function exhaustIndexingEntry(
 async function getIndexingEntry(
   client: DynamoDBDocumentClient,
   snapshotId: string,
-): Promise<LedgerItem | undefined> {
+): Promise<IndexingLedgerItem | undefined> {
   const response = await client.send(
     new GetCommand({
       TableName: INDEXING_LEDGER,
@@ -144,7 +137,7 @@ async function getIndexingEntry(
     }),
   );
 
-  return response.Item as LedgerItem | undefined;
+  return response.Item as IndexingLedgerItem | undefined;
 }
 
 async function completeIndexingEntry(

@@ -4,10 +4,7 @@ import {
   DynamoDBClient,
   waitUntilTableExists,
 } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
-
-import type { IndexingOutcome } from "../../src/domain/index.js";
-import type { OutboxEntry } from "../../src/ports/outbox.js";
+import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 
 import {
   MANIFEST_LEDGER,
@@ -22,29 +19,6 @@ import { DynamoDBOutbox } from "../../src/adapters/persistence/dynamodb/outbox.j
 import { DynamoDBPublicationLedger } from "../../src/adapters/persistence/dynamodb/publication-ledger.js";
 
 import type { SearchSettings } from "../../src/config.js";
-
-interface IndexingRecord {
-  archiveId: string;
-  snapshotId: string;
-  state: IndexingOutcome;
-  attempts: number;
-  processedMessageIds?: string[];
-}
-
-interface PublicationRecord {
-  publicationDecision?: string;
-  replayPublication?: string;
-  compensationDecision?: string;
-  processedMessageIds?: string[];
-}
-
-interface ManifestMetadataRecord {
-  manifestDigest: string;
-  collectionId: string;
-  snapshotCount: number;
-  snapshotIds?: string[];
-  processedMessageIds?: string[];
-}
 
 function createDynamoDbTestSupport(settings: SearchSettings) {
   const client = new DynamoDBClient({
@@ -74,49 +48,19 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
     manifestLedger,
     outbox,
 
-    async getIndexingEntry(
-      snapshotId: string,
-    ): Promise<IndexingRecord | undefined> {
-      const response = await documentClient.send(
-        new GetCommand({
-          TableName: INDEXING_LEDGER,
-          Key: { snapshotId },
-          ConsistentRead: true,
-        }),
-      );
-
-      return response.Item as IndexingRecord | undefined;
+    async getIndexingEntry(snapshotId: string) {
+      return ledger.get(snapshotId);
     },
 
-    async getPublicationEntry(
-      archiveId: string,
-    ): Promise<PublicationRecord | undefined> {
-      const response = await documentClient.send(
-        new GetCommand({
-          TableName: PUBLICATION_LEDGER,
-          Key: { archiveId },
-          ConsistentRead: true,
-        }),
-      );
-
-      return response.Item as PublicationRecord | undefined;
+    async getPublicationEntry(archiveId: string) {
+      return publicationLedger.get(archiveId);
     },
 
-    async getManifestMetadata(
-      archiveId: string,
-    ): Promise<ManifestMetadataRecord | undefined> {
-      const response = await documentClient.send(
-        new GetCommand({
-          TableName: MANIFEST_LEDGER,
-          Key: { archiveId, snapshotId: "!manifest" },
-          ConsistentRead: true,
-        }),
-      );
-
-      return response.Item as ManifestMetadataRecord | undefined;
+    async getManifestMetadata(archiveId: string) {
+      return manifestLedger.get(archiveId);
     },
 
-    async getOutboxEntry(messageId: string): Promise<OutboxEntry | undefined> {
+    async getOutboxEntry(messageId: string) {
       return outbox.get(messageId);
     },
 

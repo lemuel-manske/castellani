@@ -7,8 +7,13 @@ interface ArchiveManifest {
   snapshotIds: string[];
 }
 
+interface ManifestLedgerEntry extends ArchiveManifest {
+  snapshotCount: number;
+  processedMessageIds: string[];
+}
+
 interface ManifestLedger {
-  get(archiveId: string): Promise<ArchiveManifest | undefined>;
+  get(archiveId: string): Promise<ManifestLedgerEntry | undefined>;
 
   record(
     manifest: ArchiveManifest,
@@ -23,4 +28,4 @@ interface ManifestLedger {
   ): Promise<boolean>;
 }
 
-export type { ArchiveManifest, ManifestLedger };
+export type { ArchiveManifest, ManifestLedger, ManifestLedgerEntry };

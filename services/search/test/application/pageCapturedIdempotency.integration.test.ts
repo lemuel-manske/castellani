@@ -47,7 +47,7 @@ it("does not repeat indexing work when a PageCaptured event is delivered again",
   expect(entry).toMatchObject({
     archiveId: fixture.event.payload.archiveId,
     snapshotId,
-    state: INDEXING_OUTCOME.INDEXED,
+    outcome: INDEXING_OUTCOME.INDEXED,
     attempts: 1,
     processedMessageIds: [fixture.event.messageId],
   });
@@ -78,7 +78,7 @@ it("releases a failed indexing claim so the same event can be retried", async ()
   const released = await dynamodb.getIndexingEntry(snapshotId);
 
   expect(released).toMatchObject({
-    state: INDEXING_OUTCOME.PENDING,
+    outcome: INDEXING_OUTCOME.PENDING,
     attempts: 1,
   });
 
@@ -94,7 +94,7 @@ it("releases a failed indexing claim so the same event can be retried", async ()
   const recovered = await dynamodb.getIndexingEntry(snapshotId);
 
   expect(recovered).toMatchObject({
-    state: INDEXING_OUTCOME.INDEXED,
+    outcome: INDEXING_OUTCOME.INDEXED,
     attempts: 2,
   });
 

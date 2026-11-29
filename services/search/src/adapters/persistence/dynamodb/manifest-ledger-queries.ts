@@ -9,12 +9,15 @@ import type {
   TransactWriteCommandInput,
 } from "@aws-sdk/lib-dynamodb";
 
-import type { ArchiveManifest } from "../../../ports/manifest-ledger.js";
+import type {
+  ArchiveManifest,
+  ManifestLedgerEntry,
+} from "../../../ports/manifest-ledger.js";
 import type { OutboxEntry } from "../../../ports/outbox.js";
 
 import { MANIFEST_LEDGER } from "../../../topology/tables.js";
 
-import { metadataFromItem, type ManifestMetadata } from "./items.js";
+import { manifestEntryFromItem } from "./items.js";
 import { outboxPut } from "./outbox-queries.js";
 
 const METADATA_KEY = "!manifest";
@@ -99,7 +102,7 @@ async function putMetadata(
 async function getMetadata(
   client: DynamoDBDocumentClient,
   archiveId: string,
-): Promise<ManifestMetadata | null> {
+): Promise<ManifestLedgerEntry | undefined> {
   const response = await client.send(
     new GetCommand({
       TableName: MANIFEST_LEDGER,
@@ -108,7 +111,7 @@ async function getMetadata(
     }),
   );
 
-  return metadataFromItem(response.Item);
+  return manifestEntryFromItem(archiveId, response.Item);
 }
 
 async function getSnapshotDigest(

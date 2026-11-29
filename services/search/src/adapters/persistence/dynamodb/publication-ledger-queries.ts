@@ -10,16 +10,19 @@ import type {
 
 import {
   type CompensationDecision,
-  type PublicationFacts,
   type PublicationIdentity,
 } from "../../../domain/index.js";
 
 import { OUTBOX_STATE } from "../../../ports/outbox.js";
 import type { OutboxEntry } from "../../../ports/outbox.js";
+import type { PublicationLedgerEntry } from "../../../ports/publication-ledger.js";
 
 import { OUTBOX, PUBLICATION_LEDGER } from "../../../topology/tables.js";
 
-import { factsFromItem, type PublicationLedgerItem } from "./items.js";
+import {
+  publicationEntryFromItem,
+  type PublicationLedgerItem,
+} from "./items.js";
 import { outboxPut, serializeOutboxEnvelope } from "./outbox-queries.js";
 
 type TransactionUpdate = NonNullable<
@@ -44,8 +47,8 @@ async function getPublicationEntry(
 async function getPublicationFacts(
   client: DynamoDBDocumentClient,
   archiveId: string,
-): Promise<PublicationFacts> {
-  return factsFromItem(await getPublicationEntry(client, archiveId));
+): Promise<PublicationLedgerEntry> {
+  return publicationEntryFromItem(await getPublicationEntry(client, archiveId));
 }
 
 async function recordUpdateWithOutbox(

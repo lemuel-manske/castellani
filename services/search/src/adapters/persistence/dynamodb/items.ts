@@ -1,42 +1,31 @@
 import {
   emptyPublicationFacts,
   type CompensationDecision,
-  type PublicationFacts,
+  type IndexingOutcome,
   type PublicationIdentity,
 } from "../../../domain/index.js";
 
+import type { IndexingLedgerEntry } from "../../../ports/indexing-ledger.js";
+import type { ManifestLedgerEntry } from "../../../ports/manifest-ledger.js";
 import type { OutboxEnvelope, OutboxEntry } from "../../../ports/outbox.js";
+import type { PublicationLedgerEntry } from "../../../ports/publication-ledger.js";
 
-import { isRecord } from "../../../utils/index.js";
+import { isRecord, stringValue } from "../../../utils/index.js";
+
+interface IndexingLedgerItem {
+  archiveId?: string;
+  snapshotId?: string;
+  state?: IndexingOutcome;
+  leaseUntil?: number;
+  attempts?: number;
+  processedMessageIds?: string[];
+}
 
 interface PublicationLedgerItem {
   publicationDecision?: string;
   replayPublication?: string;
   compensationDecision?: string;
-  processedMessageIds: string[];
-}
-
-interface ManifestMetadata {
-  manifestDigest: string;
-  collectionId: string;
-  snapshotCount: number;
-  snapshotIds: string[];
-  processedMessageIds: string[];
-}
-
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value) &&
-    value.every((entry) => typeof entry === "string")
-    ? value
-    : [];
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return isRecord(value) ? value : undefined;
-}
-
-function stringValue(value: unknown): string {
-  return typeof value === "string" ? value : "";
+  processedMessageIds?: string[];
 }
 
 function outboxEnvelopeFromItem(value: unknown): OutboxEnvelope | undefined {
@@ -51,20 +40,21 @@ function outboxEnvelopeFromItem(value: unknown): OutboxEnvelope | undefined {
       return undefined;
     }
 
-    const { version } = parsed;
+    const { messageId, correlationId, type, occurredAt, version, payload } =
+      parsed;
 
-    if (version !== 1) {
+    if (
+      typeof messageId !== "string" ||
+      typeof correlationId !== "string" ||
+      typeof type !== "string" ||
+      typeof occurredAt !== "string" ||
+      version !== 1 ||
+      !isRecord(payload)
+    ) {
       return undefined;
     }
 
-    return {
-      messageId: stringValue(parsed.messageId),
-      correlationId: stringValue(parsed.correlationId),
-      type: stringValue(parsed.type),
-      occurredAt: stringValue(parsed.occurredAt),
-      payload: record(parsed.payload) ?? {},
-      version,
-    };
+    return { messageId, correlationId, type, version, occurredAt, payload };
   } catch {
     return undefined;
   }
@@ -94,27 +84,54 @@ function entryFromItem(
   };
 }
 
-function metadataFromItem(
+function readStringArray(value: unknown): string[] | null {
+  return Array.isArray(value) &&
+    value.every((entry) => typeof entry === "string")
+    ? value
+    : null;
+}
+
+function indexingEntryFromItem(
+  snapshotId: string,
+  item: IndexingLedgerItem | undefined,
+): IndexingLedgerEntry | undefined {
+  if (item === undefined || item.state === undefined) {
+    return undefined;
+  }
+
+  return {
+    archiveId: stringValue(item.archiveId),
+    snapshotId,
+    outcome: item.state,
+    attempts: item.attempts ?? 0,
+    processedMessageIds: readStringArray(item.processedMessageIds) ?? [],
+  };
+}
+
+function manifestEntryFromItem(
+  archiveId: string,
   item: Record<string, unknown> | undefined,
-): ManifestMetadata | null {
-  const snapshotIds = stringArray(item?.snapshotIds);
+): ManifestLedgerEntry | undefined {
+  const snapshotIds = readStringArray(item?.snapshotIds);
 
   if (
     item === undefined ||
     item.complete !== true ||
     typeof item.manifestDigest !== "string" ||
     typeof item.collectionId !== "string" ||
-    typeof item.snapshotCount !== "number"
+    typeof item.snapshotCount !== "number" ||
+    snapshotIds === null
   ) {
-    return null;
+    return undefined;
   }
 
   return {
+    archiveId,
     manifestDigest: item.manifestDigest,
     collectionId: item.collectionId,
     snapshotCount: item.snapshotCount,
     snapshotIds,
-    processedMessageIds: stringArray(item.processedMessageIds),
+    processedMessageIds: readStringArray(item.processedMessageIds) ?? [],
   };
 }
 
@@ -130,11 +147,11 @@ function parseFact(value: string | undefined, name: string): unknown {
   }
 }
 
-function factsFromItem(
+function publicationEntryFromItem(
   item: PublicationLedgerItem | undefined,
-): PublicationFacts {
+): PublicationLedgerEntry {
   if (!item) {
-    return emptyPublicationFacts();
+    return { ...emptyPublicationFacts(), processedMessageIds: [] };
   }
 
   return {
@@ -150,9 +167,15 @@ function factsFromItem(
       item.compensationDecision,
       "compensationDecision",
     ) as CompensationDecision | null,
+    processedMessageIds: readStringArray(item.processedMessageIds) ?? [],
   };
 }
 
-export { entryFromItem, factsFromItem, metadataFromItem };
-
-export type { ManifestMetadata, PublicationLedgerItem };
+export {
+  entryFromItem,
+  indexingEntryFromItem,
+  manifestEntryFromItem,
+  publicationEntryFromItem,
+  type IndexingLedgerItem,
+  type PublicationLedgerItem,
+};

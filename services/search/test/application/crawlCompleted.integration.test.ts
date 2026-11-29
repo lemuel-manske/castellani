@@ -159,7 +159,7 @@ it("indexes the snapshots described by a CrawlCompleted manifest delivered throu
   expect(indexingEntry).toMatchObject({
     archiveId,
     snapshotId,
-    state: INDEXING_OUTCOME.INDEXED,
+    outcome: INDEXING_OUTCOME.INDEXED,
     attempts: 1,
   });
 

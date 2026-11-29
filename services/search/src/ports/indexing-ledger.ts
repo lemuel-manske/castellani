@@ -44,8 +44,14 @@ class IndexingIdentityConflictError extends Error {
   }
 }
 
+interface IndexingLedgerEntry extends SnapshotLedgerEntry {
+  archiveId: string;
+  attempts: number;
+  processedMessageIds: string[];
+}
+
 interface IndexingLedger {
-  get(snapshotId: string): Promise<SnapshotLedgerEntry | undefined>;
+  get(snapshotId: string): Promise<IndexingLedgerEntry | undefined>;
 
   claim(
     archiveId: string,
@@ -66,4 +72,9 @@ interface IndexingLedger {
 
 export { IndexingClaimLostError, IndexingIdentityConflictError };
 
-export type { IndexingClaimResult, IndexingLedger, SnapshotClaim };
+export type {
+  IndexingClaimResult,
+  IndexingLedger,
+  IndexingLedgerEntry,
+  SnapshotClaim,
+};

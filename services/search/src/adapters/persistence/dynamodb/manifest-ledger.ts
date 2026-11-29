@@ -3,6 +3,7 @@ import { PublicationConflictError } from "../../../domain/index.js";
 import type {
   ArchiveManifest,
   ManifestLedger,
+  ManifestLedgerEntry,
 } from "../../../ports/manifest-ledger.js";
 import type { OutboxEntry } from "../../../ports/outbox.js";
 import {
@@ -17,19 +18,8 @@ import { isConditionalCheckFailure } from "./error-handling.js";
 class DynamoDBManifestLedger implements ManifestLedger {
   constructor(private readonly client: DynamoDBDocumentClient) {}
 
-  async get(archiveId: string): Promise<ArchiveManifest | undefined> {
-    const metadata = await getMetadata(this.client, archiveId);
-
-    if (metadata === null) {
-      return undefined;
-    }
-
-    return {
-      archiveId,
-      manifestDigest: metadata.manifestDigest,
-      collectionId: metadata.collectionId,
-      snapshotIds: metadata.snapshotIds,
-    };
+  async get(archiveId: string): Promise<ManifestLedgerEntry | undefined> {
+    return getMetadata(this.client, archiveId);
   }
 
   async record(
