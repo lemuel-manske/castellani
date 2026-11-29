@@ -1,4 +1,4 @@
-from domain.capture import PageTask, identify_discovered_pages
+from domain.capture import CrawlScope, PageTask, identify_discovered_pages
 
 
 def test_discovery_normalizes_and_deduplicates_navigation_identity() -> None:
@@ -60,3 +60,38 @@ def test_discovery_uses_parent_minimum_depth_plus_one() -> None:
     discovered = identify_discovered_pages(parent, ("https://example.org/child",))
 
     assert discovered[0].depth == 5
+
+
+def test_discovery_keeps_only_in_scope_urls() -> None:
+    parent = PageTask("archive-1", "parent", "https://example.org/", 0)
+    scope = CrawlScope.from_seed(
+        "https://example.org/",
+        ("https://other.example/",),
+    )
+
+    discovered = identify_discovered_pages(
+        parent,
+        (
+            "https://example.org/allowed",
+            "https://other.example/allowed",
+            "https://elsewhere.test/blocked",
+        ),
+        scope,
+    )
+
+    assert [page.identity.navigation_url for page in discovered] == [
+        "https://example.org/allowed",
+        "https://other.example/allowed",
+    ]
+
+
+def test_discovery_stops_at_the_maximum_depth() -> None:
+    parent = PageTask("archive-1", "parent", "https://example.org/", 2)
+
+    discovered = identify_discovered_pages(
+        parent,
+        ("https://example.org/child",),
+        max_depth=2,
+    )
+
+    assert discovered == ()

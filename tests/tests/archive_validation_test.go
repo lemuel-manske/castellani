@@ -226,3 +226,47 @@ func TestArchiveSubmission_RejectsInvalidRequest(t *testing.T) {
 		testutil.Decode[contracts.Problem](t, response),
 	)
 }
+
+// Feature: Archive admission validation
+//
+// Scenario: Rejecting an unsupported normalizer version
+// Given an archive request with an unsupported normalizer version
+//
+// # When the client submits it
+//
+// Then the request is rejected with an invalid archive problem
+func TestArchiveSubmission_RejectsUnsupportedNormalizerVersion(t *testing.T) {
+	t.Parallel()
+
+	services := infra.Start(t)
+
+	headers := fmt.Sprintf(
+		`Content-Type: application/json; Idempotency-Key: %s`,
+		services.IdempotencyKey("unsupported-normalizer"),
+	)
+
+	response := testutil.Post(
+		t,
+		services.Gateway.URL("/archives"),
+		fixtures.UnsupportedNormalizerArchive,
+		headers,
+	)
+
+	require.Equal(
+		t,
+		http.StatusUnprocessableEntity,
+		response.Status,
+	)
+
+	require.Equal(
+		t,
+		ContentTypeProblem,
+		response.Header.Get(HeaderContentType),
+	)
+
+	require.Equal(
+		t,
+		fixtures.InvalidNormalizerVersionProblem(),
+		testutil.Decode[contracts.Problem](t, response),
+	)
+}

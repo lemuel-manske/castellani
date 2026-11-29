@@ -79,6 +79,16 @@ def identify_url(url: str) -> URLIdentity:
     )
 
 
+def origin_of_identity(identity: URLIdentity) -> str:
+    parsed = urlsplit(identity.fetch_url)
+
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def origin_of(url: str) -> str:
+    return origin_of_identity(identify_url(url))
+
+
 def normalize_hostname(hostname: str) -> str:
     try:
         address = ipaddress.ip_address(hostname)
@@ -152,4 +162,6 @@ __all__ = [
     "URLIdentity",
     "URL_IDENTITY_VERSION",
     "identify_url",
+    "origin_of",
+    "origin_of_identity",
 ]

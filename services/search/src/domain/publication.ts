@@ -148,8 +148,7 @@ function recordCompensationDecision(
 
     if (
       previous.archiveId !== decision.archiveId ||
-      previous.decisionVersion !== decision.decisionVersion ||
-      previous.reasonCode !== decision.reasonCode
+      previous.decisionVersion !== decision.decisionVersion
     ) {
       throw new PublicationConflictError("conflicting compensation decision");
     }

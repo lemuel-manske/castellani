@@ -5,11 +5,13 @@ import { SEARCH_INDEX_NAME } from "../../src/adapters/search/opensearch.js";
 
 import {
   CRAWL_COMPLETED_EVENT,
+  INDEXING_CLAIM_STATUS,
   INDEXING_OUTCOME,
 } from "../../src/domain/index.js";
 
 import { createCapturedPageFixture } from "../support/fixtures.js";
 import {
+  application,
   dynamodb,
   nextPublicationEvent,
   opensearch,
@@ -183,4 +185,91 @@ it("indexes the snapshots described by a CrawlCompleted manifest delivered throu
   ]);
 
   expect(indexed.nextCursor).toBeNull();
+});
+
+it("records the manifest before a busy indexing lease blocks reconciliation", async () => {
+  const token = randomUUID().replaceAll("-", "");
+
+  const archiveId = `busy-indexing-${token}`;
+  const snapshotId = `busy-indexing-snapshot-${token}`;
+  const collectionId = `busy-indexing-collection-${token}`;
+  const content = `Busy indexing content ${token}`;
+
+  const fixture = createCapturedPageFixture(snapshotId, {
+    archiveId,
+    bucket: s3.bucketName,
+    body: `<html><head><title>${content}</title></head><body><h1>${content}</h1></body></html>`,
+  });
+
+  const manifest = {
+    schemaVersion: 1,
+    archiveId,
+    collectionId,
+    normalizerVersion: "v1",
+    seedUrl: fixture.event.payload.url,
+    createdAt: fixture.event.occurredAt,
+    snapshots: [
+      {
+        snapshotId,
+        urlKey: fixture.event.payload.urlKey,
+        url: fixture.event.payload.url,
+        finalUrl: fixture.event.payload.finalUrl,
+        redirectChain: fixture.event.payload.redirectChain,
+        capturedAt: fixture.event.payload.capturedAt,
+        warcArtifacts: fixture.event.payload.warcArtifacts,
+      },
+    ],
+    failedPages: [],
+  };
+
+  const manifestBytes = bufferJSON(manifest);
+
+  const manifestDigest = createHash("sha256")
+    .update(manifestBytes)
+    .digest("hex");
+
+  const manifestKey = `${archiveId}/manifest.json`;
+
+  await s3.putObject(manifestBytes, manifestKey);
+
+  const claim = await dynamodb.ledger.claim(
+    archiveId,
+    snapshotId,
+    `busy-claim-${token}`,
+    60,
+    5,
+  );
+
+  expect(claim.status).toBe(INDEXING_CLAIM_STATUS.CLAIMED);
+
+  await expect(
+    application.processCrawlCompleted({
+      type: CRAWL_COMPLETED_EVENT,
+      version: 1,
+      messageId: `busy-crawl-completed-${token}`,
+      correlationId: archiveId,
+      occurredAt: manifest.createdAt,
+      payload: {
+        archiveId,
+        manifestDigest,
+        manifest: {
+          bucket: s3.bucketName,
+          key: manifestKey,
+          sha256: manifestDigest,
+          sizeBytes: manifestBytes.byteLength,
+        },
+        seedSucceeded: true,
+        capturedCount: manifest.snapshots.length,
+        failedCount: 0,
+      },
+    }),
+  ).rejects.toThrow("archive manifest indexing is not complete");
+
+  expect(
+    await dynamodb.manifestLedger.contains(archiveId, snapshotId, collectionId),
+  ).toBe(true);
+
+  if (claim.status === INDEXING_CLAIM_STATUS.CLAIMED) {
+    await dynamodb.ledger.release(claim.claim, "test cleanup");
+  }
 });

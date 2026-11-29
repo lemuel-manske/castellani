@@ -35,6 +35,8 @@ func WaitForArchiveSearchResultsAtLeast(
 
 	var results contracts.SearchResults
 
+	var status int
+
 	require.Eventually(
 		t,
 		func() bool {
@@ -44,15 +46,20 @@ func WaitForArchiveSearchResultsAtLeast(
 				return false
 			}
 
+			status = response.Status
+
 			results = Decode[contracts.SearchResults](t, response)
 
-			return len(results.Results) >= minimum
+			count := len(results.Results)
+
+			return count >= minimum
 		},
 		timeout,
 		500*time.Millisecond,
-		"search did not return at least %d results for %s",
+		"search did not return at least %d results for %s: %s",
 		minimum,
 		url,
+		status,
 	)
 
 	return results

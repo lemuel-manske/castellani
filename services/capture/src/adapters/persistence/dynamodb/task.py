@@ -17,9 +17,11 @@ from domain.capture import (
     AuthGenerationChanged,
     CaptureOutcome,
     CaptureRunMissing,
+    CrawlScope,
     DiscoveredPage,
     InvalidLeaseDuration,
     InvalidTaskClaimRenewal,
+    OutOfScopeRedirect,
     TaskClaim,
     TaskClaimLostError,
     capture_page_message_id,
@@ -54,7 +56,13 @@ from .utils import (
     exponential_backoff,
     exponential_backoff_transact,
 )
-from .values import number_from_item, optional_number, optional_string
+from .values import (
+    number_from_item,
+    optional_number,
+    optional_string,
+    optional_string_set,
+    string_from_item,
+)
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -309,6 +317,8 @@ class DynamoDBTaskRepository(TaskRepository):
         claim: TaskClaim,
         discovered_urls: tuple[str, ...],
         auth_generation: int = DEFAULT_AUTH_GENERATION,
+        final_url: str | None = None,
+        redirect_chain: tuple[str, ...] = (),
     ) -> None:
         def do_admit_discovered_page(page: DiscoveredPage) -> bool:
             now = self.clock()
@@ -386,14 +396,31 @@ class DynamoDBTaskRepository(TaskRepository):
 
                 raise
 
+        run = read_run(self.client, claim.task.archive_id)
+
+        if run is None:
+            raise RuntimeError("Capture run does not exist")
+
+        scope = CrawlScope.from_seed(
+            string_from_item(run, "seedUrl", "capture run"),
+            optional_string_set(run, "allowedOrigins"),
+        )
+
+        visited_urls = (final_url, *redirect_chain)
+
+        if not all(scope.contains(url) for url in visited_urls if url is not None):
+            raise OutOfScopeRedirect("capture reached a URL outside the run scope")
+
+        pages = identify_discovered_pages(
+            claim.task,
+            discovered_urls,
+            scope,
+            int(number_from_item(run, "maxDepth", "capture run")),
+        )
+
         def do_admit_discovered():
             if not pages:
                 return
-
-            run = read_run(self.client, claim.task.archive_id)
-
-            if run is None:
-                raise RuntimeError("Capture run does not exist")
 
             if optional_string(run, "admission") != ADMISSION_OPEN:
                 raise TaskClaimLostError("Capture run admission is closed")
@@ -410,8 +437,6 @@ class DynamoDBTaskRepository(TaskRepository):
 
                 if not do_admit_discovered_page(page):
                     return
-
-        pages = identify_discovered_pages(claim.task, discovered_urls)
 
         await asyncio.to_thread(do_admit_discovered)
 

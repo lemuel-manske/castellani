@@ -8,9 +8,10 @@ import (
 )
 
 const (
-	ValidArchive     = `{"seedUrl":"https://example.com","maxDepth":1,"maxPages":10}`
-	MalformedArchive = `{"seedUrl":`
-	InvalidArchive   = `{"seedUrl":"https://example.com","maxDepth":-1,"maxPages":10}`
+	ValidArchive                 = `{"seedUrl":"https://example.com","maxDepth":1,"maxPages":10}`
+	MalformedArchive             = `{"seedUrl":`
+	InvalidArchive               = `{"seedUrl":"https://example.com","maxDepth":-1,"maxPages":10}`
+	UnsupportedNormalizerArchive = `{"seedUrl":"https://example.com","maxDepth":1,"maxPages":10,"normalizerVersion":"v2"}`
 )
 
 const ShortIdempotencyKey = "short"
@@ -51,6 +52,16 @@ func InvalidArchiveProblem() contracts.Problem {
 		Title:    "Invalid Archive",
 		Status:   http.StatusUnprocessableEntity,
 		Detail:   "maxDepth must be a nonnegative integer",
+		Instance: "/archives",
+	}
+}
+
+func InvalidNormalizerVersionProblem() contracts.Problem {
+	return contracts.Problem{
+		Type:     "urn:distributed-web-archive:problem:invalid-archive",
+		Title:    "Invalid Archive",
+		Status:   http.StatusUnprocessableEntity,
+		Detail:   "normalizerVersion must be a supported normalizer version",
 		Instance: "/archives",
 	}
 }

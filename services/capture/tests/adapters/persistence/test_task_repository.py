@@ -12,6 +12,7 @@ from domain.capture import (
     ArtifactReference,
     AuthGenerationChanged,
     CaptureOutcome,
+    OutOfScopeRedirect,
     PageCapture,
     PageTask,
     StartCrawl,
@@ -387,6 +388,101 @@ async def test_admit_discovered_respects_the_page_limit(
 
     assert await task_repository.claim("archive-1", second.url_key) is not None
     assert await task_repository.claim("archive-1", third.url_key) is None
+
+
+async def test_admit_discovered_ignores_out_of_scope_pages(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = identify_url(seed_url)
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=1,
+            max_pages=10,
+            allowed_origins=("https://other.example",),
+        )
+    )
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+
+    assert claim is not None
+
+    await task_repository.admit_discovered(
+        claim,
+        (
+            "https://example.org/allowed",
+            "https://other.example/allowed",
+            "https://elsewhere.test/blocked",
+        ),
+    )
+
+    allowed = identify_url("https://example.org/allowed")
+    configured = identify_url("https://other.example/allowed")
+    blocked = identify_url("https://elsewhere.test/blocked")
+
+    assert await task_repository.claim("archive-1", allowed.url_key) is not None
+    assert await task_repository.claim("archive-1", configured.url_key) is not None
+    assert await task_repository.claim("archive-1", blocked.url_key) is None
+
+
+async def test_admit_discovered_respects_the_maximum_depth(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = identify_url(seed_url)
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=0,
+            max_pages=10,
+        )
+    )
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+
+    assert claim is not None
+
+    await task_repository.admit_discovered(claim, ("https://example.org/child",))
+
+    child = identify_url("https://example.org/child")
+
+    assert await task_repository.claim("archive-1", child.url_key) is None
+
+
+async def test_admit_discovered_rejects_an_out_of_scope_redirect(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = identify_url(seed_url)
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=1,
+            max_pages=10,
+        )
+    )
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+
+    assert claim is not None
+
+    with pytest.raises(OutOfScopeRedirect):
+        await task_repository.admit_discovered(
+            claim,
+            (),
+            final_url="https://other.example/landing",
+            redirect_chain=("https://other.example/landing",),
+        )
 
 
 async def test_admit_discovered_rejects_a_stale_parent_claim(

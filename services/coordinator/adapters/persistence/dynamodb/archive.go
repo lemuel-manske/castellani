@@ -43,13 +43,14 @@ func (r *DynamoArchiveRepository) Admit(
 		Version:       contracts.EnvelopeVersion,
 		OccurredAt:    now.Format(time.RFC3339Nano),
 		Payload: contracts.StartCrawlPayload{
-			ArchiveID:      archiveID,
-			SeedURL:        admission.Submission.SeedURL,
-			MaxDepth:       *admission.Submission.MaxDepth,
-			MaxPages:       *admission.Submission.MaxPages,
-			CollectionID:   admission.Submission.CollectionID,
-			AllowedOrigins: admission.Submission.AllowedOrigins,
-			AuthGeneration: admission.Submission.AuthGeneration,
+			ArchiveID:         archiveID,
+			SeedURL:           admission.Submission.SeedURL,
+			MaxDepth:          *admission.Submission.MaxDepth,
+			MaxPages:          *admission.Submission.MaxPages,
+			CollectionID:      admission.Submission.CollectionID,
+			AllowedOrigins:    admission.Submission.AllowedOrigins,
+			AuthGeneration:    admission.Submission.AuthGeneration,
+			NormalizerVersion: admission.Submission.NormalizerVersion,
 		},
 	}
 

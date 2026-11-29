@@ -24,6 +24,7 @@ func WaitForArchiveTerminalState(
 	t.Helper()
 
 	var status contracts.ArchiveStatus
+
 	require.Eventually(
 		t,
 		func() bool {
@@ -47,7 +48,8 @@ func WaitForArchiveTerminalState(
 		},
 		timeout,
 		500*time.Millisecond,
-		"archive did not reach a terminal state",
+		"archive did not reach a terminal state: %s",
+		status,
 	)
 
 	return status

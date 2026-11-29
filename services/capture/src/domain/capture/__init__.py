@@ -26,7 +26,12 @@ from .crawl import (
     CaptureRunMissing,
     StartCrawl,
 )
-from .discovery import DiscoveredPage, identify_discovered_pages
+from .discovery import (
+    CrawlScope,
+    DiscoveredPage,
+    OutOfScopeRedirect,
+    identify_discovered_pages,
+)
 from .lease import InvalidLeaseDuration
 from .manifest import (
     DEFAULT_NORMALIZER_VERSION,
@@ -87,6 +92,7 @@ __all__ = [
     "CaptureReservationLostError",
     "CaptureRunMissing",
     "CompensationDecision",
+    "CrawlScope",
     "DECISION_COMPENSATE",
     "DECISION_PUBLISH",
     "DEFAULT_AUTH_GENERATION",
@@ -103,6 +109,7 @@ __all__ = [
     "InvalidTaskClaimRenewal",
     "InvalidURLIdentity",
     "InvalidWACZRange",
+    "OutOfScopeRedirect",
     "MANIFEST_PENDING",
     "MANIFEST_PUBLISHED",
     "MANIFEST_SCHEMA_VERSION",

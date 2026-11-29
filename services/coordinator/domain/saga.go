@@ -178,7 +178,16 @@ func Apply(archive Archive, event Event) (Archive, []Effect, error) {
 
 		if next.PackageDigest != "" {
 			if next.PreparedManifestDigest != next.ManifestDigest {
-				return archive, nil, ErrInvalidEvent
+				next.Decision = DecisionCompensate
+				next.DecisionVersion++
+				next.Status = StatusCompensating
+
+				return next, []Effect{{
+					Type:            CommandCompensationDecided,
+					ArchiveID:       archive.ID,
+					DecisionVersion: next.DecisionVersion,
+					ReasonCode:      "manifest-mismatch",
+				}}, nil
 			}
 
 			next.Decision = DecisionPublish

@@ -86,6 +86,31 @@ it("keeps compensated archives permanently ineligible", () => {
   );
 });
 
+it("treats a recovery reason change as the same compensation decision", () => {
+  const decision = {
+    archiveId: identity.archiveId,
+    decisionVersion: identity.decisionVersion,
+    reasonCode: "manifest-mismatch",
+  };
+
+  const facts = recordCompensationDecision(emptyPublicationFacts(), decision);
+
+  expect(
+    recordCompensationDecision(facts, {
+      ...decision,
+      reasonCode: "reconciliation",
+    }),
+  ).toBe(facts);
+
+  expect(() =>
+    recordCompensationDecision(facts, {
+      ...decision,
+      decisionVersion: identity.decisionVersion + 1,
+      reasonCode: "reconciliation",
+    }),
+  ).toThrow("conflicting compensation decision");
+});
+
 it("rejects compensation after a publication fact has been recorded", () => {
   const facts = recordPublicationDecision(emptyPublicationFacts(), identity);
 

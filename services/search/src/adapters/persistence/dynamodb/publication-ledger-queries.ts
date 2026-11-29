@@ -13,17 +13,16 @@ import {
   type PublicationIdentity,
 } from "../../../domain/index.js";
 
-import { OUTBOX_STATE } from "../../../ports/outbox.js";
 import type { OutboxEntry } from "../../../ports/outbox.js";
 import type { PublicationLedgerEntry } from "../../../ports/publication-ledger.js";
 
-import { OUTBOX, PUBLICATION_LEDGER } from "../../../topology/tables.js";
+import { PUBLICATION_LEDGER } from "../../../topology/tables.js";
 
 import {
   publicationEntryFromItem,
   type PublicationLedgerItem,
 } from "./items.js";
-import { outboxPut, serializeOutboxEnvelope } from "./outbox-queries.js";
+import { outboxPut } from "./outbox-queries.js";
 
 type TransactionUpdate = NonNullable<
   NonNullable<TransactWriteCommandInput["TransactItems"]>[number]["Update"]
@@ -138,51 +137,30 @@ async function recordCompensationDecisionTransaction(
   messageId: string,
   outboxEntry: OutboxEntry,
 ): Promise<void> {
-  await client.send(
-    new TransactWriteCommand({
-      TransactItems: [
-        {
-          Update: {
-            TableName: PUBLICATION_LEDGER,
-            Key: { archiveId: decision.archiveId },
-            UpdateExpression:
-              "SET #compensation = :identity, #processed = list_append(if_not_exists(#processed, :empty), :messages)",
-            ConditionExpression:
-              "attribute_not_exists(#publication) AND attribute_not_exists(#replay) AND (attribute_not_exists(#compensation) OR #compensation = :identity) AND (attribute_not_exists(#processed) OR NOT contains(#processed, :message))",
-            ExpressionAttributeNames: {
-              "#publication": "publicationDecision",
-              "#replay": "replayPublication",
-              "#compensation": "compensationDecision",
-              "#processed": "processedMessageIds",
-            },
-            ExpressionAttributeValues: {
-              ":identity": serializeFact(decision),
-              ":empty": [],
-              ":messages": [messageId],
-              ":message": messageId,
-            },
-          },
-        },
-        {
-          Put: {
-            TableName: OUTBOX,
-            Item: {
-              messageId: outboxEntry.messageId,
-              correlationId: outboxEntry.correlationId,
-              type: outboxEntry.type,
-              occurredAt: outboxEntry.occurredAt,
-              envelope: serializeOutboxEnvelope(outboxEntry.envelope),
-              cleanupRequired: outboxEntry.cleanupRequired,
-              state: OUTBOX_STATE.PENDING,
-              attempts: 0,
-              createdAt: outboxEntry.occurredAt,
-            },
-            ConditionExpression: "attribute_not_exists(messageId)",
-          },
-        },
-      ],
-    }),
-  );
+  const update: TransactionUpdate = {
+    TableName: PUBLICATION_LEDGER,
+    Key: { archiveId: decision.archiveId },
+    UpdateExpression:
+      "SET #compensation = :identity, #reason = if_not_exists(#reason, :reason), #processed = list_append(if_not_exists(#processed, :empty), :messages)",
+    ConditionExpression:
+      "attribute_not_exists(#publication) AND attribute_not_exists(#replay) AND (attribute_not_exists(#compensation) OR #compensation = :identity) AND (attribute_not_exists(#processed) OR NOT contains(#processed, :message))",
+    ExpressionAttributeNames: {
+      "#publication": "publicationDecision",
+      "#replay": "replayPublication",
+      "#compensation": "compensationDecision",
+      "#reason": "compensationReason",
+      "#processed": "processedMessageIds",
+    },
+    ExpressionAttributeValues: {
+      ":identity": serializeFact(decision),
+      ":reason": decision.reasonCode,
+      ":empty": [],
+      ":messages": [messageId],
+      ":message": messageId,
+    },
+  };
+
+  await recordUpdateWithOutbox(client, update, [outboxEntry]);
 }
 
 function serializeFact(
@@ -197,7 +175,6 @@ function serializeFact(
     : JSON.stringify({
         archiveId: value.archiveId,
         decisionVersion: value.decisionVersion,
-        reasonCode: value.reasonCode,
       });
 }
 

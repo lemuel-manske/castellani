@@ -138,4 +138,6 @@ class TaskRepository(ABC):
         claim: TaskClaim,
         discovered_urls: tuple[str, ...],
         auth_generation: int = DEFAULT_AUTH_GENERATION,
+        final_url: str | None = None,
+        redirect_chain: tuple[str, ...] = (),
     ) -> None: ...

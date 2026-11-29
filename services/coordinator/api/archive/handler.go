@@ -18,12 +18,13 @@ type Handler struct {
 }
 
 type SubmissionRequest struct {
-	SeedURL        string   `json:"seedUrl"`
-	CollectionID   string   `json:"collectionId,omitempty"`
-	MaxDepth       *int     `json:"maxDepth"`
-	MaxPages       *int     `json:"maxPages"`
-	AllowedOrigins []string `json:"allowedOrigins,omitempty"`
-	AuthGeneration *int     `json:"authGeneration,omitempty"`
+	SeedURL           string   `json:"seedUrl"`
+	CollectionID      string   `json:"collectionId,omitempty"`
+	MaxDepth          *int     `json:"maxDepth"`
+	MaxPages          *int     `json:"maxPages"`
+	AllowedOrigins    []string `json:"allowedOrigins,omitempty"`
+	AuthGeneration    *int     `json:"authGeneration,omitempty"`
+	NormalizerVersion *string  `json:"normalizerVersion,omitempty"`
 }
 
 type AcceptedResponse struct {
@@ -112,12 +113,13 @@ func (h Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	submission := domain.Submission{
-		SeedURL:        input.SeedURL,
-		CollectionID:   input.CollectionID,
-		MaxDepth:       input.MaxDepth,
-		MaxPages:       input.MaxPages,
-		AllowedOrigins: input.AllowedOrigins,
-		AuthGeneration: input.AuthGeneration,
+		SeedURL:           input.SeedURL,
+		CollectionID:      input.CollectionID,
+		MaxDepth:          input.MaxDepth,
+		MaxPages:          input.MaxPages,
+		AllowedOrigins:    input.AllowedOrigins,
+		AuthGeneration:    input.AuthGeneration,
+		NormalizerVersion: input.NormalizerVersion,
 	}
 
 	accepted, err := h.app.SubmitArchive(
