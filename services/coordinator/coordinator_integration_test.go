@@ -537,3 +537,97 @@ func TestCoordinator_SuccessfulPublicationCompletesArchive(t *testing.T) {
 		status.Replay.Status,
 	)
 }
+
+func TestCoordinator_ExposesSearchIndexingFailureReasonsSeparatelyFromCapture(t *testing.T) {
+	infrastructure := testutil.NewInfrastructure(t)
+	coordinatorURL := startCoordinator(t)
+
+	response := testutil.Post(
+		t,
+		coordinatorURL,
+		common.ArchivesPath,
+		`{"seedUrl":"https://example.org/","maxDepth":2,"maxPages":5}`,
+		map[string]string{
+			httpx.HeaderContentType:    "application/json",
+			httpx.HeaderIdempotencyKey: "archive-key-0006",
+		},
+	)
+	require.Equal(t, http.StatusAccepted, response.Status)
+
+	var accepted archiveapi.AcceptedResponse
+	require.NoError(t, json.Unmarshal([]byte(response.Body), &accepted))
+
+	crawlCompleted := contracts.Envelope[map[string]any]{
+		MessageID:     "crawl-completed-0003",
+		CorrelationID: accepted.ArchiveID,
+		Type:          domain.EventCrawlCompleted,
+		Version:       contracts.EnvelopeVersion,
+		OccurredAt:    time.Now().UTC().Format(time.RFC3339Nano),
+		Payload: map[string]any{
+			"archiveId": accepted.ArchiveID,
+			"manifest": map[string]any{
+				"bucket":    "coordinator-test-artifacts",
+				"key":       "manifest.json",
+				"sha256":    strings.Repeat("a", 64),
+				"sizeBytes": 1,
+			},
+			"manifestDigest": "manifest-1",
+			"seedSucceeded":  true,
+			"capturedCount":  2,
+			"failedCount":    0,
+		},
+	}
+
+	testutil.Publish(
+		t,
+		infrastructure.RabbitMQ,
+		topology.EventsExchange,
+		domain.EventCrawlCompleted,
+		crawlCompleted,
+	)
+
+	indexingCompleted := contracts.Envelope[map[string]any]{
+		MessageID:     "search-indexing-completed-0001",
+		CorrelationID: accepted.ArchiveID,
+		Type:          domain.EventSearchIndexingCompleted,
+		Version:       contracts.EnvelopeVersion,
+		OccurredAt:    time.Now().UTC().Format(time.RFC3339Nano),
+		Payload: map[string]any{
+			"archiveId":      accepted.ArchiveID,
+			"manifestDigest": "manifest-1",
+			"expected":       2,
+			"indexed":        1,
+			"failed":         1,
+			"unsupported":    0,
+			"failureReasons": []string{"INDEXING_ATTEMPTS_EXHAUSTED"},
+		},
+	}
+
+	testutil.Publish(
+		t,
+		infrastructure.RabbitMQ,
+		topology.EventsExchange,
+		domain.EventSearchIndexingCompleted,
+		indexingCompleted,
+	)
+
+	status := waitForArchiveStatusWhere(
+		t,
+		coordinatorURL,
+		accepted.StatusURL,
+		func(status archiveapi.ArchiveResponse) bool {
+			return len(status.Search.FailureReasons) == 1
+		},
+	)
+
+	assert.Equal(
+		t,
+		[]string{"INDEXING_ATTEMPTS_EXHAUSTED"},
+		status.Search.FailureReasons,
+	)
+	assert.Equal(t, domain.SearchIndexing, status.Search.Status)
+	assert.Equal(t, 1, status.Search.Indexed)
+	assert.Equal(t, 2, status.Search.Expected)
+	assert.Equal(t, 0, status.Capture.Failed)
+	assert.Equal(t, domain.StatusFinalizing, status.Status)
+}

@@ -16,6 +16,7 @@ type SearchIndexingCompletedPayload = {
   indexed: number;
   failed: number;
   unsupported: number;
+  failureReasons: string[];
 };
 
 type SearchReadyPayload = {

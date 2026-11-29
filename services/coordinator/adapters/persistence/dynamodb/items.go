@@ -23,6 +23,24 @@ func stringValue(value types.AttributeValue) string {
 	return attribute.Value
 }
 
+func stringListValue(value types.AttributeValue) []string {
+	attribute, ok := value.(*types.AttributeValueMemberL)
+
+	if !ok {
+		return nil
+	}
+
+	values := make([]string, 0, len(attribute.Value))
+
+	for _, item := range attribute.Value {
+		if entry, ok := item.(*types.AttributeValueMemberS); ok {
+			values = append(values, entry.Value)
+		}
+	}
+
+	return values
+}
+
 func numberValue(value types.AttributeValue) int {
 	attribute, ok := value.(*types.AttributeValueMemberN)
 
@@ -76,9 +94,10 @@ func archiveFromItem(id string, item map[string]types.AttributeValue) domain.Arc
 			Status: stringValue(item["replayStatus"]),
 		},
 		Search: domain.SearchProgress{
-			Status:   stringValue(item["searchStatus"]),
-			Indexed:  numberValue(item["indexed"]),
-			Expected: numberValue(item["expected"]),
+			Status:         stringValue(item["searchStatus"]),
+			Indexed:        numberValue(item["indexed"]),
+			Expected:       numberValue(item["expected"]),
+			FailureReasons: stringListValue(item["searchFailureReasons"]),
 		},
 	}
 }

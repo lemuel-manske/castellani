@@ -78,6 +78,23 @@ func waitForArchiveStatus(
 ) archiveapi.ArchiveResponse {
 	t.Helper()
 
+	return waitForArchiveStatusWhere(
+		t,
+		coordinatorURL,
+		statusURL,
+		func(status archiveapi.ArchiveResponse) bool {
+			return status.Status == expectedStatus
+		},
+	)
+}
+
+func waitForArchiveStatusWhere(
+	t *testing.T,
+	coordinatorURL, statusURL string,
+	matches func(archiveapi.ArchiveResponse) bool,
+) archiveapi.ArchiveResponse {
+	t.Helper()
+
 	var status archiveapi.ArchiveResponse
 
 	require.Eventually(
@@ -105,7 +122,7 @@ func waitForArchiveStatus(
 				return false
 			}
 
-			return status.Status == expectedStatus
+			return matches(status)
 		},
 		5*time.Second,
 		10*time.Millisecond,

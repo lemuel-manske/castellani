@@ -41,6 +41,7 @@ interface ManifestSnapshot {
 interface SnapshotLedgerEntry {
   snapshotId: string;
   outcome: IndexingOutcome;
+  reasonCode?: string;
 }
 
 interface ManifestReconciliation {
@@ -49,6 +50,7 @@ interface ManifestReconciliation {
   indexedCount: number;
   failedCount: number;
   unsupportedCount: number;
+  failureReasons: string[];
   missingSnapshotIds: string[];
   unexpectedSnapshotIds: string[];
   complete: boolean;
@@ -85,7 +87,7 @@ function reconcileManifest(
     expected.add(snapshot.snapshotId);
   }
 
-  const ledger = new Map<string, IndexingOutcome>();
+  const ledger = new Map<string, SnapshotLedgerEntry>();
 
   for (const entry of ledgerEntries) {
     if (!entry.snapshotId) {
@@ -94,43 +96,48 @@ function reconcileManifest(
 
     const previous = ledger.get(entry.snapshotId);
 
-    if (previous !== undefined && previous !== entry.outcome) {
+    if (previous !== undefined && previous.outcome !== entry.outcome) {
       throw new Error(
         "ledger contains conflicting outcomes for snapshotId: " +
           entry.snapshotId,
       );
     }
 
-    ledger.set(entry.snapshotId, entry.outcome);
+    ledger.set(entry.snapshotId, entry);
   }
 
   const missingSnapshotIds: string[] = [];
+  const reasonCodes = new Set<string>();
   let terminalCount = 0;
   let indexedCount = 0;
   let failedCount = 0;
   let unsupportedCount = 0;
 
   for (const snapshotId of expected) {
-    const outcome = ledger.get(snapshotId);
+    const entry = ledger.get(snapshotId);
 
-    if (outcome === undefined) {
+    if (entry === undefined) {
       missingSnapshotIds.push(snapshotId);
 
       continue;
     }
 
-    if (!isTerminalIndexingOutcome(outcome)) {
+    if (!isTerminalIndexingOutcome(entry.outcome)) {
       continue;
     }
 
     terminalCount += 1;
 
-    if (outcome === INDEXING_OUTCOME.INDEXED) {
+    if (entry.outcome === INDEXING_OUTCOME.INDEXED) {
       indexedCount += 1;
-    } else if (outcome === INDEXING_OUTCOME.FAILED) {
+    } else if (entry.outcome === INDEXING_OUTCOME.FAILED) {
       failedCount += 1;
     } else {
       unsupportedCount += 1;
+    }
+
+    if (entry.outcome !== INDEXING_OUTCOME.INDEXED && entry.reasonCode) {
+      reasonCodes.add(entry.reasonCode);
     }
   }
 
@@ -144,6 +151,7 @@ function reconcileManifest(
     indexedCount,
     failedCount,
     unsupportedCount,
+    failureReasons: [...reasonCodes].sort(),
     missingSnapshotIds,
     unexpectedSnapshotIds,
     complete:

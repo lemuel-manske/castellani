@@ -19,6 +19,18 @@ import (
 
 const idempotencyRetention = 48 * time.Hour
 
+func stringListAttribute(values []string) types.AttributeValue {
+	attributes := make([]types.AttributeValue, 0, len(values))
+
+	for _, value := range values {
+		attributes = append(attributes, &types.AttributeValueMemberS{
+			Value: value,
+		})
+	}
+
+	return &types.AttributeValueMemberL{Value: attributes}
+}
+
 type admissionInput struct {
 	Key         string
 	Fingerprint string
@@ -189,6 +201,7 @@ func commitAdmission(
 					"expected": &types.AttributeValueMemberN{
 						Value: "0",
 					},
+					"searchFailureReasons": stringListAttribute(nil),
 				},
 			},
 		},
@@ -264,6 +277,7 @@ func commitEvent(
 		"expected": &types.AttributeValueMemberN{
 			Value: strconv.Itoa(input.After.Search.Expected),
 		},
+		"searchFailureReasons": stringListAttribute(input.After.Search.FailureReasons),
 		"revision": &types.AttributeValueMemberN{
 			Value: strconv.Itoa(input.Before.Revision + 1),
 		},

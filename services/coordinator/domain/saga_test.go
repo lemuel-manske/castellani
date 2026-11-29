@@ -1078,6 +1078,79 @@ func TestApply_SearchIndexingCompletedTracksProgress(t *testing.T) {
 	assert.Nil(t, effects)
 }
 
+func TestApply_SearchIndexingCompletedTracksFailureReasons(t *testing.T) {
+	archive := Archive{
+		ID:             "archive-1",
+		Status:         StatusFinalizing,
+		ManifestDigest: "manifest-1",
+		Search: SearchProgress{
+			Status: SearchPending,
+		},
+	}
+	event := Event{
+		ArchiveID:      "archive-1",
+		Type:           EventSearchIndexingCompleted,
+		ManifestDigest: "manifest-1",
+		Indexed:        1,
+		Expected:       3,
+		FailureReasons: []string{
+			"EMPTY_CONTENT",
+			"INDEXING_ATTEMPTS_EXHAUSTED",
+		},
+	}
+
+	next, effects := apply(
+		t,
+		archive,
+		event,
+	)
+
+	assert.Equal(
+		t,
+		[]string{"EMPTY_CONTENT", "INDEXING_ATTEMPTS_EXHAUSTED"},
+		next.Search.FailureReasons,
+	)
+	assert.Equal(t, SearchIndexing, next.Search.Status)
+	assert.Equal(t, StatusFinalizing, next.Status)
+	assert.Nil(t, effects)
+}
+
+func TestApply_IndexingFailureReasonsDoNotChangeCaptureOutcome(t *testing.T) {
+	archive := Archive{
+		ID:              "archive-1",
+		Status:          StatusFinalizing,
+		Decision:        DecisionPublish,
+		DecisionVersion: 1,
+		ManifestDigest:  "manifest-1",
+		PackageDigest:   "package-1",
+		Search: SearchProgress{
+			Status:         SearchIndexing,
+			Indexed:        2,
+			Expected:       3,
+			FailureReasons: []string{"INDEXING_ATTEMPTS_EXHAUSTED"},
+		},
+	}
+	event := Event{
+		ArchiveID:       "archive-1",
+		Type:            EventArchivePublished,
+		DecisionVersion: 1,
+		PackageDigest:   "package-1",
+	}
+
+	next, _ := apply(
+		t,
+		archive,
+		event,
+	)
+
+	assert.Equal(t, StatusCompleted, next.Status)
+	assert.Equal(
+		t,
+		[]string{"INDEXING_ATTEMPTS_EXHAUSTED"},
+		next.Search.FailureReasons,
+	)
+}
+
 func TestApply_SearchIndexingCompletedPreservesReadyStatus(t *testing.T) {
 	archive := Archive{
 		ID:             "archive-1",

@@ -32,15 +32,16 @@ type InboundEnvelope struct {
 	Type          string `json:"type"`
 	Version       int    `json:"version"`
 	Payload       struct {
-		ArchiveID       string `json:"archiveId"`
-		ManifestDigest  string `json:"manifestDigest"`
-		PackageDigest   string `json:"packageDigest"`
-		DecisionVersion int    `json:"decisionVersion"`
-		SeedSucceeded   bool   `json:"seedSucceeded"`
-		Captured        int    `json:"capturedCount"`
-		Failed          int    `json:"failedCount"`
-		Indexed         int    `json:"indexed"`
-		Expected        int    `json:"expected"`
+		ArchiveID       string   `json:"archiveId"`
+		ManifestDigest  string   `json:"manifestDigest"`
+		PackageDigest   string   `json:"packageDigest"`
+		DecisionVersion int      `json:"decisionVersion"`
+		SeedSucceeded   bool     `json:"seedSucceeded"`
+		Captured        int      `json:"capturedCount"`
+		Failed          int      `json:"failedCount"`
+		Indexed         int      `json:"indexed"`
+		Expected        int      `json:"expected"`
+		FailureReasons  []string `json:"failureReasons"`
 	} `json:"payload"`
 }
 

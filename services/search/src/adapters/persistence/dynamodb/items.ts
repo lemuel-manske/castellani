@@ -16,6 +16,7 @@ interface IndexingLedgerItem {
   archiveId?: string;
   snapshotId?: string;
   state?: IndexingOutcome;
+  reasonCode?: string;
   leaseUntil?: number;
   attempts?: number;
   processedMessageIds?: string[];
@@ -104,6 +105,7 @@ function indexingEntryFromItem(
     archiveId: stringValue(item.archiveId),
     snapshotId,
     outcome: item.state,
+    reasonCode: item.reasonCode,
     attempts: item.attempts ?? 0,
     processedMessageIds: readStringArray(item.processedMessageIds) ?? [],
   };

@@ -21,6 +21,7 @@ it("identifies work missing from the ledger when completion arrives first", () =
     indexedCount: 1,
     failedCount: 0,
     unsupportedCount: 0,
+    failureReasons: [],
     missingSnapshotIds: ["snapshot-2"],
     unexpectedSnapshotIds: [],
     complete: false,
@@ -35,6 +36,39 @@ it("counts each expected snapshot once and treats terminal failures as accounted
 
   expect(result.complete).toBe(true);
   expect(result.terminalCount).toBe(2);
+});
+
+it("reports distinct terminal indexing reason codes in a stable order", () => {
+  const result = reconcileManifest(
+    [
+      { snapshotId: "snapshot-1" },
+      { snapshotId: "snapshot-2" },
+      { snapshotId: "snapshot-3" },
+    ],
+    [
+      {
+        snapshotId: "snapshot-1",
+        outcome: INDEXING_OUTCOME.FAILED,
+        reasonCode: "INDEXING_ATTEMPTS_EXHAUSTED",
+      },
+      {
+        snapshotId: "snapshot-2",
+        outcome: INDEXING_OUTCOME.UNSUPPORTED,
+        reasonCode: "EMPTY_CONTENT",
+      },
+      {
+        snapshotId: "snapshot-3",
+        outcome: INDEXING_OUTCOME.FAILED,
+        reasonCode: "INDEXING_ATTEMPTS_EXHAUSTED",
+      },
+    ],
+  );
+
+  expect(result.complete).toBe(true);
+  expect(result.failureReasons).toEqual([
+    "EMPTY_CONTENT",
+    "INDEXING_ATTEMPTS_EXHAUSTED",
+  ]);
 });
 
 it("does not consider pending entries terminal", () => {

@@ -7,6 +7,7 @@ import {
   CRAWL_COMPLETED_EVENT,
   INDEXING_CLAIM_STATUS,
   INDEXING_OUTCOME,
+  INDEXING_REASON_CODE,
 } from "../../src/domain/index.js";
 
 import { createCapturedPageFixture } from "../support/fixtures.js";
@@ -185,6 +186,102 @@ it("indexes the snapshots described by a CrawlCompleted manifest delivered throu
   ]);
 
   expect(indexed.nextCursor).toBeNull();
+});
+
+it("publishes terminal indexing failure reasons with completion", async () => {
+  const token = randomUUID().replaceAll("-", "");
+  const archiveId = `indexing-failure-${token}`;
+  const snapshotId = `failed-snapshot-${token}`;
+  const collectionId = `collection-${token}`;
+
+  const fixture = createCapturedPageFixture(snapshotId, {
+    archiveId,
+    bucket: s3.bucketName,
+  });
+
+  const claim = await dynamodb.ledger.claim(
+    archiveId,
+    snapshotId,
+    `failed-claim-${token}`,
+    60,
+    5,
+  );
+
+   if (claim.status !== INDEXING_CLAIM_STATUS.CLAIMED) {
+     throw new Error("expected to claim the failed snapshot");
+   }
+
+  await dynamodb.ledger.complete(
+    claim.claim,
+    INDEXING_OUTCOME.FAILED,
+    INDEXING_REASON_CODE.ATTEMPTS_EXHAUSTED,
+  );
+
+  const manifest = {
+    schemaVersion: 1,
+    archiveId,
+    collectionId,
+    normalizerVersion: "v1",
+    seedUrl: fixture.event.payload.url,
+    createdAt: fixture.event.occurredAt,
+    snapshots: [
+      {
+        snapshotId,
+        urlKey: fixture.event.payload.urlKey,
+        url: fixture.event.payload.url,
+        finalUrl: fixture.event.payload.finalUrl,
+        capturedAt: fixture.event.payload.capturedAt,
+        warcArtifacts: fixture.event.payload.warcArtifacts,
+      },
+    ],
+    failedPages: [],
+  };
+
+  const manifestBytes = bufferJSON(manifest);
+  const manifestDigest = createHash("sha256")
+    .update(manifestBytes)
+    .digest("hex");
+  const manifestKey = `${archiveId}/manifest.json`;
+
+  await s3.putObject(manifestBytes, manifestKey);
+
+  await application.processCrawlCompleted({
+    type: CRAWL_COMPLETED_EVENT,
+    version: 1,
+    messageId: `failure-crawl-completed-${token}`,
+    correlationId: archiveId,
+    occurredAt: manifest.createdAt,
+    payload: {
+      archiveId,
+      manifestDigest,
+      manifest: {
+        bucket: s3.bucketName,
+        key: manifestKey,
+        sha256: manifestDigest,
+        sizeBytes: manifestBytes.byteLength,
+      },
+      seedSucceeded: true,
+      capturedCount: 1,
+      failedCount: 0,
+    },
+  });
+
+  const completionEntry = await dynamodb.getOutboxEntry(
+    indexingCompletedMessageId(manifestDigest),
+  );
+
+  expect(completionEntry?.envelope).toMatchObject({
+    type: "SearchIndexingCompleted",
+    payload: {
+      archiveId,
+      manifestDigest,
+      expected: 1,
+      indexed: 0,
+      failed: 1,
+      unsupported: 0,
+      failureReasons: [INDEXING_REASON_CODE.ATTEMPTS_EXHAUSTED],
+    },
+  });
 });
 
 it("records the manifest before a busy indexing lease blocks reconciliation", async () => {

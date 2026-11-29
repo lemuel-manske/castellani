@@ -151,6 +151,7 @@ async function processCrawlCompleted(
       indexed: reconciliation.indexedCount,
       failed: reconciliation.failedCount,
       unsupported: reconciliation.unsupportedCount,
+      failureReasons: reconciliation.failureReasons,
     }),
   );
 

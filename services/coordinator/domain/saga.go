@@ -32,6 +32,7 @@ type Event struct {
 	Failed          int
 	Indexed         int
 	Expected        int
+	FailureReasons  []string
 }
 
 type Effect struct {
@@ -153,6 +154,7 @@ func Apply(archive Archive, event Event) (Archive, []Effect, error) {
 
 		next.Search.Indexed = event.Indexed
 		next.Search.Expected = event.Expected
+		next.Search.FailureReasons = event.FailureReasons
 
 		if archive.Search.Status != SearchReady {
 			next.Search.Status = SearchIndexing

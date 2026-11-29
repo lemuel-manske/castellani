@@ -150,6 +150,7 @@ func eventFromMessage(data []byte) (domain.Event, error) {
 		Failed:          wire.Payload.Failed,
 		Indexed:         wire.Payload.Indexed,
 		Expected:        wire.Payload.Expected,
+		FailureReasons:  wire.Payload.FailureReasons,
 	}, nil
 }
 

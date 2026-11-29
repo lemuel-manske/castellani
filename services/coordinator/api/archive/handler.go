@@ -49,9 +49,10 @@ type ArchiveResponse struct {
 	} `json:"replay"`
 
 	Search struct {
-		Status   string `json:"status"`
-		Indexed  int    `json:"indexed"`
-		Expected int    `json:"expected"`
+		Status         string   `json:"status"`
+		Indexed        int      `json:"indexed"`
+		Expected       int      `json:"expected"`
+		FailureReasons []string `json:"failureReasons,omitempty"`
 	} `json:"search"`
 }
 
@@ -195,6 +196,7 @@ func (h Handler) Status(w http.ResponseWriter, r *http.Request) {
 	response.Search.Status = archive.Search.Status
 	response.Search.Indexed = archive.Search.Indexed
 	response.Search.Expected = archive.Search.Expected
+	response.Search.FailureReasons = archive.Search.FailureReasons
 
 	httpx.JSON(
 		w,

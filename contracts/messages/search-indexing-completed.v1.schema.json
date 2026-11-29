@@ -66,6 +66,12 @@
         "unsupported": {
           "type": "integer",
           "minimum": 0
+        },
+        "failureReasons": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Distinct indexing reason codes for terminal failed or unsupported snapshots; separate from capture failures."
         }
       }
     }

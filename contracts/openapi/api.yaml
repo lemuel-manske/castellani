@@ -357,6 +357,11 @@ components:
             status: {type: string, enum: [PENDING, INDEXING, READY, DEGRADED]}
             indexed: {type: integer, minimum: 0}
             expected: {type: integer, minimum: 0}
+            failureReasons:
+              type: array
+              uniqueItems: true
+              items: {type: string}
+              description: Distinct indexing reason codes for terminal failed or unsupported snapshots; independent of capture failures and page error codes.
         authWait: {$ref: '#/components/schemas/AuthWait'}
     AuthWait:
       type: object

@@ -59,9 +59,10 @@ type ReplayProgress struct {
 }
 
 type SearchProgress struct {
-	Status   string
-	Indexed  int
-	Expected int
+	Status         string
+	Indexed        int
+	Expected       int
+	FailureReasons []string
 }
 
 type Archive struct {
