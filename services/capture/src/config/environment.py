@@ -12,6 +12,7 @@ CAPTURE_AWS_SECRET_ACCESS_KEY = "CAPTURE_AWS_SECRET_ACCESS_KEY"
 CAPTURE_BROWSER_SLOT_COUNT = "CAPTURE_BROWSER_SLOT_COUNT"
 CAPTURE_CONTRACTS_DIR = "CAPTURE_CONTRACTS_DIR"
 CAPTURE_DYNAMODB_ENDPOINT_URL = "CAPTURE_DYNAMODB_ENDPOINT_URL"
+CAPTURE_HOST_REQUEST_INTERVAL_SECONDS = "CAPTURE_HOST_REQUEST_INTERVAL_SECONDS"
 CAPTURE_LEASE_DURATION_SECONDS = "CAPTURE_LEASE_DURATION_SECONDS"
 CAPTURE_LOGIN_DISPLAY_START = "CAPTURE_LOGIN_DISPLAY_START"
 CAPTURE_LOGIN_MAX_SESSIONS = "CAPTURE_LOGIN_MAX_SESSIONS"
@@ -62,6 +63,15 @@ def positive_float(name: str, default: float) -> float:
 
     if value <= 0:
         raise ValueError(f"{name} must be positive")
+
+    return value
+
+
+def nonnegative_float(name: str, default: float) -> float:
+    value = float(os.getenv(name, str(default)))
+
+    if value < 0:
+        raise ValueError(f"{name} must not be negative")
 
     return value
 

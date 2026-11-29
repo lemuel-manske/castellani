@@ -34,6 +34,7 @@ The crawler library uses pywb as an HTTP(S) recording proxy. The runtime uses a 
 | `CAPTURE_RABBITMQ_URL` | RabbitMQ endpoint |
 | `CAPTURE_CONTRACTS_DIR` | Directory containing JSON Schema contracts |
 | `CAPTURE_BROWSER_SLOT_COUNT` | Maximum concurrent browser slots. Defaults to 10 |
+| `CAPTURE_HOST_REQUEST_INTERVAL_SECONDS` | Minimum deployment-wide interval between page captures for the same host. Defaults to 1 second; set to 0 to disable |
 | `CAPTURE_LEASE_DURATION_SECONDS` | Capture lease duration. Defaults to 60 seconds |
 | `CAPTURE_OUTBOX_LEASE_SECONDS` | Outbox lease duration. Defaults to 30 seconds |
 | `CAPTURE_OUTBOX_POLL_SECONDS` | Outbox polling interval. Defaults to 0.5 seconds |

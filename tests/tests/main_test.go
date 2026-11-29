@@ -1,3 +1,4 @@
+// Package tests is about end-to-end tests for the Castellani service. It is not intended to be imported by other packages.
 package tests
 
 import (

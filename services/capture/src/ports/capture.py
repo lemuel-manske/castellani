@@ -55,6 +55,13 @@ class CaptureAllocator(ABC):
     async def release(self, reservation: CaptureReservation) -> None: ...
 
 
+class HostRateLimiter(ABC):
+    """Spaces authorized page captures aimed at the same host."""
+
+    @abstractmethod
+    async def wait(self, url: str, attempt_id: str) -> None: ...
+
+
 class AuthContextStore(ABC):
     @abstractmethod
     async def load(self, archive_id: str) -> AuthContext: ...

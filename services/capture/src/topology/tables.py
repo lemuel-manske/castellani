@@ -1,4 +1,5 @@
 BROWSER_SLOTS_TABLE = "capture_browser_slots"
+HOST_LIMITS_TABLE = "capture_host_limits"
 FRONTIER_TABLE = "capture_frontier"
 OUTBOX_TABLE = "capture_outbox"
 RUNS_TABLE = "capture_runs"
@@ -12,6 +13,7 @@ CAPTURE_TABLES = (
     SNAPSHOTS_TABLE,
     OUTBOX_TABLE,
     BROWSER_SLOTS_TABLE,
+    HOST_LIMITS_TABLE,
 )
 
 LOGIN_TABLES = (

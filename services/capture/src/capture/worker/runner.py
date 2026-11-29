@@ -16,7 +16,12 @@ from domain.capture import (
     TaskClaim,
     new_snapshot_id,
 )
-from ports.capture import AuthContextStore, CaptureAllocator, TaskRepository
+from ports.capture import (
+    AuthContextStore,
+    CaptureAllocator,
+    HostRateLimiter,
+    TaskRepository,
+)
 from ports.worker import ArtifactStore, CaptureArtifact, CaptureRunner, LeaseLostError
 from utils.fn import awaitable, noop
 
@@ -63,6 +68,7 @@ class ConcreteCaptureWorker(CaptureRunner):
         self,
         task_repository: TaskRepository,
         capture_allocator: CaptureAllocator,
+        host_rate_limiter: HostRateLimiter,
         artifacts: ArtifactStore,
         auth_contexts: AuthContextStore,
         limits: CaptureLimits | None = None,
@@ -70,6 +76,7 @@ class ConcreteCaptureWorker(CaptureRunner):
     ) -> None:
         self.task_repository = task_repository
         self.capacity_allocator = capture_allocator
+        self.host_rate_limiter = host_rate_limiter
         self.executor = CaptureExecutor(limits=limits)
         self.artifacts = artifacts
         self.auth_contexts = auth_contexts
@@ -222,6 +229,11 @@ class ConcreteCaptureWorker(CaptureRunner):
         auth_generation_state: list[int],
         lease_changed: asyncio.Event,
     ) -> None:
+        await self.host_rate_limiter.wait(
+            claim_state[0].task.url,
+            claim_state[0].attempt_id,
+        )
+
         reservation = await self.capacity_allocator.reserve(claim_state[0].attempt_id)
 
         if reservation is None:

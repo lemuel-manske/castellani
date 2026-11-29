@@ -49,6 +49,7 @@ const (
 	captureFrontierTable         = "capture_frontier"
 	captureOutboxTable           = "capture_outbox"
 	captureBrowserSlotsTable     = "capture_browser_slots"
+	captureHostLimitsTable       = "capture_host_limits"
 	captureSnapshotsTable        = "capture_snapshots"
 	captureSessionsTable         = "capture_sessions"
 	captureSessionRequestsTable  = "capture_session_requests"

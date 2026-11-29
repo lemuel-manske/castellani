@@ -20,6 +20,7 @@ from adapters.messaging.rabbitmq.publisher import RabbitMQMessagePublisher
 from adapters.persistence.dynamodb.alloc import DynamoDBCaptureAllocator
 from adapters.persistence.dynamodb.archive import DynamoDBArchiveCatalog
 from adapters.persistence.dynamodb.finalize import DynamoDBArchiveFinalizationRepository
+from adapters.persistence.dynamodb.host_limiter import DynamoDBHostRateLimiter
 from adapters.persistence.dynamodb.outbox import DynamoDBOutbox
 from adapters.persistence.dynamodb.publication import DynamoDBArchivePublicationRepository
 from adapters.persistence.dynamodb.run import DynamoDBRunStarter
@@ -160,6 +161,11 @@ class CaptureRuntime:
                 lease_duration=self.settings.lease_duration,
             )
 
+            host_rate_limiter = DynamoDBHostRateLimiter(
+                client=self.dynamodb_client,
+                interval_seconds=self.settings.host_request_interval,
+            )
+
             auth_contexts = StoredAuthContexts(
                 sessions=DynamoDBSessionStore(client=self.dynamodb_client),
                 profiles=S3AuthProfileStore(
@@ -171,6 +177,7 @@ class CaptureRuntime:
             worker = new_worker(
                 task_repository=task_repository,
                 capture_allocator=allocator,
+                host_rate_limiter=host_rate_limiter,
                 artifacts=artifacts,
                 auth_contexts=auth_contexts,
                 limits=CaptureLimits(

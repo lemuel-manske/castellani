@@ -9,6 +9,7 @@ from config.environment import (
     CAPTURE_AWS_SECRET_ACCESS_KEY,
     CAPTURE_BROWSER_SLOT_COUNT,
     CAPTURE_DYNAMODB_ENDPOINT_URL,
+    CAPTURE_HOST_REQUEST_INTERVAL_SECONDS,
     CAPTURE_LEASE_DURATION_SECONDS,
     CAPTURE_OUTBOX_LEASE_SECONDS,
     CAPTURE_OUTBOX_POLL_SECONDS,
@@ -18,6 +19,7 @@ from config.environment import (
     a_path,
     auth_profile_key,
     boolean,
+    nonnegative_float,
     positive_float,
     positive_int,
     required,
@@ -25,6 +27,7 @@ from config.environment import (
 
 DEFAULT_LEASE_DURATION = 60.0
 DEFAULT_BROWSER_SLOT_COUNT = 10
+DEFAULT_HOST_REQUEST_INTERVAL = 1.0
 DEFAULT_OUTBOX_LEASE_DURATION = 30.0
 DEFAULT_OUTBOX_POLL_INTERVAL = 0.5
 DEFAULT_OUTBOX_RETRY_DELAY = 5.0
@@ -48,6 +51,7 @@ class CaptureSettings:
     auth_profile_key: bytes
 
     browser_slot_count: int = DEFAULT_BROWSER_SLOT_COUNT
+    host_request_interval: float = DEFAULT_HOST_REQUEST_INTERVAL
 
     lease_duration: float = DEFAULT_LEASE_DURATION
 
@@ -78,6 +82,10 @@ class CaptureSettings:
             browser_slot_count=positive_int(
                 CAPTURE_BROWSER_SLOT_COUNT,
                 DEFAULT_BROWSER_SLOT_COUNT,
+            ),
+            host_request_interval=nonnegative_float(
+                CAPTURE_HOST_REQUEST_INTERVAL_SECONDS,
+                DEFAULT_HOST_REQUEST_INTERVAL,
             ),
             lease_duration=positive_float(
                 CAPTURE_LEASE_DURATION_SECONDS,

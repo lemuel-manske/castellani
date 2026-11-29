@@ -156,6 +156,18 @@ resource "aws_dynamodb_table" "capture_browser_slots" {
   }
 }
 
+resource "aws_dynamodb_table" "capture_host_limits" {
+  name         = "capture_host_limits"
+  billing_mode = "PAY_PER_REQUEST"
+
+  hash_key = "host"
+
+  attribute {
+    name = "host"
+    type = "S"
+  }
+}
+
 resource "aws_dynamodb_table" "capture_snapshots" {
   name         = "capture_snapshots"
   billing_mode = "PAY_PER_REQUEST"
