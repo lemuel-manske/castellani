@@ -1,11 +1,13 @@
 import os
 from collections.abc import AsyncIterator, Iterator
+from types import SimpleNamespace
 
 import aio_pika
 import pytest
 from aio_pika.abc import AbstractRobustConnection
 from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_s3.client import S3Client
+from capture.worker import runner
 from support.clock import SimpleClock
 from support.dynamodb import cleanup_dynamodb, new_dynamodb_client, setup_dynamodb
 from support.s3 import cleanup_s3, new_s3_client, setup_s3
@@ -27,6 +29,13 @@ pytest_plugins = [
     "fixtures.session_store",
     "fixtures.task_repository",
 ]
+
+
+@pytest.fixture(autouse=True)
+def worker_clock(monkeypatch: pytest.MonkeyPatch, clock: SimpleClock) -> SimpleClock:
+    monkeypatch.setattr(runner, "time", SimpleNamespace(time=clock))
+
+    return clock
 
 
 @pytest.fixture

@@ -1,13 +1,10 @@
 from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from crawler.results import AuthRejected
 from mypy_boto3_s3.client import S3Client
-from support.clock import SimpleClock
 
-import capture.worker.runner as runner
 from adapters.artifacts.s3 import S3ArtifactStore
 from application.capture.archive_retrieval import ArchiveRetrieval
 from capture.worker.runner import CaptureExecutor, ConcreteCaptureWorker
@@ -33,39 +30,12 @@ from ports.worker import CaptureArtifact
 pytestmark = pytest.mark.integration
 
 
-@pytest.fixture
-def worker_clock(monkeypatch: pytest.MonkeyPatch, clock: SimpleClock) -> SimpleClock:
-    monkeypatch.setattr(runner, "time", SimpleNamespace(time=clock))
-
-    return clock
-
-
-class RejectingExecutor(CaptureExecutor):
-    def __init__(self) -> None:
-        super().__init__()
-
-        self.auth_contexts: list[AuthContext] = []
-
-    async def execute(
-        self,
-        url: str,
-        output_dir: Path,
-        auth_context: AuthContext,
-    ) -> CaptureArtifact:
-        del url, output_dir
-
-        self.auth_contexts.append(auth_context)
-
-        raise AuthRejected(401)
-
-
 async def test_auth_rejection_blocks_only_the_claim(
     crawl_starter: CrawlStarter,
     task_repository: TaskRepository,
     capture_allocator: CaptureAllocator,
     auth_contexts: AuthContextStore,
     archive_retrieval: ArchiveRetrieval,
-    worker_clock: SimpleClock,
     s3: S3Client,
     tmp_path: Path,
 ) -> None:
@@ -98,12 +68,13 @@ async def test_auth_rejection_blocks_only_the_claim(
     worker.executor = executor
 
     assert await worker(archive_id, seed.url_key)
+
     assert await task_repository.claim(archive_id, seed.url_key) is None
+
     assert await blocked_state(
         archive_id,
         seed,
         discovered,
-        seed_url,
         task_repository,
         capture_allocator,
         archive_retrieval,
@@ -138,7 +109,6 @@ async def test_auth_rejection_uses_the_loaded_generation(
     auth_profile_store: AuthProfileStore,
     session_store: SessionStore,
     archive_retrieval: ArchiveRetrieval,
-    worker_clock: SimpleClock,
     s3: S3Client,
     tmp_path: Path,
 ) -> None:
@@ -165,7 +135,7 @@ async def test_auth_rejection_uses_the_loaded_generation(
     artifacts = S3ArtifactStore(s3, tmp_path)
     executor = RejectingExecutor()
 
-    async def on_error(error: Exception) -> None:
+    async def on_error(_: Exception) -> None:
         return None
 
     worker = ConcreteCaptureWorker(
@@ -179,13 +149,34 @@ async def test_auth_rejection_uses_the_loaded_generation(
     worker.executor = executor
 
     assert await worker(archive_id, seed.url_key)
+
     assert executor.auth_contexts == [AuthContext(generation=generation, storage_state=auth_state)]
+
     assert await archive_retrieval.read_auth_wait(archive_id) == AuthWait(
         archive_id=archive_id,
         seed_url=seed_url,
         auth_generation=generation,
         pages=(AuthWaitPage(url=seed.navigation_url, reason_code="auth_rejected"),),
     )
+
+
+class RejectingExecutor(CaptureExecutor):
+    def __init__(self) -> None:
+        super().__init__()
+
+        self.auth_contexts: list[AuthContext] = []
+
+    async def execute(
+        self,
+        url: str,
+        output_dir: Path,
+        auth_context: AuthContext,
+    ) -> CaptureArtifact:
+        del url, output_dir
+
+        self.auth_contexts.append(auth_context)
+
+        raise AuthRejected(401)
 
 
 @dataclass(frozen=True)
@@ -203,7 +194,6 @@ async def blocked_state(
     archive_id: str,
     seed: URLIdentity,
     discovered: URLIdentity,
-    seed_url: str,
     task_repository: TaskRepository,
     capture_allocator: CaptureAllocator,
     archive_retrieval: ArchiveRetrieval,
@@ -220,9 +210,10 @@ async def blocked_state(
         page.url: page for page in (await archive_retrieval.list_pages(archive_id, 10, None)).items
     }
 
+    claim = await task_repository.claim(archive_id, discovered.url_key)
+
     return BlockedState(
-        discovered_claimable=await task_repository.claim(archive_id, discovered.url_key)
-        is not None,
+        discovered_claimable=claim is not None,
         auth_wait=await archive_retrieval.read_auth_wait(archive_id),
         seed_page=pages[seed.navigation_url],
         auth_contexts=tuple(executor.auth_contexts),
