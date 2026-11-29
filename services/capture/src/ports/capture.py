@@ -37,6 +37,9 @@ class ArchiveFinalizationRepository(ABC):
     @abstractmethod
     async def commit_manifest(self, finalization: ManifestFinalization) -> None: ...
 
+    @abstractmethod
+    async def pending_manifest_archives(self) -> tuple[str, ...]: ...
+
 
 class CaptureAllocator(ABC):
     """Controls the number of page captures running concurrently."""

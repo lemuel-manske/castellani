@@ -27,7 +27,10 @@ from adapters.persistence.dynamodb.session import DynamoDBSessionStore
 from adapters.persistence.dynamodb.task import DynamoDBTaskRepository
 from application.capture import OutboxDispatcher, StoredAuthContexts
 from application.capture.archive_decisions import ArchiveDecisionProcessor
-from application.capture.archive_finalization import ArchiveManifestFinalizer
+from application.capture.archive_finalization import (
+    ArchiveManifestFinalizer,
+    PendingManifestProcessor,
+)
 from application.capture.archive_preparation import ArchivePackager
 from application.capture.archive_retrieval import ArchiveRetrieval
 from application.capture.page_tasks import PageTaskProcessor
@@ -68,6 +71,7 @@ class CaptureRuntime:
         self.packaging_task: asyncio.Task[None] | None = None
         self.decisions_task: asyncio.Task[None] | None = None
         self.dispatcher_task: asyncio.Task[None] | None = None
+        self.manifest_finalization_task: asyncio.Task[None] | None = None
 
         self._archive_retrieval: ArchiveRetrieval | None = None
 
@@ -121,8 +125,12 @@ class CaptureRuntime:
                 artifacts=artifacts,
             )
 
+            finalization_repository = DynamoDBArchiveFinalizationRepository(
+                client=self.dynamodb_client,
+            )
+
             finalizer = ArchiveManifestFinalizer(
-                repository=DynamoDBArchiveFinalizationRepository(client=self.dynamodb_client),
+                repository=finalization_repository,
                 artifacts=artifacts,
             )
 
@@ -250,6 +258,15 @@ class CaptureRuntime:
                 name="capture-outbox-dispatcher",
             )
 
+            self.manifest_finalization_task = asyncio.create_task(
+                PendingManifestProcessor(
+                    repository=finalization_repository,
+                    finalizer=finalizer,
+                    poll_interval=self.settings.outbox_poll_interval,
+                ).run(),
+                name="capture-pending-manifest-finalizer",
+            )
+
             self._ready = True
         except Exception:
             await self.stop()
@@ -276,6 +293,7 @@ class CaptureRuntime:
             self.packaging_task,
             self.decisions_task,
             self.dispatcher_task,
+            self.manifest_finalization_task,
         ):
             if task is not None and not task.done():
                 task.cancel()
@@ -288,6 +306,7 @@ class CaptureRuntime:
                 self.packaging_task,
                 self.decisions_task,
                 self.dispatcher_task,
+                self.manifest_finalization_task,
             )
             if task is not None and not task.done()
         ]
@@ -311,6 +330,7 @@ class CaptureRuntime:
         self.packaging_task = None
         self.decisions_task = None
         self.dispatcher_task = None
+        self.manifest_finalization_task = None
 
         try:
             if self.publisher is not None:

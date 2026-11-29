@@ -48,6 +48,39 @@ async def test_finalizer_ignores_an_open_crawl(
     assert message.message_type == CAPTURE_PAGE_EVENT
 
 
+async def test_repository_lists_pending_manifest_archives(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+    finalization_repository: ArchiveFinalizationRepository,
+    manifest_finalizer: CrawlFinalizer,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = identify_url(seed_url)
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=1,
+            max_pages=10,
+        )
+    )
+
+    assert await finalization_repository.pending_manifest_archives() == ()
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+
+    assert claim is not None
+
+    await task_repository.fail(claim, "capture_failed", "seed capture failed")
+
+    assert await finalization_repository.pending_manifest_archives() == ("archive-1",)
+
+    await manifest_finalizer("archive-1")
+
+    assert await finalization_repository.pending_manifest_archives() == ()
+
+
 async def test_finalizer_rejects_an_unknown_crawl(
     manifest_finalizer: CrawlFinalizer,
 ) -> None:
