@@ -15,7 +15,7 @@ import type { IndexingLedger } from "../ports/indexing-ledger.js";
 import type { ManifestLedger } from "../ports/manifest-ledger.js";
 import type { PublicationLedger } from "../ports/publication-ledger.js";
 import type { SearchDocumentWriter } from "../ports/search-index.js";
-import type { Outbox, OutboxEntry } from "../ports/outbox.js";
+import type { Outbox } from "../ports/outbox.js";
 
 import { validateManifest } from "../contracts.js";
 
@@ -93,6 +93,16 @@ async function processCrawlCompleted(
 
   const manifest = parseManifest(data, payload);
 
+  await manifestLedger.record(
+    {
+      archiveId: manifest.archiveId,
+      manifestDigest: payload.manifestDigest,
+      collectionId: manifest.collectionId ?? "",
+      snapshotIds: manifest.snapshots.map(({ snapshotId }) => snapshotId),
+    },
+    event.messageId,
+  );
+
   for (const snapshot of manifest.snapshots) {
     await processPageCaptured(
       {
@@ -133,7 +143,7 @@ async function processCrawlCompleted(
     throw new Error("archive manifest indexing is not complete");
   }
 
-  const outboxEntries: OutboxEntry[] = [
+  await outbox.record(
     createSearchIndexingCompletedOutboxEntry({
       archiveId: manifest.archiveId,
       manifestDigest: payload.manifestDigest,
@@ -142,17 +152,6 @@ async function processCrawlCompleted(
       failed: reconciliation.failedCount,
       unsupported: reconciliation.unsupportedCount,
     }),
-  ];
-
-  await manifestLedger.record(
-    {
-      archiveId: manifest.archiveId,
-      manifestDigest: payload.manifestDigest,
-      collectionId: manifest.collectionId ?? "",
-      snapshotIds: manifest.snapshots.map(({ snapshotId }) => snapshotId),
-    },
-    event.messageId,
-    outboxEntries,
   );
 
   await recordSearchReady(

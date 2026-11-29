@@ -120,6 +120,9 @@ def deserialize_attribute(attribute: dict[str, Any]) -> Any:
     if "L" in attribute:
         return [deserialize_attribute(value) for value in attribute["L"]]
 
+    if "SS" in attribute:
+        return set(attribute["SS"])
+
     raise RuntimeError("DynamoDB record contains an unsupported attribute type")
 
 

@@ -88,6 +88,35 @@ async def test_finalizer_rejects_an_unknown_crawl(
         await manifest_finalizer("archive-1")
 
 
+async def test_finalizer_publishes_a_manifest_for_a_scoped_crawl(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+    manifest_finalizer: CrawlFinalizer,
+    finalization_repository: ArchiveFinalizationRepository,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = identify_url(seed_url)
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=1,
+            max_pages=10,
+            allowed_origins=("https://allowed.example/",),
+        )
+    )
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+
+    assert claim is not None
+
+    await task_repository.fail(claim, "capture_failed", "seed capture failed")
+    await manifest_finalizer("archive-1")
+
+    assert await finalization_repository.pending_manifest_archives() == ()
+
+
 async def test_finalizer_publishes_a_failed_seed_manifest(
     crawl_starter: CrawlStarter,
     task_repository: TaskRepository,

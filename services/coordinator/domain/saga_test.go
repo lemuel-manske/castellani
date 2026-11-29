@@ -423,7 +423,7 @@ func TestApply_ArchivePreparedAfterSuccessfulCrawlDecidesPublication(t *testing.
 	)
 }
 
-func TestApply_ArchivePreparedAfterCrawlWithDifferentManifestIsInvalid(t *testing.T) {
+func TestApply_ArchivePreparedAfterCrawlWithDifferentManifestCompensates(t *testing.T) {
 	archive := Archive{
 		ID:             "archive-1",
 		Decision:       DecisionNone,
@@ -438,10 +438,37 @@ func TestApply_ArchivePreparedAfterCrawlWithDifferentManifestIsInvalid(t *testin
 		PackageDigest:  "package-1",
 	}
 
-	assertInvalidEvent(
+	next, effects := apply(
 		t,
 		archive,
 		event,
+	)
+
+	assert.Equal(
+		t,
+		Archive{
+			ID:                     "archive-1",
+			Status:                 StatusCompensating,
+			Decision:               DecisionCompensate,
+			DecisionVersion:        1,
+			CrawlTerminal:          true,
+			SeedSucceeded:          true,
+			ManifestDigest:         "manifest-1",
+			PreparedManifestDigest: "manifest-2",
+			PackageDigest:          "package-1",
+		},
+		next,
+	)
+
+	assert.Equal(
+		t,
+		[]Effect{{
+			Type:            CommandCompensationDecided,
+			ArchiveID:       "archive-1",
+			DecisionVersion: 1,
+			ReasonCode:      "manifest-mismatch",
+		}},
+		effects,
 	)
 }
 
@@ -498,7 +525,7 @@ func TestApply_CrawlCompletedAfterPreparedPackageDecidesPublication(t *testing.T
 	)
 }
 
-func TestApply_CrawlCompletedWithDifferentPreparedManifestIsInvalid(t *testing.T) {
+func TestApply_CrawlCompletedWithDifferentPreparedManifestCompensates(t *testing.T) {
 	archive := Archive{
 		ID:                     "archive-1",
 		Decision:               DecisionNone,
@@ -512,10 +539,37 @@ func TestApply_CrawlCompletedWithDifferentPreparedManifestIsInvalid(t *testing.T
 		SeedSucceeded:  true,
 	}
 
-	assertInvalidEvent(
+	next, effects := apply(
 		t,
 		archive,
 		event,
+	)
+
+	assert.Equal(
+		t,
+		Archive{
+			ID:                     "archive-1",
+			Status:                 StatusCompensating,
+			Decision:               DecisionCompensate,
+			DecisionVersion:        1,
+			CrawlTerminal:          true,
+			SeedSucceeded:          true,
+			ManifestDigest:         "manifest-2",
+			PreparedManifestDigest: "manifest-1",
+			PackageDigest:          "package-1",
+		},
+		next,
+	)
+
+	assert.Equal(
+		t,
+		[]Effect{{
+			Type:            CommandCompensationDecided,
+			ArchiveID:       "archive-1",
+			DecisionVersion: 1,
+			ReasonCode:      "manifest-mismatch",
+		}},
+		effects,
 	)
 }
 

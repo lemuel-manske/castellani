@@ -25,6 +25,7 @@ interface PublicationLedgerItem {
   publicationDecision?: string;
   replayPublication?: string;
   compensationDecision?: string;
+  compensationReason?: string;
   processedMessageIds?: string[];
 }
 
@@ -154,6 +155,15 @@ function publicationEntryFromItem(
     return { ...emptyPublicationFacts(), processedMessageIds: [] };
   }
 
+  const compensationDecision = parseFact(
+    item.compensationDecision,
+    "compensationDecision",
+  ) as CompensationDecision | null;
+
+  if (compensationDecision !== null && item.compensationReason !== undefined) {
+    compensationDecision.reasonCode = item.compensationReason;
+  }
+
   return {
     publicationDecision: parseFact(
       item.publicationDecision,
@@ -163,10 +173,7 @@ function publicationEntryFromItem(
       item.replayPublication,
       "replayPublication",
     ) as PublicationIdentity | null,
-    compensationDecision: parseFact(
-      item.compensationDecision,
-      "compensationDecision",
-    ) as CompensationDecision | null,
+    compensationDecision,
     processedMessageIds: readStringArray(item.processedMessageIds) ?? [],
   };
 }

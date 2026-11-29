@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -8,6 +9,21 @@ import (
 	"github.com/lemuel-manske/castellani/tests/internal/contracts"
 	"github.com/stretchr/testify/require"
 )
+
+type lastArchiveResponse struct {
+	HTTPStatus int
+	Body       string
+	Status     contracts.ArchiveStatus
+}
+
+func (last *lastArchiveResponse) String() string {
+	return fmt.Sprintf(
+		"http=%d status=%+v body=%s",
+		last.HTTPStatus,
+		last.Status,
+		last.Body,
+	)
+}
 
 type StatusProgression struct {
 	Observed         []string
@@ -24,6 +40,9 @@ func WaitForArchiveTerminalState(
 	t.Helper()
 
 	var status contracts.ArchiveStatus
+
+	last := &lastArchiveResponse{}
+
 	require.Eventually(
 		t,
 		func() bool {
@@ -32,11 +51,15 @@ func WaitForArchiveTerminalState(
 				url,
 			)
 
+			last.HTTPStatus = response.Status
+			last.Body = response.Body
+
 			if response.Status != http.StatusOK {
 				return false
 			}
 
 			status = Decode[contracts.ArchiveStatus](t, response)
+			last.Status = status
 
 			switch status.Status {
 			case "COMPLETED", "COMPLETED_WITH_ERRORS", "FAILED":
@@ -47,7 +70,8 @@ func WaitForArchiveTerminalState(
 		},
 		timeout,
 		500*time.Millisecond,
-		"archive did not reach a terminal state",
+		"archive did not reach a terminal state: %s",
+		last,
 	)
 
 	return status

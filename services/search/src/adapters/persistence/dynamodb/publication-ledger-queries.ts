@@ -146,17 +146,19 @@ async function recordCompensationDecisionTransaction(
             TableName: PUBLICATION_LEDGER,
             Key: { archiveId: decision.archiveId },
             UpdateExpression:
-              "SET #compensation = :identity, #processed = list_append(if_not_exists(#processed, :empty), :messages)",
+              "SET #compensation = :identity, #reason = if_not_exists(#reason, :reason), #processed = list_append(if_not_exists(#processed, :empty), :messages)",
             ConditionExpression:
               "attribute_not_exists(#publication) AND attribute_not_exists(#replay) AND (attribute_not_exists(#compensation) OR #compensation = :identity) AND (attribute_not_exists(#processed) OR NOT contains(#processed, :message))",
             ExpressionAttributeNames: {
               "#publication": "publicationDecision",
               "#replay": "replayPublication",
               "#compensation": "compensationDecision",
+              "#reason": "compensationReason",
               "#processed": "processedMessageIds",
             },
             ExpressionAttributeValues: {
               ":identity": serializeFact(decision),
+              ":reason": decision.reasonCode,
               ":empty": [],
               ":messages": [messageId],
               ":message": messageId,
@@ -197,7 +199,6 @@ function serializeFact(
     : JSON.stringify({
         archiveId: value.archiveId,
         decisionVersion: value.decisionVersion,
-        reasonCode: value.reasonCode,
       });
 }
 
