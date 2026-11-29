@@ -468,6 +468,61 @@ func TestGateway_CreateArchiveForwardsIdempotencyKey(t *testing.T) {
 	)
 }
 
+func TestGateway_AbortArchiveForwardsToCoordinator(t *testing.T) {
+	upstreams := testutil.StartUpstreams(
+		t,
+		testutil.Coordinator(
+			testutil.Response{Status: http.StatusNoContent},
+		),
+	)
+	gateway := startGateway(t, upstreams)
+
+	response := testutil.Post(
+		t,
+		gateway,
+		"/archives/archive-1/abort",
+		"",
+		nil,
+	)
+
+	assert.Equal(t, http.StatusNoContent, response.Status)
+	require.Len(t, upstreams.Coordinator.Requests(), 1)
+	assert.Equal(t, http.MethodPost, upstreams.Coordinator.Requests()[0].Method)
+	assert.Equal(t, "/archives/archive-1/abort", upstreams.Coordinator.Requests()[0].Path)
+}
+
+func TestGateway_AbortArchiveForwardsCoordinatorProblem(t *testing.T) {
+	problem := `{
+		"type": "urn:distributed-web-archive:problem:archive-not-abortable",
+		"title": "Archive Not Abortable",
+		"status": 409,
+		"detail": "A publication decision was already recorded for this archive.",
+		"instance": "/archives/archive-1/abort"
+	}`
+
+	upstreams := testutil.StartUpstreams(
+		t,
+		testutil.Coordinator(
+			testutil.Response{
+				Status: http.StatusConflict,
+				Body:   problem,
+			},
+		),
+	)
+	gateway := startGateway(t, upstreams)
+
+	response := testutil.Post(
+		t,
+		gateway,
+		"/archives/archive-1/abort",
+		"",
+		nil,
+	)
+
+	assert.Equal(t, http.StatusConflict, response.Status)
+	assert.JSONEq(t, problem, response.Body)
+}
+
 func TestGateway_GetArchiveReportsUpstreamTimeout(t *testing.T) {
 	upstreams := testutil.StartUpstreams(
 		t,

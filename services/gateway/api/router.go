@@ -73,6 +73,7 @@ func NewRouter(
 	archives := archiveapi.NewHandler(app)
 	router.Post(common.ArchivesPath, archives.Create)
 	router.Get(common.ArchivePath, archives.Status)
+	router.Post(common.ArchiveAbortPath, archives.Abort)
 
 	metadata := archiveapi.NewMetadataHandler(app)
 	wacz := archiveapi.NewWACZHandler(app)

@@ -35,6 +35,16 @@ func (a coordinatorAdapter) CreateArchive(
 	}, nil
 }
 
+func (a coordinatorAdapter) AbortArchive(ctx context.Context, id string) error {
+	err := a.client.AbortArchive(ctx, id)
+
+	if err != nil {
+		return coordinatorError(err)
+	}
+
+	return nil
+}
+
 func (a coordinatorAdapter) GetArchive(ctx context.Context, id string) (json.RawMessage, error) {
 	result, err := a.client.GetArchive(ctx, id)
 

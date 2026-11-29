@@ -138,6 +138,35 @@ func (h Handler) Create(w http.ResponseWriter, r *http.Request) {
 	)
 }
 
+func (h Handler) Abort(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, common.ArchiveIDParameter)
+
+	if !httpx.ValidPathSegment(id) {
+		httpx.WriteProblem(w, httpx.NewProblem(
+			r,
+			http.StatusBadRequest,
+			"invalid-archive-id",
+			"Invalid Archive ID",
+			"Invalid archive ID.",
+		))
+
+		return
+	}
+
+	if err := h.app.AbortArchive(r.Context(), id); err != nil {
+		writeFailure(
+			w,
+			r,
+			err,
+			"Archive abort is temporarily unavailable.",
+		)
+
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h Handler) Status(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, common.ArchiveIDParameter)
 

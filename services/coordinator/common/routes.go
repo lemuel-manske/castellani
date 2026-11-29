@@ -2,12 +2,15 @@
 package common
 
 const (
-	ArchivesPath    = "/archives"
-	ArchivePath     = "/archives/{archiveId}"
-	HealthLivePath  = "/health/live"
-	HealthReadyPath = "/health/ready"
+	ArchivesPath     = "/archives"
+	ArchiveAbortPath = "/archives/{archiveId}/abort"
+	ArchivePath      = "/archives/{archiveId}"
+	HealthLivePath   = "/health/live"
+	HealthReadyPath  = "/health/ready"
 
 	ArchivePathPrefix = "/archives/"
+
+	ArchiveAbortSuffix = "/abort"
 
 	ArchiveIDParameter = "archiveId"
 )

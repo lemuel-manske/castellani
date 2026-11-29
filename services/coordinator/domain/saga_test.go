@@ -98,6 +98,68 @@ func TestApply_CrawlCompletedWithFailedSeedDecidesCompensation(t *testing.T) {
 	)
 }
 
+func TestApply_AbortRequestedBeforePublicationDecidesCompensation(t *testing.T) {
+	archive := Archive{
+		ID:       "archive-1",
+		Status:   StatusRunning,
+		Decision: DecisionNone,
+	}
+	event := Event{
+		ArchiveID: "archive-1",
+		Type:      EventArchiveAbortRequested,
+	}
+
+	next, effects := apply(
+		t,
+		archive,
+		event,
+	)
+
+	assert.Equal(
+		t,
+		Archive{
+			ID:              "archive-1",
+			Status:          StatusCompensating,
+			Decision:        DecisionCompensate,
+			DecisionVersion: 1,
+		},
+		next,
+	)
+
+	assert.Equal(
+		t,
+		[]Effect{{
+			Type:            CommandCompensationDecided,
+			ArchiveID:       "archive-1",
+			DecisionVersion: 1,
+			ReasonCode:      "abort-requested",
+		}},
+		effects,
+	)
+}
+
+func TestApply_AbortRequestedAfterPublicationIsIgnored(t *testing.T) {
+	archive := Archive{
+		ID:              "archive-1",
+		Status:          StatusFinalizing,
+		Decision:        DecisionPublish,
+		DecisionVersion: 1,
+	}
+	event := Event{
+		ArchiveID: "archive-1",
+		Type:      EventArchiveAbortRequested,
+	}
+
+	next, effects := apply(
+		t,
+		archive,
+		event,
+	)
+
+	assert.Equal(t, archive, next)
+	assert.Nil(t, effects)
+}
+
 func TestApply_CrawlCompletedDuplicateIsIgnored(t *testing.T) {
 	archive := Archive{
 		ID:     "archive-1",

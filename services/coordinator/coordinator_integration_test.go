@@ -377,6 +377,96 @@ func TestCoordinator_DuplicateFailedSeedEventEmitsOneCompensation(t *testing.T) 
 	testutil.RequireNoMessage(t, compensations)
 }
 
+func TestCoordinator_AbortBeforePublicationCompensatesOnce(t *testing.T) {
+	infrastructure := testutil.NewInfrastructure(t)
+	compensations := testutil.Subscribe(
+		t,
+		infrastructure.RabbitMQ,
+		topology.EventsExchange,
+		domain.CommandCompensationDecided,
+	)
+	coordinatorURL := startCoordinator(t)
+
+	response := testutil.Post(
+		t,
+		coordinatorURL,
+		common.ArchivesPath,
+		`{"seedUrl":"https://example.org/","maxDepth":2,"maxPages":5}`,
+		map[string]string{
+			httpx.HeaderContentType:    "application/json",
+			httpx.HeaderIdempotencyKey: "archive-key-0007",
+		},
+	)
+	require.Equal(
+		t,
+		http.StatusAccepted,
+		response.Status,
+	)
+
+	var accepted archiveapi.AcceptedResponse
+	require.NoError(t, json.Unmarshal([]byte(response.Body), &accepted))
+
+	abortPath := common.ArchivePathPrefix + accepted.ArchiveID + common.ArchiveAbortSuffix
+
+	abort := testutil.Post(
+		t,
+		coordinatorURL,
+		abortPath,
+		"",
+		nil,
+	)
+	require.Equal(
+		t,
+		http.StatusNoContent,
+		abort.Status,
+	)
+
+	status := waitForArchiveStatus(
+		t,
+		coordinatorURL,
+		accepted.StatusURL,
+		domain.StatusCompensating,
+	)
+
+	assert.Equal(
+		t,
+		domain.DecisionCompensate,
+		status.Decision,
+	)
+
+	compensation := testutil.Receive(t, compensations)
+
+	var command contracts.ArchiveCompensationDecidedEnvelope
+	require.NoError(t, json.Unmarshal(compensation.Body, &command))
+
+	assert.Equal(
+		t,
+		"abort-requested",
+		command.Payload.ReasonCode,
+	)
+
+	assert.Equal(
+		t,
+		1,
+		command.Payload.DecisionVersion,
+	)
+
+	repeated := testutil.Post(
+		t,
+		coordinatorURL,
+		abortPath,
+		"",
+		nil,
+	)
+	assert.Equal(
+		t,
+		http.StatusNoContent,
+		repeated.Status,
+	)
+
+	testutil.RequireNoMessage(t, compensations)
+}
+
 func TestCoordinator_SuccessfulPublicationCompletesArchive(t *testing.T) {
 	infrastructure := testutil.NewInfrastructure(t)
 	publicationDecisions := testutil.Subscribe(

@@ -156,6 +156,34 @@ func (h Handler) Create(w http.ResponseWriter, r *http.Request) {
 	)
 }
 
+func (h Handler) Abort(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, common.ArchiveIDParameter)
+
+	if !httpx.ValidPathSegment(id) {
+		httpx.WriteProblem(w, httpx.NewProblem(
+			r,
+			http.StatusBadRequest,
+			"invalid-archive-id",
+			"Invalid Archive ID",
+			"Archive ID is invalid.",
+		))
+
+		return
+	}
+
+	if err := h.app.AbortArchive(r.Context(), id); err != nil {
+		writeFailure(
+			w,
+			r,
+			err,
+		)
+
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h Handler) Status(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, common.ArchiveIDParameter)
 
@@ -231,6 +259,11 @@ func writeFailure(
 		kind = "archive-not-found"
 		title = "Archive Not Found"
 		detail = "No archive exists with this ID."
+	case errors.Is(err, application.ErrArchiveNotAbortable):
+		status = http.StatusConflict
+		kind = "archive-not-abortable"
+		title = "Archive Not Abortable"
+		detail = "A publication decision was already recorded for this archive."
 	}
 
 	problem := httpx.NewProblem(

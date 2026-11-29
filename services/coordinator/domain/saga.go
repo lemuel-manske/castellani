@@ -6,6 +6,7 @@ const (
 	DecisionCompensate = "COMPENSATE"
 	DecisionPublish    = "PUBLISH"
 
+	EventArchiveAbortRequested   = "ArchiveAbortRequested"
 	EventArchiveCompensated      = "ArchiveCompensated"
 	EventArchivePrepared         = "ArchivePrepared"
 	EventArchivePublished        = "ArchivePublished"
@@ -51,6 +52,22 @@ func Apply(archive Archive, event Event) (Archive, []Effect, error) {
 	next := archive
 
 	switch event.Type {
+	case EventArchiveAbortRequested:
+		if archive.Decision != DecisionNone {
+			return archive, nil, nil
+		}
+
+		next.Decision = DecisionCompensate
+		next.DecisionVersion++
+		next.Status = StatusCompensating
+
+		return next, []Effect{{
+			Type:            CommandCompensationDecided,
+			ArchiveID:       archive.ID,
+			DecisionVersion: next.DecisionVersion,
+			ReasonCode:      "abort-requested",
+		}}, nil
+
 	case EventCrawlCompleted:
 		if archive.CrawlTerminal {
 			if archive.ManifestDigest != event.ManifestDigest {

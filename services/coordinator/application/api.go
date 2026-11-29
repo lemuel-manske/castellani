@@ -13,6 +13,7 @@ var (
 	ErrInvalidSubmission   = errors.New("invalid archive submission")
 	ErrIdempotencyConflict = errors.New("idempotency key belongs to another submission")
 	ErrArchiveNotFound     = errors.New("archive not found")
+	ErrArchiveNotAbortable = errors.New("archive is no longer abortable")
 	ErrRevisionConflict    = errors.New("archive changed concurrently")
 	ErrAlreadyProcessed    = errors.New("event already processed")
 )

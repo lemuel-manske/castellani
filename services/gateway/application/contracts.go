@@ -156,5 +156,7 @@ type Coordinator interface {
 		[]byte,
 	) (ArchiveAccepted, error)
 
+	AbortArchive(context.Context, string) error
+
 	GetArchive(context.Context, string) (json.RawMessage, error)
 }

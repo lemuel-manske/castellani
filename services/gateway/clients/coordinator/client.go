@@ -101,6 +101,45 @@ func (c *Client) CreateArchive(
 	return accepted, nil
 }
 
+func (c *Client) AbortArchive(ctx context.Context, id string) error {
+	target := c.baseURL
+	target.Path = common.ArchivePathPrefix + url.PathEscape(id) + common.ArchiveAbortSuffix
+
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		target.String(),
+		nil,
+	)
+
+	if err != nil {
+		return err
+	}
+
+	status, data, err := c.execute(request)
+
+	if err != nil {
+		return err
+	}
+
+	if status != http.StatusNoContent {
+		var problem httpx.Problem
+
+		if err := json.Unmarshal(data, &problem); err != nil {
+			return ErrInvalidResponse
+		}
+
+		return &Failure{
+			Status: problem.Status,
+			Type:   problem.Type,
+			Title:  problem.Title,
+			Detail: problem.Detail,
+		}
+	}
+
+	return nil
+}
+
 func (c *Client) GetArchive(ctx context.Context, id string) (json.RawMessage, error) {
 	target := c.baseURL
 	target.Path = common.ArchivePathPrefix + id

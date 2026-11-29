@@ -6,7 +6,7 @@ FINISH THIS PROJECT. Close only the items below, verify them, and stop. Do not o
 
 - [x] ADR-0019: expose a client-facing indexing failure reason separate from capture failures.
 - [x] ADR-0022: persist outcomes for blocked auth, unsupported content, and partial captures.
-- [ ] ADR-0014: add a general pre-publication abort trigger beyond seed failure and manifest mismatch.
+- [x] ADR-0014: add a general pre-publication abort trigger beyond seed failure and manifest mismatch.
 - [ ] ADR-0022: add per-host politeness/rate limiting.
 - [ ] Resolve the remaining ADR contradictions: DLQ business reconciliation (0020), pywb/acceptance-gate ordering (0026), and stack-level F5 100-contender coverage (0021/0018).
 - [ ] ADR-0023/0027/0029: deploy self-hosted ReplayWeb.page with replay URL resolution, byte ranges, and snapshot navigation.

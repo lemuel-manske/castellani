@@ -55,6 +55,7 @@ func NewRouter(
 
 	router.Post(common.ArchivesPath, archives.Create)
 	router.Get(common.ArchivePath, archives.Status)
+	router.Post(common.ArchiveAbortPath, archives.Abort)
 
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, httpx.NewProblem(

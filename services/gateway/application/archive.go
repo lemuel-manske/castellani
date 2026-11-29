@@ -31,6 +31,14 @@ func (a Application) CreateArchive(
 	)
 }
 
+func (a Application) AbortArchive(ctx context.Context, id string) error {
+	if a.coordinator == nil {
+		return ErrDependencyUnavailable
+	}
+
+	return a.coordinator.AbortArchive(ctx, id)
+}
+
 func (a Application) GetArchive(ctx context.Context, id string) (json.RawMessage, error) {
 	if a.coordinator == nil {
 		return nil, ErrDependencyUnavailable

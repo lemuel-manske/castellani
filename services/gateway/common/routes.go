@@ -2,6 +2,7 @@
 package common
 
 const (
+	ArchiveAbortPath        = "/archives/{archiveId}/abort"
 	ArchiveAuthContinuePath = "/archives/{archiveId}/auth/continue"
 	ArchiveAuthPath         = "/archives/{archiveId}/auth"
 
@@ -29,6 +30,7 @@ const (
 	ArchivePathPrefix = "/archives/"
 	SessionPathPrefix = "/sessions/"
 
+	ArchiveAbortSuffix        = "/abort"
 	ArchiveAuthContinueSuffix = "/auth/continue"
 	ArchiveAuthPathSuffix     = "/auth"
 	PagesPathSuffix           = "/pages"
