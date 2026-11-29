@@ -1,7 +1,6 @@
 package testutil
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -10,21 +9,6 @@ import (
 	"github.com/lemuel-manske/castellani/tests/internal/contracts"
 	"github.com/stretchr/testify/require"
 )
-
-type lastSearchResponse struct {
-	HTTPStatus int
-	Body       string
-	Count      int
-}
-
-func (last *lastSearchResponse) String() string {
-	return fmt.Sprintf(
-		"http=%d count=%d body=%s",
-		last.HTTPStatus,
-		last.Count,
-		last.Body,
-	)
-}
 
 func WaitForArchiveSearchResults(
 	t *testing.T,
@@ -51,31 +35,31 @@ func WaitForArchiveSearchResultsAtLeast(
 
 	var results contracts.SearchResults
 
-	last := &lastSearchResponse{}
+	var status int
 
 	require.Eventually(
 		t,
 		func() bool {
 			response := Get(t, url)
 
-			last.HTTPStatus = response.Status
-			last.Body = response.Body
-
 			if response.Status != http.StatusOK {
 				return false
 			}
 
-			results = Decode[contracts.SearchResults](t, response)
-			last.Count = len(results.Results)
+			status = response.Status
 
-			return last.Count >= minimum
+			results = Decode[contracts.SearchResults](t, response)
+
+			count := len(results.Results)
+
+			return count >= minimum
 		},
 		timeout,
 		500*time.Millisecond,
 		"search did not return at least %d results for %s: %s",
 		minimum,
 		url,
-		last,
+		status,
 	)
 
 	return results
