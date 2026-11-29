@@ -426,7 +426,7 @@ async def test_admit_discovered_ignores_out_of_scope_pages(
 
     assert await task_repository.claim("archive-1", allowed.url_key) is not None
     assert await task_repository.claim("archive-1", configured.url_key) is not None
-    assert await task_repository.claim("archive-1", blocked.url_key) is not None
+    assert await task_repository.claim("archive-1", blocked.url_key) is None
 
 
 async def test_admit_discovered_respects_the_maximum_depth(
