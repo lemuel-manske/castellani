@@ -4,7 +4,7 @@ import {
   DynamoDBClient,
   waitUntilTableExists,
 } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 
 import {
   MANIFEST_LEDGER,
@@ -46,47 +46,22 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
     ledger,
     publicationLedger,
     manifestLedger,
+    outbox,
 
-    async getIndexingEntry(
-      snapshotId: string,
-    ): Promise<Record<string, unknown> | undefined> {
-      const response = await documentClient.send(
-        new GetCommand({
-          TableName: INDEXING_LEDGER,
-          Key: { snapshotId },
-          ConsistentRead: true,
-        }),
-      );
-
-      return response.Item;
+    async getIndexingEntry(snapshotId: string) {
+      return ledger.get(snapshotId);
     },
 
-    async getPublicationEntry(
-      archiveId: string,
-    ): Promise<Record<string, unknown> | undefined> {
-      const response = await documentClient.send(
-        new GetCommand({
-          TableName: PUBLICATION_LEDGER,
-          Key: { archiveId },
-          ConsistentRead: true,
-        }),
-      );
-
-      return response.Item;
+    async getPublicationEntry(archiveId: string) {
+      return publicationLedger.get(archiveId);
     },
 
-    async getManifestMetadata(
-      archiveId: string,
-    ): Promise<Record<string, unknown> | undefined> {
-      const response = await documentClient.send(
-        new GetCommand({
-          TableName: MANIFEST_LEDGER,
-          Key: { archiveId, snapshotId: "!manifest" },
-          ConsistentRead: true,
-        }),
-      );
+    async getManifestMetadata(archiveId: string) {
+      return manifestLedger.get(archiveId);
+    },
 
-      return response.Item;
+    async getOutboxEntry(messageId: string) {
+      return outbox.get(messageId);
     },
 
     async setup(): Promise<void> {

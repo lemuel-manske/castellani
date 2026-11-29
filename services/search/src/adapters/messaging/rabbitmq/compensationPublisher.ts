@@ -5,6 +5,8 @@ import type { CompensationPublisher } from "../../../ports/compensation-publishe
 
 import { EVENTS_EXCHANGE } from "../../../topology/messaging.js";
 
+import { bufferJSON } from "../../../utils/index.js";
+
 const PUBLISH_TIMEOUT_MILLISECONDS = 15000;
 
 function createRabbitMQCompensationPublisher(
@@ -32,7 +34,7 @@ function createRabbitMQCompensationPublisher(
             const published = channel.publish(
               EVENTS_EXCHANGE,
               message.type,
-              Buffer.from(message.envelope, "utf8"),
+              bufferJSON(message.envelope),
               {
                 contentType: "application/json",
                 persistent: true,

@@ -125,8 +125,16 @@ class SearchRuntime {
                 this.settings.indexingLeaseDurationSeconds,
                 this.settings.indexingMaxAttempts,
                 publicationLedger,
+                outbox,
               )
-            : processPublicationEvent(event, publicationLedger, documentWriter),
+            : processPublicationEvent(
+                event,
+                publicationLedger,
+                documentWriter,
+                manifestLedger,
+                indexingLedger,
+                outbox,
+              ),
       },
     );
 

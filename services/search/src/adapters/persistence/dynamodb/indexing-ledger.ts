@@ -3,7 +3,6 @@ import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import {
   INDEXING_CLAIM_STATUS,
   INDEXING_OUTCOME,
-  type SnapshotLedgerEntry,
   type TerminalIndexingOutcome,
 } from "../../../domain/index.js";
 import {
@@ -13,6 +12,7 @@ import {
 import type {
   IndexingClaimResult,
   IndexingLedger,
+  IndexingLedgerEntry,
   SnapshotClaim,
 } from "../../../ports/indexing-ledger.js";
 import {
@@ -20,15 +20,22 @@ import {
   completeIndexingEntry,
   exhaustIndexingEntry,
   getIndexingEntry,
-  listIndexingEntriesByArchive,
   releaseIndexingEntry,
 } from "./indexing-ledger-queries.js";
 import { isConditionalCheckFailure } from "./error-handling.js";
+import { indexingEntryFromItem } from "./items.js";
 
 const DEFAULT_MAX_ATTEMPTS = 5;
 
 class DynamoDBIndexingLedger implements IndexingLedger {
   constructor(private readonly client: DynamoDBDocumentClient) {}
+
+  async get(snapshotId: string): Promise<IndexingLedgerEntry | undefined> {
+    return indexingEntryFromItem(
+      snapshotId,
+      await getIndexingEntry(this.client, snapshotId),
+    );
+  }
 
   async claim(
     archiveId: string,
@@ -164,14 +171,6 @@ class DynamoDBIndexingLedger implements IndexingLedger {
         leaseUntil: item.leaseUntil ?? now,
       };
     }
-  }
-
-  async listByArchive(archiveId: string): Promise<SnapshotLedgerEntry[]> {
-    if (!archiveId) {
-      throw new Error("archiveId must not be empty");
-    }
-
-    return listIndexingEntriesByArchive(this.client, archiveId);
   }
 
   async complete(

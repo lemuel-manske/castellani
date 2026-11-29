@@ -25,6 +25,7 @@ from .queries.finalize import (
     is_crawl_completed_message,
     is_published_manifest,
     manifest_source,
+    pending_manifest_archives,
     plain_attributes,
     query_frontier,
     query_snapshots_for_frontier,
@@ -107,3 +108,9 @@ class DynamoDBArchiveFinalizationRepository(ArchiveFinalizationRepository):
                 raise ConditionalWriteRejected from error
 
         await asyncio.to_thread(commit)
+
+    async def pending_manifest_archives(self) -> tuple[str, ...]:
+        def list_pending() -> tuple[str, ...]:
+            return pending_manifest_archives(self.client)
+
+        return await asyncio.to_thread(list_pending)

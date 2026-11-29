@@ -18,6 +18,9 @@ it("identifies work missing from the ledger when completion arrives first", () =
   expect(result).toEqual({
     expectedCount: 2,
     terminalCount: 1,
+    indexedCount: 1,
+    failedCount: 0,
+    unsupportedCount: 0,
     missingSnapshotIds: ["snapshot-2"],
     unexpectedSnapshotIds: [],
     complete: false,

@@ -56,11 +56,11 @@ it("removes indexed documents and confirms a compensation decision", async () =>
   }).toMatchObject({
     indexedCandidates: 0,
     compensationDecision: {
-      compensationDecision: JSON.stringify({
+      compensationDecision: {
         archiveId,
         decisionVersion: 1,
         reasonCode: "seed-capture-failed",
-      }),
+      },
     },
     published: {
       archiveId,

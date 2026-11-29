@@ -19,6 +19,8 @@ import {
   setupIntegrationEnvironment,
 } from "../support/integrationEnvironment.js";
 
+import { indexingCompletedMessageId } from "../../src/application/searchReadiness.js";
+
 import { bufferJSON } from "../../src/utils/index.js";
 
 setupIntegrationEnvironment(["dynamodb", "opensearch", "rabbitmq", "s3"]);
@@ -119,6 +121,27 @@ it("indexes the snapshots described by a CrawlCompleted manifest delivered throu
     processedMessageIds: [event.messageId],
   });
 
+  const completionEntry = await dynamodb.getOutboxEntry(
+    indexingCompletedMessageId(manifestDigest),
+  );
+
+  expect(completionEntry).toMatchObject({
+    type: "SearchIndexingCompleted",
+    correlationId: archiveId,
+  });
+
+  expect(completionEntry?.envelope).toMatchObject({
+    type: "SearchIndexingCompleted",
+    payload: {
+      archiveId,
+      manifestDigest,
+      expected: 1,
+      indexed: 1,
+      failed: 0,
+      unsupported: 0,
+    },
+  });
+
   await expect(
     dynamodb.manifestLedger.record(
       {
@@ -136,7 +159,7 @@ it("indexes the snapshots described by a CrawlCompleted manifest delivered throu
   expect(indexingEntry).toMatchObject({
     archiveId,
     snapshotId,
-    state: INDEXING_OUTCOME.INDEXED,
+    outcome: INDEXING_OUTCOME.INDEXED,
     attempts: 1,
   });
 

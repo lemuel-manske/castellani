@@ -6,6 +6,7 @@ from adapters.serialization import artifact_reference
 from contracts.messages import CRAWL_COMPLETED_EVENT, CrawlCompletedPayload
 from contracts.types import ArtifactReferenceContract
 from domain.capture import (
+    ADMISSION_CLOSED,
     MANIFEST_PENDING,
     MANIFEST_PUBLISHED,
     PACKAGE_PENDING,
@@ -27,6 +28,40 @@ if TYPE_CHECKING:
 
 _PAGE_SIZE = 100
 _BATCH_SIZE = 100
+
+
+def pending_manifest_archives(client: DynamoDBClient) -> tuple[str, ...]:
+    request: dict[str, Any] = {
+        "TableName": RUNS_TABLE,
+        "ProjectionExpression": "archiveId",
+        "FilterExpression": "#admission = :closed AND #manifest = :pending",
+        "ExpressionAttributeNames": {
+            "#admission": "admission",
+            "#manifest": "manifestStatus",
+        },
+        "ExpressionAttributeValues": {
+            ":closed": {"S": ADMISSION_CLOSED},
+            ":pending": {"S": MANIFEST_PENDING},
+        },
+        "Limit": _PAGE_SIZE,
+    }
+
+    archive_ids: list[str] = []
+    cursor: dict[str, Any] | None = None
+
+    while True:
+        response = client.scan(**with_cursor(request, cursor))
+
+        for item in response.get("Items", []):
+            archive_id = optional_string(item, "archiveId")
+
+            if archive_id:
+                archive_ids.append(archive_id)
+
+        cursor = response.get("LastEvaluatedKey")
+
+        if not cursor:
+            return tuple(archive_ids)
 
 
 def query_snapshots_for_frontier(

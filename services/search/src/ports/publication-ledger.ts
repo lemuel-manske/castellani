@@ -6,17 +6,23 @@ import type {
 
 import type { OutboxEntry } from "./outbox.js";
 
+interface PublicationLedgerEntry extends PublicationFacts {
+  processedMessageIds: string[];
+}
+
 interface PublicationLedger {
-  get(archiveId: string): Promise<PublicationFacts>;
+  get(archiveId: string): Promise<PublicationLedgerEntry>;
 
   recordPublicationDecision(
     identity: PublicationIdentity,
     messageId: string,
+    outboxEntries?: OutboxEntry[],
   ): Promise<void>;
 
   recordReplayPublished(
     identity: PublicationIdentity,
     messageId: string,
+    outboxEntries?: OutboxEntry[],
   ): Promise<void>;
 
   recordCompensationDecision(
@@ -26,4 +32,4 @@ interface PublicationLedger {
   ): Promise<void>;
 }
 
-export type { PublicationLedger };
+export type { PublicationLedger, PublicationLedgerEntry };

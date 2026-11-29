@@ -9,7 +9,7 @@ import { delay, isAborted } from "./utils/index.js";
 const DISPATCH_INTERVAL_MILLISECONDS = 500;
 const DISPATCH_ERROR_DELAY_MILLISECONDS = 2000;
 
-/** Keeps draining durable compensation acknowledgements until shutdown. */
+/** Keeps draining durable Search outbox messages until shutdown. */
 async function startOutboxWorker(
   signal: AbortSignal,
   outbox: Outbox,

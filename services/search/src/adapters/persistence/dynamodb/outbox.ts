@@ -12,34 +12,11 @@ import type {
 
 import { OUTBOX } from "../../../topology/tables.js";
 
-import { stringValue } from "../../../utils/index.js";
-
 import { isConditionalCheckFailure } from "./error-handling.js";
+import { entryFromItem } from "./items.js";
+import { outboxUpdate } from "./outbox-queries.js";
 
 const SCAN_LIMIT = 50;
-
-function entryFromItem(
-  item: Record<string, unknown> | undefined,
-): OutboxEntry | undefined {
-  if (item === undefined) {
-    return undefined;
-  }
-
-  const messageId = stringValue(item["messageId"]);
-
-  if (!messageId) {
-    return undefined;
-  }
-
-  return {
-    messageId,
-    correlationId: stringValue(item["correlationId"]),
-    type: stringValue(item["type"]),
-    occurredAt: stringValue(item["occurredAt"]),
-    envelope: stringValue(item["envelope"]),
-    cleanupRequired: item["cleanupRequired"] === true,
-  };
-}
 
 class DynamoDBOutbox implements Outbox {
   constructor(private readonly client: DynamoDBDocumentClient) {}
@@ -54,6 +31,10 @@ class DynamoDBOutbox implements Outbox {
     );
 
     return entryFromItem(response.Item);
+  }
+
+  async record(entry: OutboxEntry): Promise<void> {
+    await this.client.send(new UpdateCommand(outboxUpdate(entry)));
   }
 
   async claim(
@@ -87,7 +68,9 @@ class DynamoDBOutbox implements Outbox {
       );
 
       for (const item of page.Items ?? []) {
-        const id = stringValue(item["messageId"]);
+        const entry = entryFromItem(item);
+
+        const id = entry?.messageId;
 
         if (!id) {
           continue;
@@ -123,7 +106,7 @@ class DynamoDBOutbox implements Outbox {
           const entry = entryFromItem(response.Attributes);
 
           if (entry === undefined) {
-            throw new Error("claimed outbox entry is missing messageId");
+            throw new Error("claimed outbox entry is invalid");
           }
 
           return { ...entry, leaseToken };

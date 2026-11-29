@@ -4,7 +4,7 @@ import type { SearchDocumentWriter } from "../ports/search-index.js";
 
 const OUTBOX_LEASE_SECONDS = 30;
 
-/** Publishes one durable compensation acknowledgement after staged documents are gone. */
+/** Publishes one durable Search outbox message after any required cleanup. */
 async function dispatchCompensationOutbox(
   outbox: Outbox,
   documentWriter: SearchDocumentWriter,
