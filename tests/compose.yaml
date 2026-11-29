@@ -11,6 +11,18 @@ services:
       timeout: 2s
       retries: 15
 
+  fixture-offsite:
+    image: nginx:1.27-alpine
+
+    volumes:
+      - ./tests/fixtures/offsite:/usr/share/nginx/html:ro
+
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/index.html"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
   coordinator:
     pull_policy: build
 
@@ -25,6 +37,8 @@ services:
 
     depends_on:
       fixture-site:
+        condition: service_healthy
+      fixture-offsite:
         condition: service_healthy
 
   capture-login:

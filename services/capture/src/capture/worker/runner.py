@@ -237,6 +237,8 @@ class ConcreteCaptureWorker(CaptureRunner):
             claim_state[0],
             artifact.capture.discovered_urls,
             auth_context.generation,
+            artifact.capture.final_url,
+            artifact.capture.redirect_chain,
         )
 
         claim = claim_state[0]

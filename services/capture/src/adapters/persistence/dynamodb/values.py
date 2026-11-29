@@ -48,6 +48,20 @@ def optional_number_string(item: dict[str, Any], key: str) -> str | None:
     return value["N"] if value else None
 
 
+def optional_string_set(item: dict[str, Any], key: str) -> tuple[str, ...]:
+    raw_values = cast(object, item.get(key, {}).get("SS", []))
+
+    if not isinstance(raw_values, list):
+        raise RuntimeError(f"DynamoDB record has an invalid {key} set")
+
+    values = cast(list[object], raw_values)
+
+    if not all(isinstance(value, str) for value in values):
+        raise RuntimeError(f"DynamoDB record has an invalid {key} set")
+
+    return tuple(value for value in values if isinstance(value, str))
+
+
 def envelope_matches(
     item: dict[str, Any],
     message_type: str,
