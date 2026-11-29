@@ -258,12 +258,14 @@ class CaptureRuntime:
                 name="capture-outbox-dispatcher",
             )
 
+            pending_manifest_processor = PendingManifestProcessor(
+                repository=finalization_repository,
+                finalizer=finalizer,
+                poll_interval=self.settings.outbox_poll_interval,
+            )
+
             self.manifest_finalization_task = asyncio.create_task(
-                PendingManifestProcessor(
-                    repository=finalization_repository,
-                    finalizer=finalizer,
-                    poll_interval=self.settings.outbox_poll_interval,
-                ).run(),
+                pending_manifest_processor.run(),
                 name="capture-pending-manifest-finalizer",
             )
 
