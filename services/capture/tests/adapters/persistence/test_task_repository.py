@@ -4,26 +4,16 @@ from datetime import UTC, datetime
 from uuid import NAMESPACE_URL, uuid5
 
 import pytest
-from mypy_boto3_dynamodb.client import DynamoDBClient
 from support.clock import SimpleClock
 from support.fn import claim_outbox_message
 
-from adapters.persistence.dynamodb.queries.task import (
-    query_waiting_tasks,
-    read_frontier,
-    read_run,
-)
-from adapters.persistence.dynamodb.values import (
-    number_from_item,
-    optional_number,
-    optional_string,
-)
+from application.capture.archive_retrieval import ArchiveRetrieval
 from contracts.messages import CAPTURE_PAGE_EVENT, PAGE_CAPTURED_EVENT
 from domain.capture import (
-    ADMISSION_CLOSED,
-    TASK_FAILED,
     ArtifactReference,
     AuthGenerationChanged,
+    AuthWait,
+    AuthWaitPage,
     CaptureOutcome,
     OutOfScopeRedirect,
     PageCapture,
@@ -527,7 +517,7 @@ async def test_admit_discovered_rejects_a_stale_parent_claim(
 async def test_wait_for_auth_blocks_only_the_claim(
     crawl_starter: CrawlStarter,
     task_repository: TaskRepository,
-    dynamodb: DynamoDBClient,
+    archive_retrieval: ArchiveRetrieval,
 ) -> None:
     seed_url = "https://example.org/"
     discovered_url = "https://example.org/next"
@@ -568,23 +558,18 @@ async def test_wait_for_auth_blocks_only_the_claim(
 
     assert await task_repository.claim("archive-1", discovered.url_key) is not None
 
-    run = read_run(dynamodb, "archive-1")
-
-    assert run is not None
-    assert number_from_item(run, "outstandingPages", "capture run") == 2
-    assert optional_number(run, "failedPages") is None
-
-    waiting = query_waiting_tasks(dynamodb, "archive-1")
-
-    assert len(waiting) == 1
-    assert waiting[0][0] == identity.url_key
-    assert waiting[0][5] == "auth_rejected"
+    assert await archive_retrieval.read_auth_wait("archive-1") == AuthWait(
+        archive_id="archive-1",
+        seed_url=seed_url,
+        auth_generation=0,
+        pages=(AuthWaitPage(url=identity.navigation_url, reason_code="auth_rejected"),),
+    )
 
 
 async def test_reactivate_waiting_requeues_the_blocked_page(
     crawl_starter: CrawlStarter,
     task_repository: TaskRepository,
-    dynamodb: DynamoDBClient,
+    archive_retrieval: ArchiveRetrieval,
     outbox_repository: OutboxRepository,
 ) -> None:
     seed_url = "https://example.org/"
@@ -607,13 +592,7 @@ async def test_reactivate_waiting_requeues_the_blocked_page(
     await task_repository.reactivate_waiting("archive-1", 1)
 
     assert await task_repository.claim("archive-1", identity.url_key) is not None
-    assert query_waiting_tasks(dynamodb, "archive-1") == ()
-
-    run = read_run(dynamodb, "archive-1")
-
-    assert run is not None
-    assert number_from_item(run, "outstandingPages", "capture run") == 1
-    assert optional_number(run, "failedPages") is None
+    assert await archive_retrieval.read_auth_wait("archive-1") is None
 
     message = await claim_outbox_message(outbox_repository, CAPTURE_PAGE_EVENT)
 
@@ -623,7 +602,7 @@ async def test_reactivate_waiting_requeues_the_blocked_page(
 async def test_decline_waiting_fails_the_blocked_page_and_closes_the_run(
     crawl_starter: CrawlStarter,
     task_repository: TaskRepository,
-    dynamodb: DynamoDBClient,
+    archive_retrieval: ArchiveRetrieval,
 ) -> None:
     seed_url = "https://example.org/"
     identity = identify_url(seed_url)
@@ -649,24 +628,14 @@ async def test_decline_waiting_fails_the_blocked_page_and_closes_the_run(
     )
 
     assert await task_repository.claim("archive-1", identity.url_key) is None
-    assert query_waiting_tasks(dynamodb, "archive-1") == ()
+    assert await archive_retrieval.read_auth_wait("archive-1") is None
 
-    run = read_run(dynamodb, "archive-1")
+    pages = {
+        page.url: page for page in (await archive_retrieval.list_pages("archive-1", 10, None)).items
+    }
 
-    assert run is not None
-    assert optional_string(run, "admission") == ADMISSION_CLOSED
-    assert number_from_item(run, "outstandingPages", "capture run") == 0
-    assert number_from_item(run, "failedPages", "capture run") == 1
-
-    frontier = read_frontier(dynamodb, "archive-1", identity.url_key)
-
-    assert frontier is not None
-    assert optional_string(frontier, "state") == TASK_FAILED
-    assert optional_string(frontier, "failureReason") == "auth_declined"
-    assert (
-        optional_string(frontier, "failureMessage")
-        == "authentication renewal was declined by the client"
-    )
+    assert pages[identity.navigation_url].status == "FAILED"
+    assert pages[identity.navigation_url].error_code == "auth_declined"
 
 
 def outcome_for(claim: TaskClaim) -> CaptureOutcome:

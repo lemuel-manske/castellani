@@ -14,6 +14,7 @@ from config.environment import CAPTURE_RABBITMQ_URL
 
 pytest_plugins = [
     "fixtures.archive_retrieval",
+    "fixtures.auth_contexts",
     "fixtures.capture_allocator",
     "fixtures.crawl_starter",
     "fixtures.deterministic_attempt_ids",

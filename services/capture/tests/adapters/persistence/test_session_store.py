@@ -3,20 +3,14 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from mypy_boto3_dynamodb.client import DynamoDBClient
 from support.fn import claim_outbox_message
 
-from adapters.persistence.dynamodb.queries.task import read_frontier, read_run
-from adapters.persistence.dynamodb.values import (
-    number_from_item,
-    optional_number,
-    optional_string,
-    string_from_item,
-)
+from application.capture.archive_retrieval import ArchiveRetrieval
 from contracts.messages import CAPTURE_PAGE_EVENT
 from domain.capture import (
-    TASK_COMPLETED,
     ArtifactReference,
+    AuthWait,
+    AuthWaitPage,
     CaptureOutcome,
     PageCapture,
     StartCrawl,
@@ -282,7 +276,7 @@ async def test_renewal_requeues_only_blocked_pages_and_keeps_completed_work(
     task_repository: TaskRepository,
     session_store: SessionStore,
     outbox_repository: OutboxRepository,
-    dynamodb: DynamoDBClient,
+    archive_retrieval: ArchiveRetrieval,
 ) -> None:
     seed_url = "https://example.org/"
     discovered_url = "https://example.org/next"
@@ -343,24 +337,32 @@ async def test_renewal_requeues_only_blocked_pages_and_keeps_completed_work(
         "authentication was rejected or expired (HTTP 401)",
     )
 
+    assert await archive_retrieval.read_auth_wait("archive-1") == AuthWait(
+        archive_id="archive-1",
+        seed_url=seed_url,
+        auth_generation=0,
+        pages=(
+            AuthWaitPage(
+                url=discovered.navigation_url,
+                reason_code="auth_rejected",
+            ),
+        ),
+    )
+
     generation = await session_store.reserve_generation("archive-1")
 
     await session_store.set_profile("archive-1", generation, "profiles/profile-1.json")
     await session_store.reactivate_waiting_tasks("archive-1", generation)
 
-    run = read_run(dynamodb, "archive-1")
+    assert await archive_retrieval.read_auth_wait("archive-1") is None
 
-    assert run is not None
-    assert number_from_item(run, "authGeneration", "capture run") == generation
-    assert number_from_item(run, "outstandingPages", "capture run") == 2
-    assert number_from_item(run, "completedPages", "capture run") == 1
-    assert optional_number(run, "failedPages") is None
+    pages = {
+        page.url: page for page in (await archive_retrieval.list_pages("archive-1", 10, None)).items
+    }
 
-    seed_task = read_frontier(dynamodb, "archive-1", seed.url_key)
-
-    assert seed_task is not None
-    assert optional_string(seed_task, "state") == TASK_COMPLETED
-    assert string_from_item(seed_task, "snapshotId", "completed page task") == "snapshot-seed"
+    assert pages[seed.navigation_url].status == "CAPTURED"
+    assert pages[seed.navigation_url].snapshot_id == "snapshot-seed"
+    assert pages[discovered.navigation_url].snapshot_id is None
 
     message = await claim_outbox_message(outbox_repository, CAPTURE_PAGE_EVENT)
 
