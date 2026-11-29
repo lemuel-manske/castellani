@@ -138,6 +138,7 @@ async def test_auth_rejection_blocks_only_the_claim(
     )
 
     assert await worker(archive_id, seed.url_key)
+
     assert await task_repository.claim(archive_id, seed.url_key) is None
     assert await task_repository.claim(archive_id, discovered.url_key) is not None
 
@@ -154,7 +155,9 @@ async def test_auth_rejection_blocks_only_the_claim(
     assert pages[seed.navigation_url].snapshot_id is None
 
     assert not any(tmp_path.iterdir())
+
     assert executor.auth_contexts == [AuthContext(generation=0)]
+
     assert len(errors) == 1
     assert isinstance(errors[0], AuthRejected)
 
@@ -210,13 +213,17 @@ async def test_auth_rejection_uses_the_loaded_generation(
     )
 
     assert await worker(archive_id, seed.url_key)
+
     assert executor.auth_contexts == [AuthContext(generation=generation, storage_state=auth_state)]
+
     assert await archive_retrieval.read_auth_wait(archive_id) == AuthWait(
         archive_id=archive_id,
         seed_url=seed_url,
         auth_generation=generation,
         pages=(AuthWaitPage(url=seed.navigation_url, reason_code="auth_rejected"),),
     )
+
     assert not any(tmp_path.iterdir())
+
     assert len(errors) == 1
     assert isinstance(errors[0], AuthRejected)
