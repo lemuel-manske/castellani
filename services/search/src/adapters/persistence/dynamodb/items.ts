@@ -13,7 +13,7 @@ interface PublicationLedgerItem {
   publicationDecision?: string;
   replayPublication?: string;
   compensationDecision?: string;
-  processedMessageIds?: string[];
+  processedMessageIds: string[];
 }
 
 interface ManifestMetadata {
