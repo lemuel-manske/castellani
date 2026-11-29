@@ -599,7 +599,7 @@ async def test_reactivate_waiting_requeues_the_blocked_page(
     assert json.loads(message.envelope)["payload"]["urlKey"] == identity.url_key
 
 
-async def test_decline_waiting_fails_the_blocked_page_and_closes_the_run(
+async def test_decline_waiting_fails_the_blocked_page(
     crawl_starter: CrawlStarter,
     task_repository: TaskRepository,
     archive_retrieval: ArchiveRetrieval,
