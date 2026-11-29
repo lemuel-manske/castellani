@@ -45,6 +45,7 @@ WARC_ARTIFACT = ArtifactReference(
     sha256="1" * 64,
     size_bytes=10,
 )
+
 PACKAGE_ARTIFACT = ArtifactReference(
     bucket="packages",
     key="packages/archive-1.wacz",

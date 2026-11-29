@@ -16,28 +16,13 @@ function compensationMessageId(decision: CompensationDecision): string {
     .digest("hex");
 }
 
-function searchCompensatedEnvelope(
-  messageId: string,
-  payload: SearchCompensationAck,
-  occurredAt: string,
-): string {
-  return JSON.stringify({
-    messageId,
-    correlationId: payload.archiveId,
-    type: SEARCH_COMPENSATED_EVENT,
-    version: MESSAGE_VERSION,
-    occurredAt,
-    payload,
-  });
-}
-
 /** Builds the durable acknowledgement written with Search's compensation decision. */
 function createSearchCompensatedOutboxEntry(
   decision: CompensationDecision,
   occurredAt: string = new Date().toISOString(),
 ): OutboxEntry {
   const messageId = compensationMessageId(decision);
-  const payload = {
+  const payload: SearchCompensationAck = {
     archiveId: decision.archiveId,
     decisionVersion: decision.decisionVersion,
   };
@@ -47,7 +32,14 @@ function createSearchCompensatedOutboxEntry(
     correlationId: decision.archiveId,
     type: SEARCH_COMPENSATED_EVENT,
     occurredAt,
-    envelope: searchCompensatedEnvelope(messageId, payload, occurredAt),
+    envelope: {
+      messageId,
+      correlationId: decision.archiveId,
+      type: SEARCH_COMPENSATED_EVENT,
+      version: MESSAGE_VERSION,
+      occurredAt,
+      payload,
+    },
     cleanupRequired: true,
   };
 }

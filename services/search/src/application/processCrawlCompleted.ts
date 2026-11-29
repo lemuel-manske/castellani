@@ -15,10 +15,14 @@ import type { IndexingLedger } from "../ports/indexing-ledger.js";
 import type { ManifestLedger } from "../ports/manifest-ledger.js";
 import type { PublicationLedger } from "../ports/publication-ledger.js";
 import type { SearchDocumentWriter } from "../ports/search-index.js";
+import type { Outbox, OutboxEntry } from "../ports/outbox.js";
 
 import { validateManifest } from "../contracts.js";
 
 import { processPageCaptured } from "./processPageCaptured.js";
+import { reconcileArchiveManifest } from "./reconcileArchiveManifest.js";
+import { recordSearchReady } from "./recordSearchReady.js";
+import { createSearchIndexingCompletedOutboxEntry } from "./searchReadiness.js";
 
 import { ManifestDocument, Event } from "./types.js";
 
@@ -81,22 +85,13 @@ async function processCrawlCompleted(
   leaseDurationSeconds: number,
   maxAttempts: number,
   publicationLedger: PublicationLedger,
+  outbox: Outbox,
 ): Promise<void> {
   const payload = event.payload;
 
   const data = await readArtifact(reader, payload.manifest);
 
   const manifest = parseManifest(data, payload);
-
-  await manifestLedger.record(
-    {
-      archiveId: manifest.archiveId,
-      manifestDigest: payload.manifestDigest,
-      collectionId: manifest.collectionId ?? "",
-      snapshotIds: manifest.snapshots.map(({ snapshotId }) => snapshotId),
-    },
-    event.messageId,
-  );
 
   for (const snapshot of manifest.snapshots) {
     await processPageCaptured(
@@ -128,6 +123,45 @@ async function processCrawlCompleted(
       publicationLedger,
     );
   }
+
+  const reconciliation = await reconcileArchiveManifest(
+    manifest.snapshots,
+    indexingLedger,
+  );
+
+  if (!reconciliation.complete) {
+    throw new Error("archive manifest indexing is not complete");
+  }
+
+  const outboxEntries: OutboxEntry[] = [
+    createSearchIndexingCompletedOutboxEntry({
+      archiveId: manifest.archiveId,
+      manifestDigest: payload.manifestDigest,
+      expected: reconciliation.expectedCount,
+      indexed: reconciliation.indexedCount,
+      failed: reconciliation.failedCount,
+      unsupported: reconciliation.unsupportedCount,
+    }),
+  ];
+
+  await manifestLedger.record(
+    {
+      archiveId: manifest.archiveId,
+      manifestDigest: payload.manifestDigest,
+      collectionId: manifest.collectionId ?? "",
+      snapshotIds: manifest.snapshots.map(({ snapshotId }) => snapshotId),
+    },
+    event.messageId,
+    outboxEntries,
+  );
+
+  await recordSearchReady(
+    manifest.archiveId,
+    publicationLedger,
+    manifestLedger,
+    indexingLedger,
+    outbox,
+  );
 }
 
 export { processCrawlCompleted };

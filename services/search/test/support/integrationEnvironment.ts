@@ -76,6 +76,7 @@ const application = {
       settings.indexingLeaseDurationSeconds,
       settings.indexingMaxAttempts,
       dynamodb.publicationLedger,
+      dynamodb.outbox,
     );
   },
 
@@ -90,6 +91,9 @@ const application = {
       event,
       dynamodb.publicationLedger,
       documentWriter,
+      dynamodb.manifestLedger,
+      dynamodb.ledger,
+      dynamodb.outbox,
     );
   },
 

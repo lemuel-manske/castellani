@@ -7,6 +7,8 @@ import {
   INDEXING_OUTCOME,
   PAGE_CAPTURE_STATUS,
 } from "../../src/domain/index.js";
+import { readyMessageId } from "../../src/application/searchReadiness.js";
+
 import { createCapturedPageFixture } from "../support/fixtures.js";
 import {
   application,
@@ -211,6 +213,30 @@ async function publishDocument(
   await expect(nextPublicationEvent()).resolves.toMatchObject({
     type: acknowledgementEvent.type,
     payload: identity,
+  });
+
+  const manifestDigest = `manifest-${token}`;
+
+  const readyEntry = await dynamodb.getOutboxEntry(
+    readyMessageId({
+      archiveId,
+      decisionVersion: identity.decisionVersion,
+      manifestDigest,
+    }),
+  );
+
+  expect(readyEntry).toMatchObject({
+    type: "SearchReady",
+    correlationId: archiveId,
+  });
+
+  expect(readyEntry?.envelope).toMatchObject({
+    type: "SearchReady",
+    payload: {
+      archiveId,
+      decisionVersion: identity.decisionVersion,
+      manifestDigest,
+    },
   });
 
   return { snapshotId };

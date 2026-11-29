@@ -1,12 +1,25 @@
+import type { OutboxEntry } from "./outbox.js";
+
 interface ArchiveManifest {
   archiveId: string;
   manifestDigest: string;
   collectionId: string;
-  snapshotIds: readonly string[];
+  snapshotIds: string[];
+}
+
+interface ManifestLedgerEntry extends ArchiveManifest {
+  snapshotCount: number;
+  processedMessageIds: string[];
 }
 
 interface ManifestLedger {
-  record(manifest: ArchiveManifest, messageId: string): Promise<void>;
+  get(archiveId: string): Promise<ManifestLedgerEntry | undefined>;
+
+  record(
+    manifest: ArchiveManifest,
+    messageId: string,
+    outboxEntries?: OutboxEntry[],
+  ): Promise<void>;
 
   contains(
     archiveId: string,
@@ -15,4 +28,4 @@ interface ManifestLedger {
   ): Promise<boolean>;
 }
 
-export type { ArchiveManifest, ManifestLedger };
+export type { ArchiveManifest, ManifestLedger, ManifestLedgerEntry };
