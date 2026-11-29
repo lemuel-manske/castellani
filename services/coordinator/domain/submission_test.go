@@ -126,3 +126,73 @@ func TestSubmission_FingerprintRejectsMissingLimits(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestSubmission_ValidateAcceptsSupportedNormalizerVersion(t *testing.T) {
+	maxDepth := 2
+	maxPages := 5
+	normalizerVersion := NormalizerVersionV1
+
+	submission := Submission{
+		SeedURL:           "https://example.org/",
+		MaxDepth:          &maxDepth,
+		MaxPages:          &maxPages,
+		NormalizerVersion: &normalizerVersion,
+	}
+
+	require.NoError(t, submission.Validate())
+}
+
+func TestSubmission_ValidateRejectsUnsupportedNormalizerVersion(t *testing.T) {
+	maxDepth := 2
+	maxPages := 5
+	normalizerVersion := "v2"
+
+	submission := Submission{
+		SeedURL:           "https://example.org/",
+		MaxDepth:          &maxDepth,
+		MaxPages:          &maxPages,
+		NormalizerVersion: &normalizerVersion,
+	}
+
+	err := submission.Validate()
+
+	var actual ValidationError
+
+	require.ErrorAs(t, err, &actual)
+
+	assert.Equal(
+		t,
+		ValidationError{
+			Field:   "normalizerVersion",
+			Message: "must be a supported normalizer version",
+		},
+		actual,
+	)
+}
+
+func TestSubmission_FingerprintIncludesNormalizerVersion(t *testing.T) {
+	maxDepth := 2
+	maxPages := 5
+	normalizerVersion := NormalizerVersionV1
+
+	first := Submission{
+		SeedURL:  "https://example.org/",
+		MaxDepth: &maxDepth,
+		MaxPages: &maxPages,
+	}
+
+	second := Submission{
+		SeedURL:           "https://example.org/",
+		MaxDepth:          &maxDepth,
+		MaxPages:          &maxPages,
+		NormalizerVersion: &normalizerVersion,
+	}
+
+	firstFingerprint, err := first.Fingerprint()
+	require.NoError(t, err)
+
+	secondFingerprint, err := second.Fingerprint()
+	require.NoError(t, err)
+
+	assert.NotEqual(t, firstFingerprint, secondFingerprint)
+}

@@ -297,6 +297,10 @@ components:
           items: {type: string, format: uri}
           description: Optional additional navigation origins; seed origin permitted by default.
         authGeneration: {type: integer, minimum: 1}
+        normalizerVersion:
+          type: string
+          enum: [v1]
+          description: Optional URL identity normalizer version; defaults to v1.
     ArchiveAccepted:
       type: object
       required: [archiveId, status, statusUrl]

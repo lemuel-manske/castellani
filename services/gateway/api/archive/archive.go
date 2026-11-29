@@ -17,12 +17,13 @@ type Handler struct {
 }
 
 type createRequest struct {
-	SeedURL        string   `json:"seedUrl"`
-	CollectionID   string   `json:"collectionId,omitempty"`
-	MaxDepth       *int     `json:"maxDepth"`
-	MaxPages       *int     `json:"maxPages"`
-	AllowedOrigins []string `json:"allowedOrigins,omitempty"`
-	AuthGeneration *int     `json:"authGeneration,omitempty"`
+	SeedURL           string   `json:"seedUrl"`
+	CollectionID      string   `json:"collectionId,omitempty"`
+	MaxDepth          *int     `json:"maxDepth"`
+	MaxPages          *int     `json:"maxPages"`
+	AllowedOrigins    []string `json:"allowedOrigins,omitempty"`
+	AuthGeneration    *int     `json:"authGeneration,omitempty"`
+	NormalizerVersion *string  `json:"normalizerVersion,omitempty"`
 }
 
 func NewHandler(app application.Application) Handler {

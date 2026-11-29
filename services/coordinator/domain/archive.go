@@ -29,15 +29,18 @@ const (
 	SearchIndexing = "INDEXING"
 	SearchPending  = "PENDING"
 	SearchReady    = "READY"
+
+	NormalizerVersionV1 = "v1"
 )
 
 type Submission struct {
-	SeedURL        string
-	CollectionID   string
-	MaxDepth       *int
-	MaxPages       *int
-	AllowedOrigins []string
-	AuthGeneration *int
+	SeedURL           string
+	CollectionID      string
+	MaxDepth          *int
+	MaxPages          *int
+	AllowedOrigins    []string
+	AuthGeneration    *int
+	NormalizerVersion *string
 }
 
 type ValidationError struct {
@@ -113,6 +116,13 @@ func (s Submission) Validate() error {
 		}
 	}
 
+	if s.NormalizerVersion != nil && *s.NormalizerVersion != NormalizerVersionV1 {
+		return ValidationError{
+			Field:   "normalizerVersion",
+			Message: "must be a supported normalizer version",
+		}
+	}
+
 	seen := make(map[string]struct{}, len(s.AllowedOrigins))
 
 	for _, origin := range s.AllowedOrigins {
@@ -146,19 +156,21 @@ func (s Submission) Fingerprint() (string, error) {
 	sort.Strings(origins)
 
 	payload := struct {
-		SeedURL        string   `json:"seedUrl"`
-		CollectionID   string   `json:"collectionId,omitempty"`
-		MaxDepth       int      `json:"maxDepth"`
-		MaxPages       int      `json:"maxPages"`
-		AllowedOrigins []string `json:"allowedOrigins,omitempty"`
-		AuthGeneration *int     `json:"authGeneration,omitempty"`
+		SeedURL           string   `json:"seedUrl"`
+		CollectionID      string   `json:"collectionId,omitempty"`
+		MaxDepth          int      `json:"maxDepth"`
+		MaxPages          int      `json:"maxPages"`
+		AllowedOrigins    []string `json:"allowedOrigins,omitempty"`
+		AuthGeneration    *int     `json:"authGeneration,omitempty"`
+		NormalizerVersion *string  `json:"normalizerVersion,omitempty"`
 	}{
-		SeedURL:        s.SeedURL,
-		CollectionID:   s.CollectionID,
-		MaxDepth:       *s.MaxDepth,
-		MaxPages:       *s.MaxPages,
-		AllowedOrigins: origins,
-		AuthGeneration: s.AuthGeneration,
+		SeedURL:           s.SeedURL,
+		CollectionID:      s.CollectionID,
+		MaxDepth:          *s.MaxDepth,
+		MaxPages:          *s.MaxPages,
+		AllowedOrigins:    origins,
+		AuthGeneration:    s.AuthGeneration,
+		NormalizerVersion: s.NormalizerVersion,
 	}
 
 	data, err := json.Marshal(payload)
