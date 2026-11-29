@@ -349,6 +349,8 @@ async def test_renewal_requeues_only_blocked_pages_and_keeps_completed_work(
         ),
     )
 
+    await drain_outbox(outbox_repository)
+
     generation = await session_store.reserve_generation("archive-1")
 
     await session_store.set_profile("archive-1", generation, "profiles/profile-1.json")
@@ -356,9 +358,8 @@ async def test_renewal_requeues_only_blocked_pages_and_keeps_completed_work(
 
     assert await archive_retrieval.read_auth_wait("archive-1") is None
 
-    pages = {
-        page.url: page for page in (await archive_retrieval.list_pages("archive-1", 10, None)).items
-    }
+    pages = await archive_retrieval.list_pages("archive-1", 10, None)
+    pages = {page.url: page for page in pages.items}
 
     assert pages[seed.navigation_url].status == "CAPTURED"
     assert pages[seed.navigation_url].snapshot_id == "snapshot-seed"
@@ -412,3 +413,13 @@ async def test_reconcile_abandoned_keeps_an_owned_session(
     await session_store.reconcile_abandoned("manager-1")
 
     assert await session_store.get("session-1") == session
+
+
+async def drain_outbox(outbox_repository: OutboxRepository) -> None:
+    while True:
+        message = await outbox_repository.claim(60.0)
+
+        if message is None:
+            return
+
+        await outbox_repository.confirm(message)

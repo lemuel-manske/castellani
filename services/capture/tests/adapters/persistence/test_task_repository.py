@@ -539,14 +539,13 @@ async def test_wait_for_auth_blocks_only_the_claim(
 
     await task_repository.admit_discovered(parent, (discovered_url,))
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
     other_claim = await task_repository.claim("archive-1", discovered.url_key)
 
-    assert claim is not None
+    assert parent is not None
     assert other_claim is not None
 
     await task_repository.wait_for_auth(
-        claim,
+        parent,
         0,
         "auth_rejected",
         "authentication was rejected or expired (HTTP 401)",

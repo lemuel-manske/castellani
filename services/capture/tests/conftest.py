@@ -7,11 +7,11 @@ import pytest
 from aio_pika.abc import AbstractRobustConnection
 from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_s3.client import S3Client
-from capture.worker import runner
 from support.clock import SimpleClock
 from support.dynamodb import cleanup_dynamodb, new_dynamodb_client, setup_dynamodb
 from support.s3 import cleanup_s3, new_s3_client, setup_s3
 
+from capture.worker import runner
 from config.environment import CAPTURE_RABBITMQ_URL
 
 pytest_plugins = [
