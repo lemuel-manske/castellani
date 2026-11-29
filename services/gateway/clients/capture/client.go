@@ -103,6 +103,89 @@ func (c *Client) ListPages(
 	return result, nil
 }
 
+func (c *Client) GetAuthWait(
+	ctx context.Context,
+	archiveID string,
+) (AuthWait, error) {
+	target := c.origin
+
+	target.Path = common.ArchivePathPrefix +
+		url.PathEscape(archiveID) +
+		common.ArchiveAuthPathSuffix
+
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		target.String(),
+		nil,
+	)
+
+	if err != nil {
+		return AuthWait{}, err
+	}
+
+	data, err := c.execute(request, http.StatusOK)
+
+	if err != nil {
+		return AuthWait{}, err
+	}
+
+	var result AuthWait
+
+	if err := json.Unmarshal(data, &result); err != nil {
+		return AuthWait{}, ErrInvalidResponse
+	}
+
+	return result, nil
+}
+
+func (c *Client) ContinueAuthWait(ctx context.Context, archiveID string) error {
+	target := c.origin
+
+	target.Path = common.ArchivePathPrefix +
+		url.PathEscape(archiveID) +
+		common.ArchiveAuthContinueSuffix
+
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		target.String(),
+		nil,
+	)
+
+	if err != nil {
+		return err
+	}
+
+	response, err := c.http.Do(request)
+
+	if err != nil {
+		return fmt.Errorf(
+			"%w: capture request: %v",
+			ErrUnavailable,
+			err,
+		)
+	}
+
+	defer response.Body.Close()
+
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxJSONBytes+1))
+
+	if err != nil {
+		return fmt.Errorf(
+			"%w: read capture: %v",
+			ErrUnavailable,
+			err,
+		)
+	}
+
+	if response.StatusCode != http.StatusNoContent {
+		return failure(data)
+	}
+
+	return nil
+}
+
 func (c *Client) GetSnapshot(ctx context.Context, archiveID, snapshotID string) (Snapshot, error) {
 	target := c.origin
 
@@ -252,18 +335,7 @@ func (c *Client) execute(request *http.Request, success int) (json.RawMessage, e
 	}
 
 	if response.StatusCode != success {
-		var problem httpx.Problem
-
-		if err := json.Unmarshal(data, &problem); err != nil {
-			return nil, ErrInvalidResponse
-		}
-
-		return nil, &Failure{
-			Status: problem.Status,
-			Type:   problem.Type,
-			Title:  problem.Title,
-			Detail: problem.Detail,
-		}
+		return nil, failure(data)
 	}
 
 	if !json.Valid(data) || bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
@@ -271,4 +343,19 @@ func (c *Client) execute(request *http.Request, success int) (json.RawMessage, e
 	}
 
 	return data, nil
+}
+
+func failure(data []byte) error {
+	var problem httpx.Problem
+
+	if err := json.Unmarshal(data, &problem); err != nil {
+		return ErrInvalidResponse
+	}
+
+	return &Failure{
+		Status: problem.Status,
+		Type:   problem.Type,
+		Title:  problem.Title,
+		Detail: problem.Detail,
+	}
 }

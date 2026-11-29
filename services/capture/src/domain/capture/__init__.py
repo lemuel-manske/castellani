@@ -17,6 +17,14 @@ from .archive import (
     WACZRangeNotSatisfiable,
 )
 from .auth import DEFAULT_AUTH_GENERATION, AuthContext, AuthGenerationChanged
+from .auth_wait import (
+    AUTH_CHOICE_CONTINUE,
+    AUTH_CHOICE_RENEW,
+    AUTH_DECLINED_REASON,
+    AUTH_WAIT_STATUS,
+    AuthWait,
+    AuthWaitPage,
+)
 from .capture import ArtifactReference, CaptureOutcome, PageCapture, new_snapshot_id
 from .crawl import (
     ADMISSION_CLOSED,
@@ -85,8 +93,14 @@ __all__ = [
     "ADMISSION_OPEN",
     "ArchivePage",
     "ArtifactReference",
+    "AUTH_CHOICE_CONTINUE",
+    "AUTH_CHOICE_RENEW",
+    "AUTH_DECLINED_REASON",
+    "AUTH_WAIT_STATUS",
     "AuthContext",
     "AuthGenerationChanged",
+    "AuthWait",
+    "AuthWaitPage",
     "CaptureOutcome",
     "CaptureReservation",
     "CaptureReservationLostError",

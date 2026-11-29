@@ -49,6 +49,9 @@ class SessionStore(ABC):
     ) -> AuthProfileReference | None: ...
 
     @abstractmethod
+    async def reactivate_waiting_tasks(self, archive_id: str, generation: int) -> None: ...
+
+    @abstractmethod
     async def reconcile_abandoned(self, manager_id: str) -> None: ...
 
 

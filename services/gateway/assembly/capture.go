@@ -12,6 +12,46 @@ type captureAdapter struct {
 	client *capture.Client
 }
 
+func (a captureAdapter) GetAuthWait(
+	ctx context.Context,
+	archiveID string,
+) (application.AuthWait, error) {
+	result, err := a.client.GetAuthWait(ctx, archiveID)
+
+	if err != nil {
+		return application.AuthWait{}, captureError(err)
+	}
+
+	pages := make([]application.AuthWaitPage, 0, len(result.Pages))
+
+	for _, page := range result.Pages {
+		pages = append(
+			pages,
+			application.AuthWaitPage{
+				URL:        page.URL,
+				ReasonCode: page.ReasonCode,
+			},
+		)
+	}
+
+	return application.AuthWait{
+		ArchiveID:      result.ArchiveID,
+		Status:         result.Status,
+		AuthGeneration: result.AuthGeneration,
+		SeedURL:        result.SeedURL,
+		Pages:          pages,
+		Choices:        result.Choices,
+	}, nil
+}
+
+func (a captureAdapter) ContinueAuthWait(ctx context.Context, archiveID string) error {
+	if err := a.client.ContinueAuthWait(ctx, archiveID); err != nil {
+		return captureError(err)
+	}
+
+	return nil
+}
+
 func (a captureAdapter) ListPages(
 	ctx context.Context,
 	archiveID string,

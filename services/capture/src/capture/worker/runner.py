@@ -4,8 +4,10 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from crawler import CaptureLimits, capture_page
+from crawler.results import AuthRejected
 
 from domain.capture import (
+    DEFAULT_AUTH_GENERATION,
     AuthContext,
     AuthGenerationChanged,
     CaptureOutcome,
@@ -93,6 +95,8 @@ class ConcreteCaptureWorker(CaptureRunner):
 
         terminal_state = [False]
 
+        auth_generation_state = [DEFAULT_AUTH_GENERATION]
+
         stop_heartbeat = asyncio.Event()
         lease_changed = asyncio.Event()
 
@@ -112,6 +116,7 @@ class ConcreteCaptureWorker(CaptureRunner):
                 directory_state,
                 artifact_claim_state,
                 terminal_state,
+                auth_generation_state,
                 lease_changed,
             )
         )
@@ -129,6 +134,17 @@ class ConcreteCaptureWorker(CaptureRunner):
 
                 try:
                     await operation
+                except AuthRejected as error:
+                    await self.task_repository.wait_for_auth(
+                        claim_state[0],
+                        auth_generation_state[0],
+                        str(error.reason_code.value),
+                        str(error),
+                    )
+
+                    await self.on_error(error)
+
+                    return
                 except AuthGenerationChanged as error:
                     await self.task_repository.release(claim_state[0])
 
@@ -203,6 +219,7 @@ class ConcreteCaptureWorker(CaptureRunner):
         directory_state: list[Path | None],
         artifact_claim_state: list[TaskClaim | None],
         terminal_state: list[bool],
+        auth_generation_state: list[int],
         lease_changed: asyncio.Event,
     ) -> None:
         reservation = await self.capacity_allocator.reserve(claim_state[0].attempt_id)
@@ -226,6 +243,8 @@ class ConcreteCaptureWorker(CaptureRunner):
         directory_state[0] = directory
 
         auth_context = await self.auth_contexts.load(claim_state[0].task.archive_id)
+
+        auth_generation_state[0] = auth_context.generation
 
         artifact: CaptureArtifact = await self.executor.execute(
             claim_state[0].task.url,

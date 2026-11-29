@@ -2,6 +2,28 @@ package application
 
 import "context"
 
+func (a Application) GetAuthWait(
+	ctx context.Context,
+	archiveID string,
+) (AuthWait, error) {
+	if a.capture == nil {
+		return AuthWait{}, ErrDependencyUnavailable
+	}
+
+	return a.capture.GetAuthWait(ctx, archiveID)
+}
+
+func (a Application) ContinueAuthWait(
+	ctx context.Context,
+	archiveID string,
+) error {
+	if a.capture == nil {
+		return ErrDependencyUnavailable
+	}
+
+	return a.capture.ContinueAuthWait(ctx, archiveID)
+}
+
 func (a Application) ListPages(
 	ctx context.Context,
 	archiveID string,

@@ -54,6 +54,29 @@ paths:
               schema: {$ref: '#/components/schemas/ArchiveStatus'}
         '404': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /archives/{archiveId}/auth:
+    parameters:
+      - $ref: '#/components/parameters/ArchiveId'
+    get:
+      tags: [Archives]
+      operationId: getArchiveAuthWait
+      responses:
+        '200':
+          description: Current authentication wait and available client choices
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthWait'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /archives/{archiveId}/auth/continue:
+    parameters:
+      - $ref: '#/components/parameters/ArchiveId'
+    post:
+      tags: [Archives]
+      operationId: continueArchiveWithoutAuthRenewal
+      responses:
+        '204': {description: Authentication wait closed without renewal}
+        '400': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
   /archives/{archiveId}/pages:
     parameters:
       - $ref: '#/components/parameters/ArchiveId'
@@ -334,6 +357,27 @@ components:
             status: {type: string, enum: [PENDING, INDEXING, READY, DEGRADED]}
             indexed: {type: integer, minimum: 0}
             expected: {type: integer, minimum: 0}
+        authWait: {$ref: '#/components/schemas/AuthWait'}
+    AuthWait:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [NONE, WAITING_FOR_AUTH]}
+        archiveId: {type: string}
+        authGeneration: {type: integer, minimum: 0}
+        seedUrl: {type: string}
+        pages:
+          type: array
+          items: {$ref: '#/components/schemas/AuthWaitPage'}
+        choices:
+          type: array
+          items: {type: string, enum: [RENEW, CONTINUE]}
+    AuthWaitPage:
+      type: object
+      required: [url, reasonCode]
+      properties:
+        url: {type: string}
+        reasonCode: {type: string}
     PageOutcome:
       type: object
       required: [url, status]

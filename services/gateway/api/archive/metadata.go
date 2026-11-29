@@ -21,6 +21,72 @@ func NewMetadataHandler(app application.Application) MetadataHandler {
 	}
 }
 
+func (h MetadataHandler) GetAuthWait(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, common.ArchiveIDParameter)
+
+	if !httpx.ValidPathSegment(id) {
+		httpx.WriteProblem(w, httpx.NewProblem(
+			r,
+			http.StatusBadRequest,
+			"invalid-archive-id",
+			"Invalid Archive ID",
+			"Invalid archive ID.",
+		))
+
+		return
+	}
+
+	result, err := h.app.GetAuthWait(r.Context(), id)
+
+	if err != nil {
+		response.WriteDependencyError(
+			w,
+			r,
+			err,
+			"Capture",
+			"Capture could not report the authentication wait.",
+		)
+
+		return
+	}
+
+	httpx.JSON(
+		w,
+		http.StatusOK,
+		result,
+	)
+}
+
+func (h MetadataHandler) ContinueAuthWait(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, common.ArchiveIDParameter)
+
+	if !httpx.ValidPathSegment(id) {
+		httpx.WriteProblem(w, httpx.NewProblem(
+			r,
+			http.StatusBadRequest,
+			"invalid-archive-id",
+			"Invalid Archive ID",
+			"Invalid archive ID.",
+		))
+
+		return
+	}
+
+	if err := h.app.ContinueAuthWait(r.Context(), id); err != nil {
+		response.WriteDependencyError(
+			w,
+			r,
+			err,
+			"Capture",
+			"Capture could not close the authentication wait.",
+		)
+
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h MetadataHandler) Pages(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, common.ArchiveIDParameter)
 

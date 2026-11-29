@@ -29,6 +29,7 @@ from .fn import (
 from .links import extract_links
 from .recording import PyWBRecorder
 from .results import (
+    AuthRejected,
     BrowserCaptureResult,
     CaptureDownloadFailed,
     CaptureLimits,
@@ -47,6 +48,13 @@ VIEWPORT_HEIGHT = 768
 DEFAULT_LIMITS = CaptureLimits()
 
 DOWNLOAD_EVENT_TIMEOUT_SECONDS = 2
+
+AUTH_REJECTION_STATUS_CODES = frozenset({401, 403})
+
+
+def raise_if_auth_rejected(status_code: int | None) -> None:
+    if status_code in AUTH_REJECTION_STATUS_CODES:
+        raise AuthRejected(status_code)
 
 
 class RequestGuard:
@@ -293,6 +301,8 @@ async def capture_page(
                     else:
                         content_type = None
                         status_code = None
+
+                    raise_if_auth_rejected(status_code)
 
                     if is_html_content_type(content_type) and not download_future.done():
                         try:

@@ -37,6 +37,133 @@ func TestGateway_GetArchiveReturnsCoordinatorStatus(t *testing.T) {
 	)
 }
 
+func TestGateway_GetArchiveMergesAuthWaitIntoActiveStatus(t *testing.T) {
+	status := `{
+		"archiveId": "archive-1",
+		"status": "ACCEPTED",
+		"decision": "NONE",
+		"capture": {"captured": 1, "failed": 0, "pending": 1},
+		"replay": {"status": "NOT_READY"},
+		"search": {"status": "PENDING", "indexed": 0, "expected": 0}
+	}`
+	authWait := `{
+		"archiveId": "archive-1",
+		"status": "WAITING_FOR_AUTH",
+		"authGeneration": 1,
+		"seedUrl": "https://example.org/",
+		"pages": [{"url": "https://example.org/private", "reasonCode": "auth_rejected"}],
+		"choices": ["RENEW", "CONTINUE"]
+	}`
+
+	upstreams := testutil.StartUpstreams(
+		t,
+		testutil.Coordinator(testutil.OK(status)),
+		testutil.Capture(testutil.OK(authWait)),
+	)
+	gateway := startGateway(t, upstreams)
+
+	response := testutil.Get(
+		t,
+		gateway,
+		"/archives/archive-1",
+	)
+
+	assert.Equal(t, http.StatusOK, response.Status)
+	assert.JSONEq(
+		t,
+		`{
+			"archiveId": "archive-1",
+			"status": "WAITING_FOR_AUTH",
+			"decision": "NONE",
+			"capture": {"captured": 1, "failed": 0, "pending": 1},
+			"replay": {"status": "NOT_READY"},
+			"search": {"status": "PENDING", "indexed": 0, "expected": 0},
+			"authWait": {
+				"archiveId": "archive-1",
+				"status": "WAITING_FOR_AUTH",
+				"authGeneration": 1,
+				"seedUrl": "https://example.org/",
+				"pages": [{"url": "https://example.org/private", "reasonCode": "auth_rejected"}],
+				"choices": ["RENEW", "CONTINUE"]
+			}
+		}`,
+		response.Body,
+	)
+	require.Len(t, upstreams.Capture.Requests(), 1)
+	assert.Equal(t, http.MethodGet, upstreams.Capture.Requests()[0].Method)
+	assert.Equal(t, "/archives/archive-1/auth", upstreams.Capture.Requests()[0].Path)
+}
+
+func TestGateway_GetArchiveAuthWaitReturnsCapturePayload(t *testing.T) {
+	authWait := `{
+		"archiveId": "archive-1",
+		"status": "WAITING_FOR_AUTH",
+		"authGeneration": 2,
+		"seedUrl": "https://example.org/",
+		"pages": [{"url": "https://example.org/private", "reasonCode": "auth_rejected"}],
+		"choices": ["RENEW", "CONTINUE"]
+	}`
+
+	upstreams := testutil.StartUpstreams(
+		t,
+		testutil.Capture(testutil.OK(authWait)),
+	)
+	gateway := startGateway(t, upstreams)
+
+	response := testutil.Get(t, gateway, "/archives/archive-1/auth")
+
+	assert.Equal(t, http.StatusOK, response.Status)
+	assert.JSONEq(t, authWait, response.Body)
+	require.Len(t, upstreams.Capture.Requests(), 1)
+	assert.Equal(t, http.MethodGet, upstreams.Capture.Requests()[0].Method)
+	assert.Equal(t, "/archives/archive-1/auth", upstreams.Capture.Requests()[0].Path)
+}
+
+func TestGateway_GetArchiveLeavesCompletedStatusUnchanged(t *testing.T) {
+	status := `{
+		"archiveId": "archive-1",
+		"status": "COMPLETED",
+		"decision": "PUBLISH",
+		"replay": {"status": "READY"}
+	}`
+
+	upstreams := testutil.StartUpstreams(
+		t,
+		testutil.Coordinator(testutil.OK(status)),
+	)
+	gateway := startGateway(t, upstreams)
+
+	response := testutil.Get(
+		t,
+		gateway,
+		"/archives/archive-1",
+	)
+
+	assert.JSONEq(t, status, response.Body)
+	assert.Empty(t, upstreams.Capture.Requests())
+}
+
+func TestGateway_ContinueAuthWaitCallsCapture(t *testing.T) {
+	upstreams := testutil.StartUpstreams(
+		t,
+		testutil.Capture(testutil.Response{Status: http.StatusNoContent}),
+	)
+	gateway := startGateway(t, upstreams)
+
+	response := testutil.Post(
+		t,
+		gateway,
+		"/archives/archive-1/auth/continue",
+		"",
+		nil,
+	)
+
+	assert.Equal(t, http.StatusNoContent, response.Status)
+	require.Len(t, upstreams.Capture.Requests(), 1)
+	assert.Equal(t, http.MethodPost, upstreams.Capture.Requests()[0].Method)
+	assert.Equal(t, "/archives/archive-1/auth/continue", upstreams.Capture.Requests()[0].Path)
+}
+
 func TestGateway_GetArchiveRejectsInvalidUpstreamResponse(t *testing.T) {
 	upstreams := testutil.StartUpstreams(
 		t,

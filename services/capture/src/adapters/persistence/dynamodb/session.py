@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from botocore.exceptions import ClientError
 
+from domain.capture import TASK_PENDING, release_page_message_id
 from domain.login import (
     ACTIVE_SESSION_STATUSES,
     AuthProfileReference,
@@ -19,6 +20,7 @@ from topology.buckets import AUTH_PROFILE_BUCKET
 from utils.time import utc_now
 
 from .error_handling import (
+    ConditionalWriteRejected,
     raise_unless_canceled_or_conditional,
     raise_unless_conditional_failure,
 )
@@ -34,8 +36,14 @@ from .queries.session import (
     update_profile,
     update_session,
 )
-from .queries.task import read_run
-from .values import number_from_item, string_from_item
+from .queries.task import (
+    query_waiting_tasks,
+    reactivate_waiting_transaction,
+    read_frontier,
+    read_run,
+)
+from .utils import exponential_backoff_transact
+from .values import number_from_item, optional_string, string_from_item
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -158,6 +166,43 @@ class DynamoDBSessionStore(SessionStore):
         run = await asyncio.to_thread(read_run, self.client, archive_id)
 
         return profile_reference_from_item(run) if run else None
+
+    async def reactivate_waiting_tasks(self, archive_id: str, generation: int) -> None:
+        def reactivate() -> None:
+            waiting = query_waiting_tasks(self.client, archive_id)
+
+            for url_key, attempt_id, fence, waiting_generation, _, _ in waiting:
+                if waiting_generation > generation:
+                    continue
+
+                message_id = release_page_message_id(
+                    archive_id,
+                    url_key,
+                    attempt_id,
+                    fence,
+                )
+
+                transaction = reactivate_waiting_transaction(
+                    archive_id,
+                    url_key,
+                    attempt_id,
+                    fence,
+                    generation,
+                    message_id,
+                    datetime.now(UTC).timestamp(),
+                )
+
+                try:
+                    exponential_backoff_transact(self.client, transaction, None)
+                except ConditionalWriteRejected as error:
+                    existing = read_frontier(self.client, archive_id, url_key)
+
+                    if existing is not None and optional_string(existing, "state") == TASK_PENDING:
+                        continue
+
+                    raise SessionConflict("waiting page-task could not be reactivated") from error
+
+        await asyncio.to_thread(reactivate)
 
     async def reconcile_abandoned(self, manager_id: str) -> None:
         def reconcile() -> None:
