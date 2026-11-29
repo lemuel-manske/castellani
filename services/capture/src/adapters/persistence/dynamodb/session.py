@@ -96,15 +96,15 @@ class DynamoDBSessionStore(SessionStore):
         if not item:
             return None
 
-        expires_at = number_from_item(item, "expiresAtEpoch", "session request")
+        expires_at = number_from_item(item, "expiresAtEpoch")
 
         if expires_at <= datetime.now(UTC).timestamp():
             return None
 
-        if string_from_item(item, "fingerprint", "session request") != fingerprint:
+        if string_from_item(item, "fingerprint") != fingerprint:
             raise SessionConflict("idempotency key was reused with a different body")
 
-        return string_from_item(item, "sessionId", "session request")
+        return string_from_item(item, "sessionId")
 
     async def save(self, session: AuthSession) -> None:
         updated_at = utc_now()
@@ -127,7 +127,7 @@ class DynamoDBSessionStore(SessionStore):
                 if run is None:
                     raise SessionConflict("archive run does not exist")
 
-                current = int(number_from_item(run, "authGeneration", "capture run", default=0))
+                current = int(number_from_item(run, "authGeneration", default=0))
                 generation = current + 1
 
                 try:
@@ -212,7 +212,7 @@ class DynamoDBSessionStore(SessionStore):
                 response = scan_sessions(self.client, cursor)
 
                 for item in response.get("Items", []):
-                    status = SessionStatus(string_from_item(item, "status", "auth session"))
+                    status = SessionStatus(string_from_item(item, "status"))
 
                     if status not in ACTIVE_SESSION_STATUSES:
                         continue

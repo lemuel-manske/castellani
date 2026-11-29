@@ -75,7 +75,7 @@ class DynamoDBCaptureAllocator(CaptureAllocator):
                     item is not None
                     and optional_string(item, "ownerAttemptId") == attempt_id
                     and optional_string(item, "reservationId") == reservation_id
-                    and number_from_item(item, "leaseUntil", "browser slot") > self.clock()
+                    and number_from_item(item, "leaseUntil") > self.clock()
                 ):
                     return reservation_from_item(slot_id, item)
 
@@ -111,7 +111,7 @@ class DynamoDBCaptureAllocator(CaptureAllocator):
                         existing is not None
                         and optional_string(existing, "ownerAttemptId") == attempt_id
                         and optional_string(existing, "reservationId") == reservation_id
-                        and number_from_item(existing, "leaseUntil", "browser slot") > self.clock()
+                        and number_from_item(existing, "leaseUntil") > self.clock()
                     ):
                         return reservation_from_item(slot_id, existing)
 

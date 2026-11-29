@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import deque
+from dataclasses import replace
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -24,10 +26,13 @@ from domain.capture import (
     InvalidLeaseDuration,
     InvalidTaskClaimRenewal,
     OutOfScopeRedirect,
+    PageTask,
     TaskClaim,
     TaskClaimLostError,
     capture_page_message_id,
     identify_discovered_pages,
+    identify_url,
+    is_supported_normalizer_version,
     new_attempt_id,
     page_captured_message_id,
     release_page_message_id,
@@ -37,7 +42,8 @@ from ports.clock import Clock
 
 from .error_handling import ConditionalWriteRejected, raise_unless_canceled_or_conditional
 from .queries.task import (
-    admit_page_transaction,
+    DiscoveryPlan,
+    admit_discoveries_transaction,
     auth_generation_changed,
     claim_from_item,
     claim_task_transaction,
@@ -52,6 +58,7 @@ from .queries.task import (
     read_depth,
     read_frontier,
     read_outbox,
+    read_page_task,
     read_run,
     release_task_transaction,
     renew_task_transaction,
@@ -72,6 +79,10 @@ from .values import (
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
+
+
+MAX_NEW_PAGES_PER_BATCH = 30
+MAX_DEPTH_UPDATES_PER_BATCH = 18
 
 
 class DynamoDBTaskRepository(TaskRepository):
@@ -301,7 +312,7 @@ class DynamoDBTaskRepository(TaskRepository):
                         and optional_string(existing, "state") == TASK_CLAIMED
                         and optional_string(existing, "attemptId") == claim.attempt_id
                         and optional_number(existing, "fence") == claim.fence
-                        and number_from_item(existing, "leaseUntil", "page task", default=0) > now
+                        and number_from_item(existing, "leaseUntil", default=0) > now
                         and current is not None
                         and optional_string(current, "admission") == ADMISSION_OPEN
                     ):
@@ -462,125 +473,195 @@ class DynamoDBTaskRepository(TaskRepository):
         final_url: str | None = None,
         redirect_chain: tuple[str, ...] = (),
     ) -> None:
-        def do_admit_discovered_page(page: DiscoveredPage) -> bool:
-            now = self.clock()
-
-            message_id = capture_page_message_id(claim.task.archive_id, page.identity.url_key)
-
+        def do_admit_discovered() -> None:
             archive_id = claim.task.archive_id
+            retries = 0
+            links_written = False
 
-            url_key = page.identity.url_key
-
-            transaction = admit_page_transaction(
-                claim,
-                page,
-                message_id,
-                now,
-                auth_generation,
-            )
-
-            try:
-                exponential_backoff_transact(self.client, transaction, None)
-
-                return True
-            except ConditionalWriteRejected as error:
-                if auth_generation_changed(self.client, archive_id, auth_generation):
-                    raise AuthGenerationChanged(
-                        "authentication generation changed during discovery admission"
-                    ) from error
-
-                existing = read_frontier(
-                    self.client,
-                    archive_id,
-                    url_key,
-                )
-
-                if existing is not None:
-                    stored_identity = optional_string(existing, "navigationUrl")
-
-                    if stored_identity != page.identity.navigation_url:
-                        raise RuntimeError(
-                            "URL identity hash collision: stored navigation identity differs"
-                        ) from error
-
-                    return True
-
-                parent = read_frontier(
-                    self.client,
-                    archive_id,
-                    claim.task.url_key,
-                )
-
-                if (
-                    parent is None
-                    or optional_string(parent, "state") != TASK_CLAIMED
-                    or optional_string(parent, "attemptId") != claim.attempt_id
-                    or optional_number(parent, "fence") != claim.fence
-                    or number_from_item(parent, "leaseUntil", "page task", default=0) <= now
-                ):
-                    raise TaskClaimLostError("parent page-task claim is no longer owned") from error
+            while True:
+                now = self.clock()
 
                 run = read_run(self.client, archive_id)
 
                 if run is None:
-                    message = "Capture run disappeared during discovery admission"
+                    raise RuntimeError("Capture run does not exist")
 
-                    raise RuntimeError(message) from error
+                if not is_supported_normalizer_version(optional_string(run, "normalizerVersion")):
+                    raise RuntimeError("unsupported URL normalizer version")
 
-                if optional_string(run, "admission") != ADMISSION_OPEN:
-                    raise TaskClaimLostError("Capture run admission is closed") from error
+                scope = CrawlScope.from_seed(
+                    string_from_item(run, "seedUrl"),
+                    optional_string_set(run, "allowedOrigins"),
+                )
 
-                maximum = number_from_item(run, "maxPages", "capture run")
-                admitted = number_from_item(run, "admittedPages", "capture run", default=0)
+                visited_urls = (final_url, *redirect_chain)
 
-                if admitted >= maximum:
-                    return False
+                if not all(scope.contains(url) for url in visited_urls if url is not None):
+                    raise OutOfScopeRedirect("capture reached a URL outside the run scope")
 
-                raise
+                parent = read_page_task(self.client, archive_id, claim.task.url_key)
 
-        run = read_run(self.client, claim.task.archive_id)
+                if parent is None:
+                    raise TaskClaimLostError("parent page-task disappeared")
 
-        if run is None:
-            raise RuntimeError("Capture run does not exist")
+                max_depth = int(number_from_item(run, "maxDepth"))
+                maximum = int(number_from_item(run, "maxPages"))
+                admitted = int(number_from_item(run, "admittedPages", default=0))
+                discovered = identify_discovered_pages(parent, discovered_urls, scope, max_depth)
+                links = scoped_links(discovered_urls, scope)
 
-        scope = CrawlScope.from_seed(
-            string_from_item(run, "seedUrl", "capture run"),
-            optional_string_set(run, "allowedOrigins"),
-        )
+                plan, message_ids = self._discovery_plan(
+                    archive_id,
+                    parent,
+                    discovered,
+                    scope,
+                    max_depth,
+                    admitted,
+                    maximum,
+                )
 
-        visited_urls = (final_url, *redirect_chain)
+                if not plan.new_pages and not plan.depth_updates:
+                    if links_written or not links:
+                        return
 
-        if not all(scope.contains(url) for url in visited_urls if url is not None):
-            raise OutOfScopeRedirect("capture reached a URL outside the run scope")
+                transaction = admit_discoveries_transaction(
+                    claim,
+                    plan,
+                    () if links_written else links,
+                    message_ids,
+                    admitted,
+                    maximum,
+                    auth_generation,
+                    parent.depth,
+                    now,
+                )
 
-        pages = identify_discovered_pages(
-            claim.task,
-            discovered_urls,
-            scope,
-            int(number_from_item(run, "maxDepth", "capture run")),
-        )
+                try:
+                    exponential_backoff_transact(self.client, transaction, None)
+                except ConditionalWriteRejected as error:
+                    if auth_generation_changed(self.client, archive_id, auth_generation):
+                        raise AuthGenerationChanged(
+                            "authentication generation changed during discovery admission"
+                        ) from error
 
-        def do_admit_discovered():
-            if not pages:
-                return
+                    if not self._parent_claim_is_owned(claim, now):
+                        raise TaskClaimLostError(
+                            "parent page-task claim is no longer owned"
+                        ) from error
 
-            if optional_string(run, "admission") != ADMISSION_OPEN:
-                raise TaskClaimLostError("Capture run admission is closed")
+                    current = read_run(self.client, archive_id)
 
-            maximum = number_from_item(run, "maxPages", "capture run")
-            admitted = number_from_item(run, "admittedPages", "capture run")
+                    if current is None or optional_string(current, "admission") != ADMISSION_OPEN:
+                        raise TaskClaimLostError("Capture run admission is closed") from error
 
-            if admitted >= maximum:
-                return
+                    if retries >= EXPONENTIAL_BACKOFF_ATTEMPTS - 1:
+                        raise TaskClaimLostError(
+                            "page-task discovery could not be committed"
+                        ) from error
 
-            for page in pages:
-                if page.identity.url_key == claim.task.url_key:
+                    exponential_backoff(retries)
+                    retries += 1
+
                     continue
 
-                if not do_admit_discovered_page(page):
-                    return
+                retries = 0
+                links_written = True
 
         await asyncio.to_thread(do_admit_discovered)
+
+    def _discovery_plan(
+        self,
+        archive_id: str,
+        parent: PageTask,
+        discovered: tuple[DiscoveredPage, ...],
+        scope: CrawlScope,
+        max_depth: int,
+        admitted: int,
+        maximum: int,
+    ) -> tuple[DiscoveryPlan, dict[str, str]]:
+        queue = deque(discovered)
+        new_pages: dict[str, DiscoveredPage] = {}
+        depth_updates: dict[str, int] = {}
+        seen: dict[str, int] = {}
+        remaining = max(0, maximum - admitted)
+
+        while queue:
+            page = queue.popleft()
+            url_key = page.identity.url_key
+
+            if url_key == parent.url_key:
+                continue
+
+            previous_depth = seen.get(url_key)
+
+            if previous_depth is not None and page.depth >= previous_depth:
+                continue
+
+            seen[url_key] = page.depth
+
+            if url_key in new_pages:
+                new_pages[url_key] = replace(new_pages[url_key], depth=page.depth)
+
+                continue
+
+            item = read_frontier(self.client, archive_id, url_key)
+
+            if item is None:
+                if len(new_pages) < remaining and len(new_pages) < MAX_NEW_PAGES_PER_BATCH:
+                    new_pages[url_key] = page
+
+                continue
+
+            if optional_string(item, "navigationUrl") != page.identity.navigation_url:
+                raise RuntimeError(
+                    "URL identity hash collision: stored navigation identity differs"
+                )
+
+            current_depth = int(number_from_item(item, "depth", default=0))
+
+            if current_depth <= page.depth:
+                continue
+
+            if len(depth_updates) >= MAX_DEPTH_UPDATES_PER_BATCH:
+                continue
+
+            depth_updates[url_key] = min(depth_updates.get(url_key, page.depth), page.depth)
+            child_depth = page.depth + 1
+
+            if child_depth > max_depth:
+                continue
+
+            for link in optional_string_set(item, "outgoingLinks"):
+                if not scope.contains(link):
+                    continue
+
+                try:
+                    identity = identify_url(link)
+                except ValueError:
+                    continue
+
+                queue.append(DiscoveredPage(identity=identity, depth=child_depth))
+
+        plan = DiscoveryPlan(
+            new_pages=tuple(new_pages.values()),
+            depth_updates=depth_updates,
+        )
+        message_ids = {
+            url_key: capture_page_message_id(archive_id, url_key) for url_key in new_pages
+        }
+
+        return plan, message_ids
+
+    def _parent_claim_is_owned(self, claim: TaskClaim, now: float) -> bool:
+        item = read_frontier(self.client, claim.task.archive_id, claim.task.url_key)
+
+        return (
+            item is not None
+            and optional_string(item, "state") == TASK_CLAIMED
+            and optional_string(item, "attemptId") == claim.attempt_id
+            and optional_number(item, "fence") == claim.fence
+            and number_from_item(item, "leaseUntil", default=0) > now
+        )
 
     async def release(self, claim: TaskClaim) -> None:
         def do_release():
@@ -614,3 +695,20 @@ class DynamoDBTaskRepository(TaskRepository):
                     raise RuntimeError("CapturePage outbox message identity collision") from error
 
         await asyncio.to_thread(do_release)
+
+
+def scoped_links(discovered_urls: tuple[str, ...], scope: CrawlScope) -> tuple[str, ...]:
+    links: list[str] = []
+
+    for url in discovered_urls:
+        if not scope.contains(url):
+            continue
+
+        try:
+            identify_url(url)
+        except ValueError:
+            continue
+
+        links.append(url)
+
+    return tuple(dict.fromkeys(links))

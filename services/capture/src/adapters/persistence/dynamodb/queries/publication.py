@@ -63,10 +63,10 @@ def pending_package_scan() -> dict[str, Any]:
 
 def pending_package_from_item(item: dict[str, Any]) -> PendingPackage:
     return PendingPackage(
-        archive_id=string_from_item(item, "archiveId", "capture run"),
-        manifest_key=string_from_item(item, "manifestKey", "capture run"),
-        manifest_digest=string_from_item(item, "manifestDigest", "capture run"),
-        closed_at=string_from_item(item, "closedAt", "capture run"),
+        archive_id=string_from_item(item, "archiveId"),
+        manifest_key=string_from_item(item, "manifestKey"),
+        manifest_digest=string_from_item(item, "manifestDigest"),
+        closed_at=string_from_item(item, "closedAt"),
         lease_owner=optional_string(item, "packageLeaseOwner") or "",
     )
 

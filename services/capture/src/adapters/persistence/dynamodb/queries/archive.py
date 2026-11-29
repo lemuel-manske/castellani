@@ -85,8 +85,8 @@ def read_auth_wait(client: DynamoDBClient, archive_id: str) -> AuthWait | None:
 
     return AuthWait(
         archive_id=archive_id,
-        seed_url=string_from_item(run, "seedUrl", "capture run"),
-        auth_generation=int(number_from_item(run, "authGeneration", "capture run", default=0)),
+        seed_url=string_from_item(run, "seedUrl"),
+        auth_generation=int(number_from_item(run, "authGeneration", default=0)),
         pages=tuple(AuthWaitPage(url=page[4], reason_code=page[5]) for page in waiting),
     )
 
@@ -104,21 +104,21 @@ def read_snapshot(
 
     item = response.get("Item")
 
-    if item is None or string_from_item(item, "archiveId", "snapshot") != archive_id:
+    if item is None or string_from_item(item, "archiveId") != archive_id:
         return None
 
     return SnapshotReference(
         archive_id=archive_id,
         snapshot_id=snapshot_id,
-        url=string_from_item(item, "url", "snapshot"),
+        url=string_from_item(item, "url"),
         final_url=optional_string(item, "finalUrl") or "",
-        captured_at=string_from_item(item, "capturedAt", "snapshot"),
+        captured_at=string_from_item(item, "capturedAt"),
         content_type=optional_string(item, "contentType") or None,
     )
 
 
 def page_from_item(item: dict[str, Any]) -> ArchivePage:
-    state = string_from_item(item, "state", "frontier page")
+    state = string_from_item(item, "state")
 
     try:
         status = PAGE_STATUSES[state]
@@ -126,11 +126,12 @@ def page_from_item(item: dict[str, Any]) -> ArchivePage:
         raise RuntimeError(f"unknown page state: {state}") from error
 
     return ArchivePage(
-        url=string_from_item(item, "url", "frontier page"),
+        url=string_from_item(item, "url"),
         status=status,
         snapshot_id=optional_string(item, "snapshotId") or None,
         error_code=optional_string(item, "failureReason") or None,
         captured_at=optional_string(item, "capturedAt") or None,
+        min_depth=int(number_from_item(item, "depth", default=0)),
     )
 
 

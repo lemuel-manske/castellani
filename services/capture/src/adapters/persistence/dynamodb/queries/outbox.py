@@ -148,7 +148,7 @@ def reschedule_message(
 
 
 def message_from_item(item: dict[str, Any]) -> Envelope[JSON]:
-    version = number_from_item(item, "version", "outbox record")
+    version = number_from_item(item, "version")
 
     if version != 1:
         raise RuntimeError("DynamoDB outbox record has an unsupported envelope version")
@@ -159,10 +159,10 @@ def message_from_item(item: dict[str, Any]) -> Envelope[JSON]:
         raise RuntimeError("DynamoDB outbox record has an invalid envelope payload")
 
     return {
-        "messageId": string_from_item(item, "messageId", "outbox record"),
-        "correlationId": string_from_item(item, "correlationId", "outbox record"),
-        "type": string_from_item(item, "type", "outbox record"),
+        "messageId": string_from_item(item, "messageId"),
+        "correlationId": string_from_item(item, "correlationId"),
+        "type": string_from_item(item, "type"),
         "version": 1,
-        "occurredAt": string_from_item(item, "occurredAt", "outbox record"),
+        "occurredAt": string_from_item(item, "occurredAt"),
         "payload": cast(JSON, payload),
     }

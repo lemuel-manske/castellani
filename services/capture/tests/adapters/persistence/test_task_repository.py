@@ -1,5 +1,5 @@
 import json
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from uuid import NAMESPACE_URL, uuid5
 
@@ -21,6 +21,7 @@ from domain.capture import (
     StartCrawl,
     TaskClaim,
     TaskClaimLostError,
+    URLIdentity,
     identify_url,
 )
 from ports.capture import CrawlStarter, OutboxRepository, TaskRepository
@@ -636,13 +637,168 @@ async def test_decline_waiting_fails_the_blocked_page(
     assert pages[identity.navigation_url].error_code == "auth_declined"
 
 
-def outcome_for(claim: TaskClaim) -> CaptureOutcome:
+async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+    outbox_repository: OutboxRepository,
+    archive_retrieval: ArchiveRetrieval,
+) -> None:
+    seed_url = "https://example.org/"
+    a_url = "https://example.org/a"
+    b_url = "https://example.org/b"
+    c_url = "https://example.org/c"
+    d_url = "https://example.org/d"
+    seed = identify_url(seed_url)
+    a = identify_url(a_url)
+    b = identify_url(b_url)
+    c = identify_url(c_url)
+    d = identify_url(d_url)
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=3,
+            max_pages=10,
+        )
+    )
+
+    seed_claim = await task_repository.claim("archive-1", seed.url_key)
+
+    assert seed_claim is not None
+
+    await task_repository.admit_discovered(seed_claim, (a_url,))
+    await task_repository.release(seed_claim)
+    await drain_outbox(outbox_repository)
+
+    a_claim = await task_repository.claim("archive-1", a.url_key)
+
+    assert a_claim is not None
+
+    await task_repository.admit_discovered(a_claim, (b_url,))
+    await task_repository.complete(
+        outcome_for(a_claim, snapshot_id="snapshot-a", discovered_urls=(b_url,))
+    )
+    await drain_outbox(outbox_repository)
+
+    b_claim = await task_repository.claim("archive-1", b.url_key)
+
+    assert b_claim is not None
+
+    await task_repository.admit_discovered(b_claim, (c_url,))
+    await task_repository.complete(
+        outcome_for(b_claim, snapshot_id="snapshot-b", discovered_urls=(c_url,))
+    )
+    await drain_outbox(outbox_repository)
+
+    c_claim = await task_repository.claim("archive-1", c.url_key)
+
+    assert c_claim is not None
+
+    await task_repository.admit_discovered(c_claim, (d_url,))
+    await task_repository.complete(
+        outcome_for(c_claim, snapshot_id="snapshot-c", discovered_urls=(d_url,))
+    )
+    await drain_outbox(outbox_repository)
+
+    seed_claim = await task_repository.claim("archive-1", seed.url_key)
+
+    assert seed_claim is not None
+
+    await task_repository.admit_discovered(seed_claim, (b_url,))
+
+    state = await depth_correction_state(
+        "archive-1",
+        b,
+        c,
+        d,
+        outbox_repository,
+        archive_retrieval,
+    )
+
+    assert state == DepthCorrectionState(
+        b_depth=1,
+        c_depth=2,
+        d_depth=3,
+        b_status="CAPTURED",
+        c_status="CAPTURED",
+        capture_page_keys=(d.url_key,),
+    )
+
+
+@dataclass(frozen=True)
+class DepthCorrectionState:
+    b_depth: int
+    c_depth: int
+    d_depth: int | None
+    b_status: str
+    c_status: str
+    capture_page_keys: tuple[str, ...]
+
+
+async def depth_correction_state(
+    archive_id: str,
+    b: URLIdentity,
+    c: URLIdentity,
+    d: URLIdentity,
+    outbox_repository: OutboxRepository,
+    archive_retrieval: ArchiveRetrieval,
+) -> DepthCorrectionState:
+    pages = await archive_retrieval.list_pages(archive_id, 10, None)
+    page_by_url = {page.url: page for page in pages.items}
+    b_page = page_by_url[b.navigation_url]
+    c_page = page_by_url[c.navigation_url]
+    d_page = page_by_url.get(d.navigation_url)
+
+    return DepthCorrectionState(
+        b_depth=b_page.min_depth,
+        c_depth=c_page.min_depth,
+        d_depth=d_page.min_depth if d_page is not None else None,
+        b_status=b_page.status,
+        c_status=c_page.status,
+        capture_page_keys=await capture_page_keys(outbox_repository),
+    )
+
+
+async def capture_page_keys(outbox_repository: OutboxRepository) -> tuple[str, ...]:
+    keys: list[str] = []
+
+    while True:
+        message = await outbox_repository.claim(60.0)
+
+        if message is None:
+            return tuple(keys)
+
+        envelope = json.loads(message.envelope)
+
+        if envelope["type"] == CAPTURE_PAGE_EVENT:
+            keys.append(envelope["payload"]["urlKey"])
+
+        await outbox_repository.confirm(message)
+
+
+async def drain_outbox(outbox_repository: OutboxRepository) -> None:
+    while True:
+        message = await outbox_repository.claim(60.0)
+
+        if message is None:
+            return
+
+        await outbox_repository.confirm(message)
+
+
+def outcome_for(
+    claim: TaskClaim,
+    *,
+    snapshot_id: str = "snapshot-1",
+    discovered_urls: tuple[str, ...] = (),
+) -> CaptureOutcome:
     return CaptureOutcome(
         archive_id=claim.task.archive_id,
         url_key=claim.task.url_key,
         attempt_id=claim.attempt_id,
         fence=claim.fence,
-        snapshot_id="snapshot-1",
+        snapshot_id=snapshot_id,
         capture=PageCapture(
             requested_url=claim.task.url,
             final_url=claim.task.url,
@@ -651,7 +807,7 @@ def outcome_for(claim: TaskClaim) -> CaptureOutcome:
             content_type=None,
             title="",
             captured_at=datetime(2027, 1, 15, 8, tzinfo=UTC),
-            discovered_urls=(),
+            discovered_urls=discovered_urls,
         ),
         warc_artifacts=(WARC_ARTIFACT,),
     )

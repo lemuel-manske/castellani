@@ -49,13 +49,13 @@ def session_item(
 
 def session_from_item(item: dict[str, Any]) -> AuthSession:
     return AuthSession(
-        session_id=string_from_item(item, "sessionId", "auth session"),
-        archive_id=string_from_item(item, "archiveId", "auth session"),
-        target_url=string_from_item(item, "targetUrl", "auth session"),
-        status=SessionStatus(string_from_item(item, "status", "auth session")),
-        expires_at=string_from_item(item, "expiresAt", "auth session"),
-        manager_id=string_from_item(item, "managerId", "auth session"),
-        version=int(number_from_item(item, "version", "auth session")),
+        session_id=string_from_item(item, "sessionId"),
+        archive_id=string_from_item(item, "archiveId"),
+        target_url=string_from_item(item, "targetUrl"),
+        status=SessionStatus(string_from_item(item, "status")),
+        expires_at=string_from_item(item, "expiresAt"),
+        manager_id=string_from_item(item, "managerId"),
+        version=int(number_from_item(item, "version")),
         auth_generation=optional_number(item, "authGeneration"),
         profile_key=optional_string(item, "profileKey"),
         vnc_origin=optional_string(item, "vncOrigin"),

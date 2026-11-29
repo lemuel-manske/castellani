@@ -26,10 +26,10 @@ def read_slot(client: DynamoDBClient, slot_id: str) -> dict[str, Any] | None:
 
 def reservation_from_item(slot_id: str, item: dict[str, Any]) -> CaptureReservation:
     try:
-        attempt_id = string_from_item(item, "ownerAttemptId", "browser slot")
-        reservation_id = string_from_item(item, "reservationId", "browser slot")
-        fence = int(number_from_item(item, "fence", "browser slot"))
-        lease_until = number_from_item(item, "leaseUntil", "browser slot")
+        attempt_id = string_from_item(item, "ownerAttemptId")
+        reservation_id = string_from_item(item, "reservationId")
+        fence = int(number_from_item(item, "fence"))
+        lease_until = number_from_item(item, "leaseUntil")
     except (RuntimeError, TypeError, ValueError) as error:
         raise RuntimeError("DynamoDB returned an invalid browser slot") from error
 

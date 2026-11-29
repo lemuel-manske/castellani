@@ -2,11 +2,11 @@ from collections.abc import Mapping
 from typing import Any, cast
 
 
-def string_from_item(item: dict[str, Any], key: str, resource: str) -> str:
+def string_from_item(item: dict[str, Any], key: str) -> str:
     value = item.get(key, {}).get("S")
 
     if not isinstance(value, str):
-        raise RuntimeError(f"DynamoDB {resource} has an invalid {key}")
+        raise RuntimeError(f"DynamoDB record has an invalid {key}")
 
     return value
 
@@ -14,18 +14,15 @@ def string_from_item(item: dict[str, Any], key: str, resource: str) -> str:
 def number_from_item(
     item: dict[str, Any],
     key: str,
-    resource: str,
     default: int | float | None = None,
 ) -> int | float:
     try:
         number = float(item[key]["N"])
-    except KeyError as error:
-        if default is not None:
+    except (KeyError, TypeError, ValueError) as error:
+        if isinstance(error, KeyError) and default is not None:
             return default
 
-        raise RuntimeError(f"DynamoDB {resource} has an invalid {key}") from error
-    except (TypeError, ValueError) as error:
-        raise RuntimeError(f"DynamoDB {resource} has an invalid {key}") from error
+        raise RuntimeError(f"DynamoDB record has an invalid {key}") from error
 
     return int(number) if number.is_integer() else number
 

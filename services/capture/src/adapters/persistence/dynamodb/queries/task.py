@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -40,6 +42,25 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 
+@dataclass(frozen=True)
+class DiscoveryPlan:
+    new_pages: tuple[DiscoveredPage, ...]
+    depth_updates: Mapping[str, int]
+
+
+def page_task_from_item(
+    archive_id: str,
+    url_key: str,
+    item: dict[str, Any],
+) -> PageTask:
+    return PageTask(
+        archive_id=archive_id,
+        url_key=url_key,
+        url=string_from_item(item, "url"),
+        depth=int(number_from_item(item, "depth", default=0)),
+    )
+
+
 def claim_from_item(
     archive_id: str,
     url_key: str,
@@ -49,15 +70,15 @@ def claim_from_item(
         task = PageTask(
             archive_id=archive_id,
             url_key=url_key,
-            url=string_from_item(item, "url", "page task"),
-            depth=int(number_from_item(item, "depth", "page task")),
+            url=string_from_item(item, "url"),
+            depth=int(number_from_item(item, "depth")),
         )
 
         return TaskClaim(
             task=task,
-            attempt_id=string_from_item(item, "attemptId", "page task"),
-            fence=int(number_from_item(item, "fence", "page task")),
-            lease_until=float(number_from_item(item, "leaseUntil", "page task")),
+            attempt_id=string_from_item(item, "attemptId"),
+            fence=int(number_from_item(item, "fence")),
+            lease_until=float(number_from_item(item, "leaseUntil")),
         )
     except (RuntimeError, TypeError, ValueError) as error:
         raise RuntimeError("DynamoDB returned an invalid page-task claim") from error
@@ -105,6 +126,19 @@ def read_frontier(
     return item if item else None
 
 
+def read_page_task(
+    client: DynamoDBClient,
+    archive_id: str,
+    url_key: str,
+) -> PageTask | None:
+    item = read_frontier(client, archive_id, url_key)
+
+    if item is None:
+        return None
+
+    return page_task_from_item(archive_id, url_key, item)
+
+
 def query_waiting_tasks(
     client: DynamoDBClient,
     archive_id: str,
@@ -129,12 +163,12 @@ def query_waiting_tasks(
         for item in response.get("Items", []):
             waiting.append(
                 (
-                    string_from_item(item, "urlKey", "page task"),
-                    string_from_item(item, "attemptId", "waiting page task"),
-                    int(number_from_item(item, "fence", "waiting page task")),
-                    int(number_from_item(item, "authGeneration", "waiting page task")),
-                    string_from_item(item, "url", "waiting page task"),
-                    string_from_item(item, "failureReason", "waiting page task"),
+                    string_from_item(item, "urlKey"),
+                    string_from_item(item, "attemptId"),
+                    int(number_from_item(item, "fence")),
+                    int(number_from_item(item, "authGeneration")),
+                    string_from_item(item, "url"),
+                    string_from_item(item, "failureReason"),
                 )
             )
 
@@ -154,7 +188,7 @@ def read_depth(client: DynamoDBClient, archive_id: str, url_key: str) -> int:
     if item is None:
         raise RuntimeError("page-task disappeared before completion")
 
-    return int(number_from_item(item, "depth", "page task", default=0))
+    return int(number_from_item(item, "depth", default=0))
 
 
 def read_outbox(client: DynamoDBClient, message_id: str) -> dict[str, Any] | None:
@@ -262,7 +296,7 @@ def renew_task_transaction(
 
 
 def closes_run(run: dict[str, Any]) -> bool:
-    return number_from_item(run, "outstandingPages", "capture run") == 1
+    return number_from_item(run, "outstandingPages") == 1
 
 
 def _closure_expression(
@@ -416,6 +450,7 @@ def complete_task_transaction(
             "#redirects": "redirectChain",
             "#artifacts": "warcArtifacts",
             "#min_depth": "minDepth",
+            "#depth": "depth",
         }
     )
     values.update(
@@ -428,8 +463,10 @@ def complete_task_transaction(
             ":redirects": {"L": [{"S": url} for url in capture.redirect_chain]},
             ":artifacts": {"L": artifacts},
             ":min_depth": {"N": str(depth)},
+            ":depth": {"N": str(depth)},
         }
     )
+    condition += " AND #depth >= :depth"
 
     return [
         {
@@ -471,89 +508,174 @@ def complete_task_transaction(
     ]
 
 
-def admit_page_transaction(
+def admit_discoveries_transaction(
     claim: TaskClaim,
-    page: DiscoveredPage,
-    message_id: str,
-    now: float,
+    plan: DiscoveryPlan,
+    links: tuple[str, ...],
+    message_ids: Mapping[str, str],
+    admitted: int,
+    maximum: int,
     auth_generation: int,
+    expected_parent_depth: int,
+    now: float,
 ) -> list[dict[str, Any]]:
     archive_id = claim.task.archive_id
-    url_key = page.identity.url_key
     occurred_at = utc(datetime.fromtimestamp(now, UTC))
-    payload: CapturePagePayload = {"archiveId": archive_id, "urlKey": url_key}
     condition, names, values = fence_condition(claim.attempt_id, claim.fence, now)
+    parent_condition = f"{condition} AND #depth = :expected_depth"
+    parent_names = {**names, "#depth": "depth"}
+    parent_values = {**values, ":expected_depth": {"N": str(expected_parent_depth)}}
 
-    return [
-        {
-            "ConditionCheck": {
-                "TableName": FRONTIER_TABLE,
-                "Key": {
-                    "archiveId": {"S": archive_id},
-                    "urlKey": {"S": claim.task.url_key},
-                },
-                "ConditionExpression": condition,
-                "ExpressionAttributeNames": names,
-                "ExpressionAttributeValues": values,
+    if links:
+        parent_names["#links"] = "outgoingLinks"
+        parent_values[":links"] = {"SS": list(links)}
+
+        items: list[dict[str, Any]] = [
+            {
+                "Update": {
+                    "TableName": FRONTIER_TABLE,
+                    "Key": {
+                        "archiveId": {"S": archive_id},
+                        "urlKey": {"S": claim.task.url_key},
+                    },
+                    "UpdateExpression": "ADD #links :links",
+                    "ConditionExpression": parent_condition,
+                    "ExpressionAttributeNames": parent_names,
+                    "ExpressionAttributeValues": parent_values,
+                }
             }
-        },
-        {
-            "Update": {
-                "TableName": RUNS_TABLE,
-                "Key": {"archiveId": {"S": archive_id}},
-                "UpdateExpression": (
-                    "SET #admitted = if_not_exists(#admitted, :zero) + :one, "
-                    "#outstanding = if_not_exists(#outstanding, :zero) + :one"
+        ]
+    else:
+        items = [
+            {
+                "ConditionCheck": {
+                    "TableName": FRONTIER_TABLE,
+                    "Key": {
+                        "archiveId": {"S": archive_id},
+                        "urlKey": {"S": claim.task.url_key},
+                    },
+                    "ConditionExpression": parent_condition,
+                    "ExpressionAttributeNames": parent_names,
+                    "ExpressionAttributeValues": parent_values,
+                }
+            }
+        ]
+
+    for url_key, depth in plan.depth_updates.items():
+        items.append(
+            {
+                "Update": {
+                    "TableName": FRONTIER_TABLE,
+                    "Key": {
+                        "archiveId": {"S": archive_id},
+                        "urlKey": {"S": url_key},
+                    },
+                    "UpdateExpression": "SET #depth = :depth",
+                    "ConditionExpression": "#depth > :depth",
+                    "ExpressionAttributeNames": {"#depth": "depth"},
+                    "ExpressionAttributeValues": {":depth": {"N": str(depth)}},
+                }
+            }
+        )
+
+    for page in plan.new_pages:
+        url_key = page.identity.url_key
+
+        items.extend(
+            [
+                {
+                    "Put": {
+                        "TableName": FRONTIER_TABLE,
+                        "Item": {
+                            "archiveId": {"S": archive_id},
+                            "urlKey": {"S": url_key},
+                            "url": {"S": page.identity.navigation_url},
+                            "navigationUrl": {"S": page.identity.navigation_url},
+                            "fetchUrl": {"S": page.identity.fetch_url},
+                            "discoveryUrl": {"S": page.identity.discovery_url},
+                            "identityVersion": {"N": "1"},
+                            "depth": {"N": str(page.depth)},
+                            "state": {"S": TASK_PENDING},
+                        },
+                        "ConditionExpression": "attribute_not_exists(#url_key)",
+                        "ExpressionAttributeNames": {"#url_key": "urlKey"},
+                    }
+                },
+                outbox_put(
+                    message_id=message_ids[url_key],
+                    correlation_id=archive_id,
+                    message_type=CAPTURE_PAGE_EVENT,
+                    occurred_at=occurred_at,
+                    payload={"archiveId": archive_id, "urlKey": url_key},
+                    now=now,
                 ),
-                "ConditionExpression": (
-                    "#admission = :open AND attribute_exists(#maximum) "
-                    "AND attribute_exists(#admitted) AND attribute_exists(#outstanding) "
-                    "AND #admitted < #maximum "
-                    "AND (#auth_generation = :auth_generation "
-                    "OR (:auth_generation = :zero AND attribute_not_exists(#auth_generation)))"
-                ),
-                "ExpressionAttributeNames": {
-                    "#admission": "admission",
-                    "#admitted": "admittedPages",
-                    "#maximum": "maxPages",
-                    "#outstanding": "outstandingPages",
-                    "#auth_generation": "authGeneration",
-                },
-                "ExpressionAttributeValues": {
-                    ":open": {"S": ADMISSION_OPEN},
-                    ":zero": {"N": "0"},
-                    ":one": {"N": "1"},
-                    ":auth_generation": {"N": str(auth_generation)},
-                },
+            ]
+        )
+
+    run_names = {
+        "#admission": "admission",
+        "#admitted": "admittedPages",
+        "#maximum": "maxPages",
+        "#outstanding": "outstandingPages",
+        "#auth_generation": "authGeneration",
+    }
+    run_values: dict[str, Any] = {
+        ":open": {"S": ADMISSION_OPEN},
+        ":zero": {"N": "0"},
+        ":auth_generation": {"N": str(auth_generation)},
+    }
+    run_condition = (
+        "#admission = :open AND "
+        "(#auth_generation = :auth_generation "
+        "OR (:auth_generation = :zero AND attribute_not_exists(#auth_generation)))"
+    )
+
+    if plan.new_pages:
+        count = len(plan.new_pages)
+        run_values.update(
+            {
+                ":old_admitted": {"N": str(admitted)},
+                ":new_admitted": {"N": str(admitted + count)},
+                ":count": {"N": str(count)},
             }
-        },
-        {
-            "Put": {
-                "TableName": FRONTIER_TABLE,
-                "Item": {
-                    "archiveId": {"S": archive_id},
-                    "urlKey": {"S": url_key},
-                    "url": {"S": page.identity.navigation_url},
-                    "navigationUrl": {"S": page.identity.navigation_url},
-                    "fetchUrl": {"S": page.identity.fetch_url},
-                    "discoveryUrl": {"S": page.identity.discovery_url},
-                    "identityVersion": {"N": "1"},
-                    "depth": {"N": str(page.depth)},
-                    "state": {"S": TASK_PENDING},
-                },
-                "ConditionExpression": "attribute_not_exists(#url_key)",
-                "ExpressionAttributeNames": {"#url_key": "urlKey"},
+        )
+        run_condition += " AND #admitted = :old_admitted AND :new_admitted <= #maximum"
+
+        items.append(
+            {
+                "Update": {
+                    "TableName": RUNS_TABLE,
+                    "Key": {"archiveId": {"S": archive_id}},
+                    "UpdateExpression": (
+                        "SET #admitted = :new_admitted, #outstanding = #outstanding + :count"
+                    ),
+                    "ConditionExpression": run_condition,
+                    "ExpressionAttributeNames": run_names,
+                    "ExpressionAttributeValues": run_values,
+                }
             }
-        },
-        outbox_put(
-            message_id=message_id,
-            correlation_id=archive_id,
-            message_type=CAPTURE_PAGE_EVENT,
-            occurred_at=occurred_at,
-            payload=payload,
-            now=now,
-        ),
-    ]
+        )
+    else:
+        items.append(
+            {
+                "ConditionCheck": {
+                    "TableName": RUNS_TABLE,
+                    "Key": {"archiveId": {"S": archive_id}},
+                    "ConditionExpression": run_condition,
+                    "ExpressionAttributeNames": {
+                        "#admission": "admission",
+                        "#auth_generation": "authGeneration",
+                    },
+                    "ExpressionAttributeValues": {
+                        ":open": {"S": ADMISSION_OPEN},
+                        ":zero": {"N": "0"},
+                        ":auth_generation": {"N": str(auth_generation)},
+                    },
+                }
+            }
+        )
+
+    return items
 
 
 def release_task_transaction(

@@ -156,6 +156,12 @@ def manifest_source(
     snapshots: list[dict[str, Any]],
     frontier: list[dict[str, Any]],
 ) -> ManifestSource:
+    depths = {
+        str(item["urlKey"]): int(item["depth"])
+        for item in frontier
+        if "urlKey" in item and "depth" in item
+    }
+
     return ManifestSource(
         run=ManifestRun(
             archive_id=str(run["archiveId"]),
@@ -164,7 +170,9 @@ def manifest_source(
             normalizer_version=run.get("normalizerVersion"),
             collection_id=run.get("collectionId"),
         ),
-        snapshots=tuple(snapshot_from_item(item) for item in snapshots),
+        snapshots=tuple(
+            snapshot_from_item(item, depths.get(str(item["urlKey"]))) for item in snapshots
+        ),
         failures=tuple(
             failure for item in frontier if (failure := failure_from_item(item)) is not None
         ),
@@ -172,7 +180,7 @@ def manifest_source(
     )
 
 
-def snapshot_from_item(item: dict[str, Any]) -> ManifestSnapshot:
+def snapshot_from_item(item: dict[str, Any], depth: int | None) -> ManifestSnapshot:
     return ManifestSnapshot(
         snapshot_id=str(item["snapshotId"]),
         url_key=str(item["urlKey"]),
@@ -181,7 +189,9 @@ def snapshot_from_item(item: dict[str, Any]) -> ManifestSnapshot:
         captured_at=str(item["capturedAt"]),
         warc_artifacts=tuple(artifact_reference(ref) for ref in item["warcArtifacts"]),
         redirect_chain=tuple(item["redirectChain"]) if "redirectChain" in item else None,
-        min_depth=int(item["minDepth"]) if "minDepth" in item else None,
+        min_depth=(
+            depth if depth is not None else int(item["minDepth"]) if "minDepth" in item else None
+        ),
         content_type=str(item["contentType"]) if "contentType" in item else None,
     )
 
