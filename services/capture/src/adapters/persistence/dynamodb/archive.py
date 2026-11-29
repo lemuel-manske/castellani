@@ -7,6 +7,7 @@ from domain.capture import (
     DECISION_PUBLISH,
     REPLAY_READY,
     ArtifactReference,
+    AuthWait,
     InvalidPageLimit,
     PageListing,
     SnapshotReference,
@@ -14,6 +15,7 @@ from domain.capture import (
 from ports.capture import ArchiveCatalog
 
 from .queries.archive import MAX_PAGE_LIMIT, query_pages
+from .queries.archive import read_auth_wait as read_auth_wait_query
 from .queries.archive import read_snapshot as read_snapshot_query
 from .queries.task import read_run
 from .values import optional_number, optional_string
@@ -49,6 +51,12 @@ class DynamoDBArchiveCatalog(ArchiveCatalog):
     ) -> SnapshotReference | None:
         def read() -> SnapshotReference | None:
             return read_snapshot_query(self.client, archive_id, snapshot_id)
+
+        return await asyncio.to_thread(read)
+
+    async def read_auth_wait(self, archive_id: str) -> AuthWait | None:
+        def read() -> AuthWait | None:
+            return read_auth_wait_query(self.client, archive_id)
 
         return await asyncio.to_thread(read)
 

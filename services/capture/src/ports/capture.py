@@ -4,6 +4,7 @@ from domain.capture import (
     DEFAULT_AUTH_GENERATION,
     ArtifactReference,
     AuthContext,
+    AuthWait,
     CaptureOutcome,
     CaptureReservation,
     CompensationDecision,
@@ -78,6 +79,9 @@ class ArchiveCatalog(ABC):
     @abstractmethod
     async def read_package(self, archive_id: str) -> ArtifactReference | None: ...
 
+    @abstractmethod
+    async def read_auth_wait(self, archive_id: str) -> AuthWait | None: ...
+
 
 class OutboxRepository(ABC):
     """Claims and records delivery of durable outbox messages."""
@@ -128,6 +132,26 @@ class TaskRepository(ABC):
 
     @abstractmethod
     async def fail(self, claim: TaskClaim, reason_code: str, message: str) -> None: ...
+
+    @abstractmethod
+    async def wait_for_auth(
+        self,
+        claim: TaskClaim,
+        generation: int,
+        reason_code: str,
+        message: str,
+    ) -> None: ...
+
+    @abstractmethod
+    async def reactivate_waiting(self, archive_id: str, generation: int) -> None: ...
+
+    @abstractmethod
+    async def decline_waiting(
+        self,
+        archive_id: str,
+        reason_code: str,
+        message: str,
+    ) -> None: ...
 
     @abstractmethod
     async def release(self, claim: TaskClaim) -> None: ...

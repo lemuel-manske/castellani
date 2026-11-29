@@ -7,6 +7,7 @@ from domain.capture import InvalidArchiveCursor, InvalidWACZRange, WACZRangeNotS
 
 from ..runtime import CaptureRuntime
 from ..settings import CaptureSettings
+from .auth import router as auth_router
 from .metadata import router as metadata_router
 from .problem import handle_archive_error
 from .routes import router as health_router
@@ -21,6 +22,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
     app.state.runtime = runtime
     app.state.archive_retrieval = runtime.archive_retrieval
+    app.state.auth_wait = runtime.auth_wait
 
     try:
         yield
@@ -35,6 +37,7 @@ def app() -> FastAPI:
     application.add_exception_handler(InvalidWACZRange, handle_archive_error)
     application.add_exception_handler(WACZRangeNotSatisfiable, handle_archive_error)
 
+    application.include_router(auth_router)
     application.include_router(metadata_router)
     application.include_router(wacz_router)
     application.include_router(health_router)

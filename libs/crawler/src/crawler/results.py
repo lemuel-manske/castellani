@@ -38,6 +38,7 @@ class BrowserCaptureResult:
 
 class CaptureFailureCode(StrEnum):
     INVALID_URL = "invalid_url"
+    AUTH_REJECTED = "auth_rejected"
     UNSAFE_REQUEST = "unsafe_request"
     REQUEST_LIMIT_EXCEEDED = "request_limit_exceeded"
     DOCUMENT_LIMIT_EXCEEDED = "document_limit_exceeded"
@@ -57,6 +58,16 @@ class CaptureFailure(RuntimeError):
 class InvalidCaptureURL(CaptureFailure):
     def __init__(self, message: str) -> None:
         super().__init__(CaptureFailureCode.INVALID_URL, message)
+
+
+class AuthRejected(CaptureFailure):
+    def __init__(self, status_code: int | None) -> None:
+        message = "authentication was rejected or expired"
+
+        if status_code is not None:
+            message = f"{message} (HTTP {status_code})"
+
+        super().__init__(CaptureFailureCode.AUTH_REJECTED, message)
 
 
 class UnsafeCaptureRequest(CaptureFailure):
@@ -95,6 +106,7 @@ class CaptureRecordingFailed(CaptureFailure):
 
 
 __all__ = [
+    "AuthRejected",
     "BrowserCaptureResult",
     "CaptureDownloadFailed",
     "CaptureLimits",

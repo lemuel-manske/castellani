@@ -1,6 +1,14 @@
 from typing import Any
 
-from domain.capture import ArchivePage, PageListing, SnapshotReference
+from domain.capture import (
+    AUTH_CHOICE_CONTINUE,
+    AUTH_CHOICE_RENEW,
+    AUTH_WAIT_STATUS,
+    ArchivePage,
+    AuthWait,
+    PageListing,
+    SnapshotReference,
+)
 
 
 def archive_page_json(page: ArchivePage) -> dict[str, Any]:
@@ -27,6 +35,20 @@ def page_listing_json(listing: PageListing) -> dict[str, Any]:
         result["nextCursor"] = listing.next_cursor
 
     return result
+
+
+def auth_wait_json(wait: AuthWait | None) -> dict[str, Any]:
+    if wait is None:
+        return {"status": "NONE"}
+
+    return {
+        "archiveId": wait.archive_id,
+        "status": AUTH_WAIT_STATUS,
+        "authGeneration": wait.auth_generation,
+        "seedUrl": wait.seed_url,
+        "pages": [{"url": page.url, "reasonCode": page.reason_code} for page in wait.pages],
+        "choices": [AUTH_CHOICE_RENEW, AUTH_CHOICE_CONTINUE],
+    }
 
 
 def snapshot_reference_json(snapshot: SnapshotReference) -> dict[str, Any]:

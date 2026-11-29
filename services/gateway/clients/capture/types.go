@@ -28,6 +28,20 @@ func (f *Failure) Error() string {
 	)
 }
 
+type AuthWait struct {
+	ArchiveID      string         `json:"archiveId"`
+	Status         string         `json:"status"`
+	AuthGeneration int            `json:"authGeneration"`
+	SeedURL        string         `json:"seedUrl"`
+	Pages          []AuthWaitPage `json:"pages"`
+	Choices        []string       `json:"choices"`
+}
+
+type AuthWaitPage struct {
+	URL        string `json:"url"`
+	ReasonCode string `json:"reasonCode"`
+}
+
 type Pagination struct {
 	Limit  *int
 	Cursor string

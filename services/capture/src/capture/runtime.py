@@ -33,6 +33,7 @@ from application.capture.archive_finalization import (
 )
 from application.capture.archive_preparation import ArchivePackager
 from application.capture.archive_retrieval import ArchiveRetrieval
+from application.capture.auth_wait import AuthWaitService
 from application.capture.page_tasks import PageTaskProcessor
 from application.capture.start_crawls import StartCrawlProcessor
 from ports.login import AuthProfileCipher
@@ -74,6 +75,7 @@ class CaptureRuntime:
         self.manifest_finalization_task: asyncio.Task[None] | None = None
 
         self._archive_retrieval: ArchiveRetrieval | None = None
+        self._auth_wait: AuthWaitService | None = None
 
         self._ready = False
 
@@ -87,6 +89,13 @@ class CaptureRuntime:
             raise RuntimeError("CaptureRuntime is not ready")
 
         return self._archive_retrieval
+
+    @property
+    def auth_wait(self) -> AuthWaitService:
+        if self._auth_wait is None:
+            raise RuntimeError("CaptureRuntime is not ready")
+
+        return self._auth_wait
 
     async def start(self) -> None:
         try:
@@ -138,6 +147,11 @@ class CaptureRuntime:
                 client=self.dynamodb_client,
                 lease_duration=self.settings.lease_duration,
                 finalize=finalizer,
+            )
+
+            self._auth_wait = AuthWaitService(
+                retrieval=self._archive_retrieval,
+                tasks=task_repository,
             )
 
             allocator = DynamoDBCaptureAllocator(
@@ -278,6 +292,7 @@ class CaptureRuntime:
         self._ready = False
 
         self._archive_retrieval = None
+        self._auth_wait = None
 
         if self.page_consumer is not None:
             self.page_consumer.stop()

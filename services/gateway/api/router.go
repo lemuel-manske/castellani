@@ -80,6 +80,8 @@ func NewRouter(
 	browser := sessionapi.NewBrowserHandler(app, loginOrigin.Origin)
 	search := searchapi.NewHandler(app)
 
+	router.Get(common.ArchiveAuthPath, metadata.GetAuthWait)
+	router.Post(common.ArchiveAuthContinuePath, metadata.ContinueAuthWait)
 	router.Get(common.PagesPath, metadata.Pages)
 	router.Get(common.SnapshotPath, metadata.Snapshot)
 

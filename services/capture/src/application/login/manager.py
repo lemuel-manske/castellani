@@ -174,6 +174,8 @@ class LoginManager:
             profile_key = await self.profiles.save(session.archive_id, generation, state)
 
             await self.sessions.set_profile(session.archive_id, generation, profile_key)
+
+            await self.sessions.reactivate_waiting_tasks(session.archive_id, generation)
         except Exception as error:
             failed = replace_session(
                 finalizing,

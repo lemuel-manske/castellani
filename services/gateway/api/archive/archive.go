@@ -2,6 +2,7 @@
 package archiveapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -11,6 +12,24 @@ import (
 	"github.com/lemuel-manske/castellani/services/gateway/application"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
+
+const (
+	archiveStatusAccepted     = "ACCEPTED"
+	archiveStatusCompensating = "COMPENSATING"
+	archiveStatusFinalizing   = "FINALIZING"
+	archiveStatusRunning      = "RUNNING"
+	authWaitStatus            = "WAITING_FOR_AUTH"
+)
+
+func pollsAuthWait(status string) bool {
+	switch status {
+	case archiveStatusAccepted, archiveStatusRunning, archiveStatusFinalizing,
+		archiveStatusCompensating:
+		return true
+	default:
+		return false
+	}
+}
 
 type Handler struct {
 	app application.Application
@@ -147,11 +166,59 @@ func (h Handler) Status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var status struct {
+		Status string `json:"status"`
+	}
+
+	if err := json.Unmarshal(document, &status); err == nil && pollsAuthWait(status.Status) {
+		authWait, err := h.app.GetAuthWait(r.Context(), id)
+
+		if err != nil {
+			writeFailure(
+				w,
+				r,
+				err,
+				"Archive status is temporarily unavailable.",
+			)
+
+			return
+		}
+
+		if authWait.Status == authWaitStatus {
+			document = withAuthWait(document, authWait)
+		}
+	}
+
 	httpx.JSON(
 		w,
 		http.StatusOK,
 		document,
 	)
+}
+
+func withAuthWait(document []byte, authWait application.AuthWait) []byte {
+	var fields map[string]json.RawMessage
+
+	if err := json.Unmarshal(document, &fields); err != nil {
+		return document
+	}
+
+	status, err := json.Marshal(authWait)
+
+	if err != nil {
+		return document
+	}
+
+	fields["status"] = json.RawMessage(`"WAITING_FOR_AUTH"`)
+	fields["authWait"] = status
+
+	merged, err := json.Marshal(fields)
+
+	if err != nil {
+		return document
+	}
+
+	return merged
 }
 
 func writeFailure(
