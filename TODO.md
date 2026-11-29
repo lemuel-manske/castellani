@@ -5,7 +5,7 @@
 FINISH THIS PROJECT. Close only the items below, verify them, and stop. Do not open new gaps or keep improving things after this list is empty. Anything outside this list goes in `FUTURE.md`.
 
 - [x] ADR-0019: expose a client-facing indexing failure reason separate from capture failures.
-- [ ] ADR-0022: persist outcomes for blocked auth, unsupported content, and partial captures.
+- [x] ADR-0022: persist outcomes for blocked auth, unsupported content, and partial captures.
 - [ ] ADR-0014: add a general pre-publication abort trigger beyond seed failure and manifest mismatch.
 - [ ] ADR-0022: add per-host politeness/rate limiting.
 - [ ] Resolve the remaining ADR contradictions: DLQ business reconciliation (0020), pywb/acceptance-gate ordering (0026), and stack-level F5 100-contender coverage (0021/0018).

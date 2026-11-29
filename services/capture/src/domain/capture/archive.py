@@ -10,6 +10,8 @@ class ArchivePage:
     error_code: str | None = None
     captured_at: str | None = None
     min_depth: int = 0
+    outcome_code: str | None = None
+    missing_resources: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

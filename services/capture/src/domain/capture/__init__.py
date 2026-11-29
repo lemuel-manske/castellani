@@ -54,6 +54,14 @@ from .manifest import (
     manifest_message_id,
 )
 from .outbox import InvalidRescheduleDelay, OutboxLeaseLostError, OutboxMessage
+from .outcome import (
+    OUTCOME_AUTH_BLOCKED,
+    OUTCOME_CAPTURE_FAILED,
+    OUTCOME_CAPTURED,
+    OUTCOME_PARTIAL_CAPTURE,
+    OUTCOME_UNSUPPORTED_CONTENT,
+    classify_capture_outcome,
+)
 from .package import (
     DECISION_COMPENSATE,
     DECISION_PUBLISH,
@@ -132,6 +140,11 @@ __all__ = [
     "ManifestRun",
     "ManifestSnapshot",
     "ManifestSource",
+    "OUTCOME_AUTH_BLOCKED",
+    "OUTCOME_CAPTURED",
+    "OUTCOME_CAPTURE_FAILED",
+    "OUTCOME_PARTIAL_CAPTURE",
+    "OUTCOME_UNSUPPORTED_CONTENT",
     "OutboxLeaseLostError",
     "OutboxMessage",
     "PACKAGE_PENDING",
@@ -161,6 +174,7 @@ __all__ = [
     "archive_prepared_message_id",
     "archive_published_message_id",
     "capture_page_message_id",
+    "classify_capture_outcome",
     "identify_discovered_pages",
     "identify_url",
     "is_supported_normalizer_version",

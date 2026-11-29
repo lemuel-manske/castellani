@@ -20,7 +20,7 @@ from domain.capture import (
 )
 from topology.tables import FRONTIER_TABLE, SNAPSHOTS_TABLE
 
-from ..values import number_from_item, optional_string, string_from_item
+from ..values import number_from_item, optional_string, optional_string_list, string_from_item
 from .common import with_cursor
 from .task import query_waiting_tasks, read_run
 
@@ -132,6 +132,8 @@ def page_from_item(item: dict[str, Any]) -> ArchivePage:
         error_code=optional_string(item, "failureReason") or None,
         captured_at=optional_string(item, "capturedAt") or None,
         min_depth=int(number_from_item(item, "depth", default=0)),
+        outcome_code=optional_string(item, "outcomeCode"),
+        missing_resources=optional_string_list(item, "missingResources"),
     )
 
 

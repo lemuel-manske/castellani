@@ -3,6 +3,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from .auth import DEFAULT_AUTH_GENERATION
+from .outcome import classify_capture_outcome
 
 
 def new_snapshot_id() -> str:
@@ -61,6 +62,11 @@ class CaptureOutcome:
     capture: PageCapture
     warc_artifacts: tuple[ArtifactReference, ...]
     auth_generation: int = DEFAULT_AUTH_GENERATION
+    missing_resources: tuple[str, ...] = ()
+
+    @property
+    def outcome_code(self) -> str:
+        return classify_capture_outcome(self.capture.content_type, self.missing_resources)
 
     def __post_init__(self) -> None:
         if not self.archive_id:

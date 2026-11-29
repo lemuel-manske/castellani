@@ -280,6 +280,7 @@ class ConcreteCaptureWorker(CaptureRunner):
             capture=artifact.capture,
             warc_artifacts=warc_artifacts,
             auth_generation=auth_context.generation,
+            missing_resources=artifact.blocked_urls,
         )
 
         await self.task_repository.complete(outcome)

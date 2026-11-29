@@ -23,6 +23,12 @@ def archive_page_json(page: ArchivePage) -> dict[str, Any]:
     if page.captured_at is not None:
         result["capturedAt"] = page.captured_at
 
+    if page.outcome_code is not None:
+        result["outcomeCode"] = page.outcome_code
+
+    if page.missing_resources:
+        result["missingResources"] = list(page.missing_resources)
+
     return result
 
 

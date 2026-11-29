@@ -10,6 +10,7 @@ from support.fn import claim_outbox_message
 from application.capture.archive_retrieval import ArchiveRetrieval
 from contracts.messages import CAPTURE_PAGE_EVENT, PAGE_CAPTURED_EVENT
 from domain.capture import (
+    ArchivePage,
     ArtifactReference,
     AuthGenerationChanged,
     AuthWait,
@@ -216,6 +217,80 @@ async def test_complete_emits_page_captured(
     }
 
 
+async def test_complete_persists_a_partial_capture_outcome(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+    archive_retrieval: ArchiveRetrieval,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = identify_url(seed_url)
+    missing = "https://example.org/missing.css"
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=1,
+            max_pages=10,
+        )
+    )
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+
+    assert claim is not None
+
+    await task_repository.complete(outcome_for(claim, missing_resources=(missing,)))
+
+    listing = await archive_retrieval.list_pages("archive-1", 10, None)
+
+    assert listing.items == (
+        ArchivePage(
+            url=identity.navigation_url,
+            status="CAPTURED",
+            snapshot_id="snapshot-1",
+            captured_at="2027-01-15T08:00:00Z",
+            outcome_code="PARTIAL_CAPTURE",
+            missing_resources=(missing,),
+        ),
+    )
+
+
+async def test_complete_persists_an_unsupported_content_outcome(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+    archive_retrieval: ArchiveRetrieval,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = identify_url(seed_url)
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=1,
+            max_pages=10,
+        )
+    )
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+
+    assert claim is not None
+
+    await task_repository.complete(outcome_for(claim, content_type="application/pdf"))
+
+    listing = await archive_retrieval.list_pages("archive-1", 10, None)
+
+    assert listing.items == (
+        ArchivePage(
+            url=identity.navigation_url,
+            status="CAPTURED",
+            snapshot_id="snapshot-1",
+            captured_at="2027-01-15T08:00:00Z",
+            outcome_code="UNSUPPORTED_CONTENT",
+        ),
+    )
+
+
 async def test_complete_admits_discovered_pages(
     crawl_starter: CrawlStarter,
     task_repository: TaskRepository,
@@ -331,6 +406,41 @@ async def test_fail_marks_the_task_as_failed(
     await task_repository.fail(claim, "capture_failed", "capture failed")
 
     assert await task_repository.claim("archive-1", claim.task.url_key) is None
+
+
+async def test_fail_persists_a_capture_failed_outcome(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+    archive_retrieval: ArchiveRetrieval,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = identify_url(seed_url)
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=1,
+            max_pages=10,
+        )
+    )
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+
+    assert claim is not None
+
+    await task_repository.fail(claim, "navigation_failed", "navigation failed")
+
+    listing = await archive_retrieval.list_pages("archive-1", 10, None)
+
+    assert listing.items == (
+        ArchivePage(
+            url=identity.navigation_url,
+            status="FAILED",
+            error_code="navigation_failed",
+            outcome_code="CAPTURE_FAILED",
+        ),
+    )
 
 
 async def test_fail_rejects_a_stale_claim(
@@ -566,6 +676,41 @@ async def test_wait_for_auth_blocks_only_the_claim(
     )
 
 
+async def test_wait_for_auth_persists_an_auth_blocked_outcome(
+    crawl_starter: CrawlStarter,
+    task_repository: TaskRepository,
+    archive_retrieval: ArchiveRetrieval,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = identify_url(seed_url)
+
+    await crawl_starter(
+        StartCrawl(
+            archive_id="archive-1",
+            seed_url=seed_url,
+            max_depth=1,
+            max_pages=1,
+        )
+    )
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+
+    assert claim is not None
+
+    await task_repository.wait_for_auth(claim, 0, "auth_rejected", "auth rejected")
+
+    listing = await archive_retrieval.list_pages("archive-1", 10, None)
+
+    assert listing.items == (
+        ArchivePage(
+            url=identity.navigation_url,
+            status="WAITING_FOR_AUTH",
+            error_code="auth_rejected",
+            outcome_code="AUTH_BLOCKED",
+        ),
+    )
+
+
 async def test_reactivate_waiting_requeues_the_blocked_page(
     crawl_starter: CrawlStarter,
     task_repository: TaskRepository,
@@ -593,6 +738,10 @@ async def test_reactivate_waiting_requeues_the_blocked_page(
 
     assert await task_repository.claim("archive-1", identity.url_key) is not None
     assert await archive_retrieval.read_auth_wait("archive-1") is None
+
+    listing = await archive_retrieval.list_pages("archive-1", 10, None)
+
+    assert listing.items[0].outcome_code is None
 
     message = await claim_outbox_message(outbox_repository, CAPTURE_PAGE_EVENT)
 
@@ -630,11 +779,16 @@ async def test_decline_waiting_fails_the_blocked_page(
     assert await task_repository.claim("archive-1", identity.url_key) is None
     assert await archive_retrieval.read_auth_wait("archive-1") is None
 
-    pages = await archive_retrieval.list_pages("archive-1", 10, None)
-    pages = {page.url: page for page in pages.items}
+    listing = await archive_retrieval.list_pages("archive-1", 10, None)
 
-    assert pages[identity.navigation_url].status == "FAILED"
-    assert pages[identity.navigation_url].error_code == "auth_declined"
+    assert listing.items == (
+        ArchivePage(
+            url=identity.navigation_url,
+            status="FAILED",
+            error_code="auth_declined",
+            outcome_code="AUTH_BLOCKED",
+        ),
+    )
 
 
 async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
@@ -792,6 +946,8 @@ def outcome_for(
     *,
     snapshot_id: str = "snapshot-1",
     discovered_urls: tuple[str, ...] = (),
+    content_type: str | None = None,
+    missing_resources: tuple[str, ...] = (),
 ) -> CaptureOutcome:
     return CaptureOutcome(
         archive_id=claim.task.archive_id,
@@ -804,10 +960,11 @@ def outcome_for(
             final_url=claim.task.url,
             redirect_chain=(),
             status_code=None,
-            content_type=None,
+            content_type=content_type,
             title="",
             captured_at=datetime(2027, 1, 15, 8, tzinfo=UTC),
             discovered_urls=discovered_urls,
         ),
         warc_artifacts=(WARC_ARTIFACT,),
+        missing_resources=missing_resources,
     )

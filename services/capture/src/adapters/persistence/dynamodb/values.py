@@ -45,6 +45,29 @@ def optional_number_string(item: dict[str, Any], key: str) -> str | None:
     return value["N"] if value else None
 
 
+def optional_string_list(item: dict[str, Any], key: str) -> tuple[str, ...]:
+    raw_values = cast(object, item.get(key, {}).get("L", []))
+
+    if not isinstance(raw_values, list):
+        raise RuntimeError(f"DynamoDB record has an invalid {key} list")
+
+    values = cast(list[object], raw_values)
+    result: list[str] = []
+
+    for value in values:
+        if not isinstance(value, dict):
+            raise RuntimeError(f"DynamoDB record has an invalid {key} list")
+
+        entry = cast(dict[str, object], value).get("S")
+
+        if not isinstance(entry, str):
+            raise RuntimeError(f"DynamoDB record has an invalid {key} list")
+
+        result.append(entry)
+
+    return tuple(result)
+
+
 def optional_string_set(item: dict[str, Any], key: str) -> tuple[str, ...]:
     raw_values = cast(object, item.get(key, {}).get("SS", []))
 

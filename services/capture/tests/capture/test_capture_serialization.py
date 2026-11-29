@@ -22,6 +22,24 @@ def test_archive_page_json_omits_unset_fields() -> None:
     }
 
 
+def test_archive_page_json_exposes_outcome_and_missing_resources() -> None:
+    page = ArchivePage(
+        "https://example.org/",
+        "CAPTURED",
+        snapshot_id="snapshot-1",
+        outcome_code="PARTIAL_CAPTURE",
+        missing_resources=("https://example.org/missing.css",),
+    )
+
+    assert archive_page_json(page) == {
+        "url": "https://example.org/",
+        "status": "CAPTURED",
+        "snapshotId": "snapshot-1",
+        "outcomeCode": "PARTIAL_CAPTURE",
+        "missingResources": ["https://example.org/missing.css"],
+    }
+
+
 def test_page_listing_json_includes_pages_and_cursor() -> None:
     listing = PageListing(
         items=(

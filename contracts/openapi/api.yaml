@@ -392,6 +392,14 @@ components:
         snapshotId: {type: string}
         errorCode: {type: string}
         capturedAt: {type: string, format: date-time}
+        outcomeCode:
+          type: string
+          enum: [CAPTURED, AUTH_BLOCKED, UNSUPPORTED_CONTENT, PARTIAL_CAPTURE, CAPTURE_FAILED]
+          description: Durable page outcome classification, independent of the task status.
+        missingResources:
+          type: array
+          items: {type: string}
+          description: Resource URLs that were blocked or missing during a partial capture.
     Snapshot:
       type: object
       required: [archiveId, snapshotId, url, capturedAt]

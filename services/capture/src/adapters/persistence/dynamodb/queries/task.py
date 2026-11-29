@@ -16,6 +16,8 @@ from domain.capture import (
     ADMISSION_CLOSED,
     ADMISSION_OPEN,
     DEFAULT_AUTH_GENERATION,
+    OUTCOME_AUTH_BLOCKED,
+    OUTCOME_CAPTURE_FAILED,
     TASK_CLAIMED,
     TASK_COMPLETED,
     TASK_FAILED,
@@ -451,6 +453,8 @@ def complete_task_transaction(
             "#artifacts": "warcArtifacts",
             "#min_depth": "minDepth",
             "#depth": "depth",
+            "#outcome": "outcomeCode",
+            "#missing": "missingResources",
         }
     )
     values.update(
@@ -464,6 +468,8 @@ def complete_task_transaction(
             ":artifacts": {"L": artifacts},
             ":min_depth": {"N": str(depth)},
             ":depth": {"N": str(depth)},
+            ":outcome": {"S": outcome.outcome_code},
+            ":missing": {"L": [{"S": url} for url in outcome.missing_resources]},
         }
     )
     condition += " AND #depth >= :depth"
@@ -480,7 +486,8 @@ def complete_task_transaction(
                     "SET #state = :completed, #snapshot = :snapshot, "
                     "#capture_url = :capture_url, #final_url = :final_url, "
                     "#captured_at = :captured_at, #redirects = :redirects, "
-                    "#artifacts = :artifacts, #min_depth = :min_depth "
+                    "#artifacts = :artifacts, #min_depth = :min_depth, "
+                    "#outcome = :outcome, #missing = :missing "
                     "REMOVE #attempt, #lease"
                 ),
                 "ConditionExpression": condition,
@@ -739,6 +746,7 @@ def wait_for_auth_transaction(
             "#reason": "failureReason",
             "#message": "failureMessage",
             "#generation": "authGeneration",
+            "#outcome": "outcomeCode",
         }
     )
     values.update(
@@ -747,6 +755,7 @@ def wait_for_auth_transaction(
             ":reason": {"S": reason_code},
             ":message": {"S": message},
             ":generation": {"N": str(generation)},
+            ":outcome": {"S": OUTCOME_AUTH_BLOCKED},
         }
     )
 
@@ -769,7 +778,8 @@ def wait_for_auth_transaction(
                 },
                 "UpdateExpression": (
                     "SET #state = :waiting, #reason = :reason, "
-                    "#message = :message, #generation = :generation REMOVE #lease"
+                    "#message = :message, #generation = :generation, "
+                    "#outcome = :outcome REMOVE #lease"
                 ),
                 "ConditionExpression": condition,
                 "ExpressionAttributeNames": names,
@@ -809,7 +819,8 @@ def reactivate_waiting_transaction(
                     "urlKey": {"S": url_key},
                 },
                 "UpdateExpression": (
-                    "SET #state = :pending REMOVE #attempt, #lease, #reason, #message, #generation"
+                    "SET #state = :pending REMOVE "
+                    "#attempt, #lease, #reason, #message, #generation, #outcome"
                 ),
                 "ConditionExpression": (
                     "#state = :waiting AND #generation <= :generation "
@@ -823,6 +834,7 @@ def reactivate_waiting_transaction(
                     "#reason": "failureReason",
                     "#message": "failureMessage",
                     "#generation": "authGeneration",
+                    "#outcome": "outcomeCode",
                 },
                 "ExpressionAttributeValues": {
                     ":waiting": {"S": TASK_WAITING_FOR_AUTH},
@@ -859,7 +871,8 @@ def decline_waiting_transaction(
                 "Key": {"archiveId": {"S": archive_id}, "urlKey": {"S": url_key}},
                 "UpdateExpression": (
                     "SET #state = :failed, #reason = :reason, "
-                    "#message = :message REMOVE #attempt, #lease, #generation"
+                    "#message = :message, #outcome = :outcome "
+                    "REMOVE #attempt, #lease, #generation"
                 ),
                 "ConditionExpression": "#state = :waiting",
                 "ExpressionAttributeNames": {
@@ -869,12 +882,14 @@ def decline_waiting_transaction(
                     "#generation": "authGeneration",
                     "#reason": "failureReason",
                     "#message": "failureMessage",
+                    "#outcome": "outcomeCode",
                 },
                 "ExpressionAttributeValues": {
                     ":waiting": {"S": TASK_WAITING_FOR_AUTH},
                     ":failed": {"S": TASK_FAILED},
                     ":reason": {"S": reason_code},
                     ":message": {"S": message},
+                    ":outcome": {"S": OUTCOME_AUTH_BLOCKED},
                 },
             }
         },
@@ -895,8 +910,10 @@ def finish_task(
     close: bool = False,
 ) -> None:
     condition, names, values = fence_condition(attempt_id, fence, now)
+    names["#outcome"] = "outcomeCode"
     values[":state"] = {"S": state}
-    update = "SET #state = :state REMOVE #attempt, #lease"
+    values[":outcome"] = {"S": OUTCOME_CAPTURE_FAILED}
+    update = "SET #state = :state, #outcome = :outcome REMOVE #attempt, #lease"
 
     if reason_code is not None and message is not None:
         names.update({"#reason": "failureReason", "#message": "failureMessage"})
@@ -907,7 +924,8 @@ def finish_task(
             }
         )
         update = (
-            "SET #state = :state, #reason = :reason, #message = :message REMOVE #attempt, #lease"
+            "SET #state = :state, #outcome = :outcome, "
+            "#reason = :reason, #message = :message REMOVE #attempt, #lease"
         )
 
     transaction: list[dict[str, Any]] = [
