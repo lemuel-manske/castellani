@@ -31,4 +31,4 @@ If the capture-local recording integration does not meet acceptable fidelity or 
 
 Keeping the recorder with Capture replicas aligns browser execution, recording ownership, crash recovery, and fencing. It may require local recorder lifecycle management, trusted TLS proxy configuration, and per-attempt storage overhead. Browsertrix remains a quality baseline rather than a second scheduler.
 
-This decision intentionally does not pin the recorder implementation until the acceptance gate passes; exact proxy configuration, process model, WARC segment size, and performance thresholds are implementation details. WACZ packaging and public replay visibility remain separate decisions in ADR-0023 and ADR-0027.
+pywb is the provisional recorder candidate currently pinned for the vertical prototype; that pin is not a claim that the acceptance gate has passed or that the recorder choice is final. The recorder implementation remains provisional until the gate passes; exact proxy configuration, process model, WARC segment size, and performance thresholds are implementation details. WACZ packaging and public replay visibility remain separate decisions in ADR-0023 and ADR-0027.

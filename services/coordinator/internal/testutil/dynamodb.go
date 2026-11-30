@@ -141,6 +141,16 @@ func coordinatorTables() []*dynamodb.CreateTableInput {
 				key("messageId", types.KeyTypeHash),
 			},
 		},
+		{
+			TableName:   aws.String(topology.DeadLettersTable),
+			BillingMode: types.BillingModePayPerRequest,
+			AttributeDefinitions: []types.AttributeDefinition{
+				attribute("messageId"),
+			},
+			KeySchema: []types.KeySchemaElement{
+				key("messageId", types.KeyTypeHash),
+			},
+		},
 	}
 }
 

@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import aclosing
 
+from domain.capture import REASON_RETRIES_EXHAUSTED
 from ports.messaging import PageTaskConsumer
 from ports.worker import CaptureRunner
 
@@ -20,7 +21,7 @@ class PageTaskProcessor:
         async with aclosing(self.consumer.messages(ready=ready)) as messages:
             async for message in messages:
                 if message.retry_exhausted:
-                    await message.dead_letter()
+                    await message.dead_letter(REASON_RETRIES_EXHAUSTED)
 
                     continue
 

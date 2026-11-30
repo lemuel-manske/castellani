@@ -30,7 +30,11 @@ func stringListValue(value types.AttributeValue) []string {
 		return nil
 	}
 
-	values := make([]string, 0, len(attribute.Value))
+	values := make(
+		[]string,
+		0,
+		len(attribute.Value),
+	)
 
 	for _, item := range attribute.Value {
 		if entry, ok := item.(*types.AttributeValueMemberS); ok {

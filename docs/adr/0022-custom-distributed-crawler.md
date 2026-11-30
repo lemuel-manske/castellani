@@ -27,6 +27,6 @@ The execution engine must emit immutable capture artifacts and references suitab
 
 The project explicitly implements distributed crawl scheduling, retries, ownership, and failure recovery while depending on mature libraries for browser execution and HTML/HTTP mechanics. It avoids the competing task-management semantics of Scrapy/Crawlee/Browsertrix when those tools own an entire crawl.
 
-A custom executor requires integration tests for redirects, authenticated navigation and renewal, dynamic pages, PDFs, link admission, resource limits, and crash recovery. This decision does not imply that Playwright's response events alone form a complete archival recorder. The archival recording implementation and its acceptance gate are addressed separately in ADR-0023.
+A custom executor requires integration tests for redirects, authenticated navigation and renewal, dynamic pages, PDFs, link admission, resource limits, and crash recovery. This decision does not imply that Playwright's response events alone form a complete archival recorder. The archival recording implementation and its acceptance gate are addressed separately in ADR-0026.
 
 Exact URL normalization, depth semantics, site-scoping rules, browser interaction policy, and artifact layouts remain separate implementation decisions.

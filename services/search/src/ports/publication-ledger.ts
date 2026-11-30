@@ -8,6 +8,7 @@ import type { OutboxEntry } from "./outbox.js";
 
 interface PublicationLedgerEntry extends PublicationFacts {
   processedMessageIds: string[];
+  deadLetterReason?: string;
 }
 
 interface PublicationLedger {
@@ -29,6 +30,12 @@ interface PublicationLedger {
     decision: CompensationDecision,
     messageId: string,
     outboxEntry: OutboxEntry,
+  ): Promise<void>;
+
+  recordDeadLetter(
+    archiveId: string,
+    messageId: string,
+    reasonCode: string,
   ): Promise<void>;
 }
 

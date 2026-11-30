@@ -521,7 +521,6 @@ def admit_discoveries_transaction(
     links: tuple[str, ...],
     message_ids: Mapping[str, str],
     admitted: int,
-    maximum: int,
     auth_generation: int,
     expected_parent_depth: int,
     now: float,
@@ -943,6 +942,58 @@ def finish_task(
     ]
 
     transact_write_items(client, transaction)
+
+
+def finish_pending_task(
+    client: DynamoDBClient,
+    archive_id: str,
+    url_key: str,
+    reason_code: str,
+    message: str,
+    now: float,
+    close: bool = False,
+) -> None:
+    transact_write_items(
+        client,
+        [
+            {
+                "Update": {
+                    "TableName": FRONTIER_TABLE,
+                    "Key": {
+                        "archiveId": {"S": archive_id},
+                        "urlKey": {"S": url_key},
+                    },
+                    "UpdateExpression": (
+                        "SET #state = :state, #outcome = :outcome, "
+                        "#reason = :reason, #message = :message "
+                        "REMOVE #attempt, #fence, #lease"
+                    ),
+                    "ConditionExpression": (
+                        "#state = :pending OR (#state = :claimed AND #lease <= :now)"
+                    ),
+                    "ExpressionAttributeNames": {
+                        "#state": "state",
+                        "#outcome": "outcomeCode",
+                        "#reason": "failureReason",
+                        "#message": "failureMessage",
+                        "#attempt": "attemptId",
+                        "#fence": "fence",
+                        "#lease": "leaseUntil",
+                    },
+                    "ExpressionAttributeValues": {
+                        ":state": {"S": TASK_FAILED},
+                        ":outcome": {"S": OUTCOME_CAPTURE_FAILED},
+                        ":reason": {"S": reason_code},
+                        ":message": {"S": message},
+                        ":pending": {"S": TASK_PENDING},
+                        ":claimed": {"S": TASK_CLAIMED},
+                        ":now": {"N": str(now)},
+                    },
+                }
+            },
+            failure_run_update(archive_id, now, close),
+        ],
+    )
 
 
 def is_page_captured_message(

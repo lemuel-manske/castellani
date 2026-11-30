@@ -11,6 +11,8 @@ import {
 } from "../../src/domain/index.js";
 import type { PublicationEvent } from "../../src/application/processPublicationEvent.js";
 import type { Event } from "../../src/application/types.js";
+import { accountForDeadLetter } from "../../src/application/accountForDeadLetter.js";
+import type { DeadLetterInput } from "../../src/application/accountForDeadLetter.js";
 import { processCrawlCompleted } from "../../src/application/processCrawlCompleted.js";
 import { processPageCaptured } from "../../src/application/processPageCaptured.js";
 import { processPublicationEvent } from "../../src/application/processPublicationEvent.js";
@@ -51,6 +53,15 @@ const documentWriter = createOpenSearchDocumentWriter(opensearch.client);
 const compensationDecisions: CompensationDecision[] = [];
 
 const application = {
+  accountForDeadLetter(input: DeadLetterInput): Promise<void> {
+    return accountForDeadLetter(
+      input,
+      dynamodb.deadLetterLedger,
+      dynamodb.ledger,
+      dynamodb.publicationLedger,
+    );
+  },
+
   processPageCaptured(event: PageCapturedEvent): Promise<PageCapturedResult> {
     return processPageCaptured(
       event,
@@ -188,7 +199,10 @@ const integrations = {
   },
   rabbitmq: {
     endpoint: settings.rabbitmqUrl,
-    setup: () => rabbitmq.setup(receivePageCaptured, receivePublicationEvent),
+    setup: () =>
+      rabbitmq.setup(receivePageCaptured, receivePublicationEvent, (input) =>
+        application.accountForDeadLetter(input),
+      ),
     teardown: () => rabbitmq.teardown(),
   },
   s3: {

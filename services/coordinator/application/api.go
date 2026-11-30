@@ -61,6 +61,14 @@ type ArchiveRepository interface {
 	) error
 }
 
+type DeadLetterRepository interface {
+	Record(context.Context, domain.DeadLetter) (domain.DeadLetter, error)
+
+	Find(context.Context, string) (domain.DeadLetter, bool, error)
+
+	Resolve(context.Context, string) error
+}
+
 type Outbox interface {
 	Claim(context.Context, time.Duration) (Message, bool, error)
 
@@ -84,11 +92,13 @@ func (e SubmissionValidationError) Unwrap() []error {
 }
 
 type Application struct {
-	repository ArchiveRepository
+	repository  ArchiveRepository
+	deadLetters DeadLetterRepository
 }
 
-func NewApplication(repository ArchiveRepository) *Application {
+func NewApplication(repository ArchiveRepository, deadLetters DeadLetterRepository) *Application {
 	return &Application{
-		repository: repository,
+		repository:  repository,
+		deadLetters: deadLetters,
 	}
 }

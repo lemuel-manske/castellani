@@ -12,6 +12,7 @@ import type { PublicationLedger } from "../../../ports/publication-ledger.js";
 import {
   getPublicationFacts,
   recordCompensationDecisionTransaction,
+  recordDeadLetterQuery,
   recordPublicationDecisionQuery,
   recordReplayPublishedQuery,
 } from "./publication-ledger-queries.js";
@@ -90,6 +91,31 @@ class DynamoDBPublicationLedger implements PublicationLedger {
         throw new PublicationConflictError(
           "publication acknowledgement was not durably recorded",
         );
+      }
+    }
+  }
+
+  async recordDeadLetter(
+    archiveId: string,
+    messageId: string,
+    reasonCode: string,
+  ): Promise<void> {
+    try {
+      await recordDeadLetterQuery(
+        this.client,
+        archiveId,
+        messageId,
+        reasonCode,
+      );
+    } catch (error) {
+      if (!isConditionalCheckFailure(error)) {
+        throw error;
+      }
+
+      const current = await this.get(archiveId);
+
+      if (!current.processedMessageIds.includes(messageId)) {
+        throw error;
       }
     }
   }

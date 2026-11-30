@@ -77,6 +77,18 @@ resource "aws_dynamodb_table" "coordinator_inbox" {
   }
 }
 
+resource "aws_dynamodb_table" "coordinator_dead_letters" {
+  name         = "coordinator_dead_letters"
+  billing_mode = "PAY_PER_REQUEST"
+
+  hash_key = "messageId"
+
+  attribute {
+    name = "messageId"
+    type = "S"
+  }
+}
+
 resource "aws_dynamodb_table" "capture_runs" {
   name         = "capture_runs"
   billing_mode = "PAY_PER_REQUEST"
@@ -168,6 +180,18 @@ resource "aws_dynamodb_table" "capture_host_limits" {
   }
 }
 
+resource "aws_dynamodb_table" "capture_dead_letters" {
+  name         = "capture_dead_letters"
+  billing_mode = "PAY_PER_REQUEST"
+
+  hash_key = "messageId"
+
+  attribute {
+    name = "messageId"
+    type = "S"
+  }
+}
+
 resource "aws_dynamodb_table" "capture_snapshots" {
   name         = "capture_snapshots"
   billing_mode = "PAY_PER_REQUEST"
@@ -236,6 +260,18 @@ resource "aws_dynamodb_table" "capture_session_requests" {
   ttl {
     attribute_name = "expiresAtEpoch"
     enabled        = true
+  }
+}
+
+resource "aws_dynamodb_table" "search_dead_letters" {
+  name         = "search_dead_letters"
+  billing_mode = "PAY_PER_REQUEST"
+
+  hash_key = "messageId"
+
+  attribute {
+    name = "messageId"
+    type = "S"
   }
 }
 

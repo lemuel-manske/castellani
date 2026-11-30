@@ -19,6 +19,7 @@ from adapters.messaging.rabbitmq.consumer import (
 from adapters.messaging.rabbitmq.publisher import RabbitMQMessagePublisher
 from adapters.persistence.dynamodb.alloc import DynamoDBCaptureAllocator
 from adapters.persistence.dynamodb.archive import DynamoDBArchiveCatalog
+from adapters.persistence.dynamodb.dead_letters import DynamoDBDeadLetterLedger
 from adapters.persistence.dynamodb.finalize import DynamoDBArchiveFinalizationRepository
 from adapters.persistence.dynamodb.host_limiter import DynamoDBHostRateLimiter
 from adapters.persistence.dynamodb.outbox import DynamoDBOutbox
@@ -35,6 +36,7 @@ from application.capture.archive_finalization import (
 from application.capture.archive_preparation import ArchivePackager
 from application.capture.archive_retrieval import ArchiveRetrieval
 from application.capture.auth_wait import AuthWaitService
+from application.capture.dead_letters import DeadLetterAccounting
 from application.capture.page_tasks import PageTaskProcessor
 from application.capture.start_crawls import StartCrawlProcessor
 from ports.login import AuthProfileCipher
@@ -150,6 +152,11 @@ class CaptureRuntime:
                 finalize=finalizer,
             )
 
+            dead_letter_accounting = DeadLetterAccounting(
+                ledger=DynamoDBDeadLetterLedger(client=self.dynamodb_client),
+                tasks=task_repository,
+            )
+
             self._auth_wait = AuthWaitService(
                 retrieval=self._archive_retrieval,
                 tasks=task_repository,
@@ -211,7 +218,10 @@ class CaptureRuntime:
 
             consumer_ready = asyncio.Event()
 
-            self.page_consumer = RabbitMQPageTaskConsumer(self.connection)
+            self.page_consumer = RabbitMQPageTaskConsumer(
+                self.connection,
+                dead_letter_accounting,
+            )
 
             processor = PageTaskProcessor(consumer=self.page_consumer, worker=worker)
 
@@ -227,7 +237,10 @@ class CaptureRuntime:
 
             start_ready = asyncio.Event()
 
-            self.start_consumer = RabbitMQStartCrawlConsumer(self.connection)
+            self.start_consumer = RabbitMQStartCrawlConsumer(
+                self.connection,
+                dead_letter_accounting,
+            )
 
             start_processor = StartCrawlProcessor(
                 consumer=self.start_consumer,
@@ -246,8 +259,14 @@ class CaptureRuntime:
 
             decisions_ready = asyncio.Event()
 
-            self.publication_consumer = RabbitMQPublicationDecisionConsumer(self.connection)
-            self.compensation_consumer = RabbitMQCompensationDecisionConsumer(self.connection)
+            self.publication_consumer = RabbitMQPublicationDecisionConsumer(
+                self.connection,
+                dead_letter_accounting,
+            )
+            self.compensation_consumer = RabbitMQCompensationDecisionConsumer(
+                self.connection,
+                dead_letter_accounting,
+            )
 
             decision_processor = ArchiveDecisionProcessor(
                 repository=publication_repository,

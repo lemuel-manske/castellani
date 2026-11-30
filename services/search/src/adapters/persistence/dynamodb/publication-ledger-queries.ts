@@ -163,6 +163,34 @@ async function recordCompensationDecisionTransaction(
   await recordUpdateWithOutbox(client, update, [outboxEntry]);
 }
 
+async function recordDeadLetterQuery(
+  client: DynamoDBDocumentClient,
+  archiveId: string,
+  messageId: string,
+  reasonCode: string,
+): Promise<void> {
+  await client.send(
+    new UpdateCommand({
+      TableName: PUBLICATION_LEDGER,
+      Key: { archiveId },
+      UpdateExpression:
+        "SET #deadLetter = if_not_exists(#deadLetter, :reason), #processed = list_append(if_not_exists(#processed, :empty), :messages)",
+      ConditionExpression:
+        "attribute_not_exists(#processed) OR NOT contains(#processed, :message)",
+      ExpressionAttributeNames: {
+        "#deadLetter": "deadLetterReason",
+        "#processed": "processedMessageIds",
+      },
+      ExpressionAttributeValues: {
+        ":reason": reasonCode,
+        ":empty": [],
+        ":messages": [messageId],
+        ":message": messageId,
+      },
+    }),
+  );
+}
+
 function serializeFact(
   value: PublicationIdentity | CompensationDecision,
 ): string {
@@ -182,6 +210,7 @@ export {
   getPublicationEntry,
   getPublicationFacts,
   recordCompensationDecisionTransaction,
+  recordDeadLetterQuery,
   recordPublicationDecisionQuery,
   recordReplayPublishedQuery,
 };

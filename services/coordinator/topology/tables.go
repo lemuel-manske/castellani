@@ -5,4 +5,5 @@ const (
 	SubmissionsTable = "coordinator_submissions"
 	OutboxTable      = "coordinator_outbox"
 	InboxTable       = "coordinator_inbox"
+	DeadLettersTable = "coordinator_dead_letters"
 )

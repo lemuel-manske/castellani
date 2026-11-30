@@ -1,16 +1,31 @@
 import {
+  DEAD_LETTER_STATUS,
   emptyPublicationFacts,
   type CompensationDecision,
+  type DeadLetterStatus,
   type IndexingOutcome,
   type PublicationIdentity,
 } from "../../../domain/index.js";
 
+import type { DeadLetterEntry } from "../../../ports/dead-letter-ledger.js";
 import type { IndexingLedgerEntry } from "../../../ports/indexing-ledger.js";
 import type { ManifestLedgerEntry } from "../../../ports/manifest-ledger.js";
 import type { OutboxEnvelope, OutboxEntry } from "../../../ports/outbox.js";
 import type { PublicationLedgerEntry } from "../../../ports/publication-ledger.js";
 
 import { isRecord, stringValue } from "../../../utils/index.js";
+
+interface DeadLetterLedgerItem {
+  messageId?: string;
+  type?: string;
+  correlationId?: string;
+  archiveId?: string;
+  snapshotId?: string;
+  reasonCode?: string;
+  recordedAt?: number;
+  status?: DeadLetterStatus;
+  reconciledAt?: number;
+}
 
 interface IndexingLedgerItem {
   archiveId?: string;
@@ -27,6 +42,7 @@ interface PublicationLedgerItem {
   replayPublication?: string;
   compensationDecision?: string;
   compensationReason?: string;
+  deadLetterReason?: string;
   processedMessageIds?: string[];
 }
 
@@ -91,6 +107,52 @@ function readStringArray(value: unknown): string[] | null {
     value.every((entry) => typeof entry === "string")
     ? value
     : null;
+}
+
+function readDeadLetterStatus(value: unknown): DeadLetterStatus | undefined {
+  return value === DEAD_LETTER_STATUS.PENDING ||
+    value === DEAD_LETTER_STATUS.RECONCILED
+    ? value
+    : undefined;
+}
+
+function deadLetterEntryFromItem(
+  item: DeadLetterLedgerItem | undefined,
+): DeadLetterEntry | undefined {
+  if (
+    item === undefined ||
+    typeof item.messageId !== "string" ||
+    typeof item.type !== "string" ||
+    typeof item.correlationId !== "string" ||
+    typeof item.reasonCode !== "string" ||
+    typeof item.recordedAt !== "number"
+  ) {
+    return undefined;
+  }
+
+  const status = readDeadLetterStatus(item.status);
+
+  if (status === undefined) {
+    return undefined;
+  }
+
+  return {
+    messageId: item.messageId,
+    type: item.type,
+    correlationId: item.correlationId,
+    reasonCode: item.reasonCode,
+    recordedAt: item.recordedAt,
+    status,
+    ...(typeof item.archiveId === "string"
+      ? { archiveId: item.archiveId }
+      : {}),
+    ...(typeof item.snapshotId === "string"
+      ? { snapshotId: item.snapshotId }
+      : {}),
+    ...(typeof item.reconciledAt === "number"
+      ? { reconciledAt: item.reconciledAt }
+      : {}),
+  };
 }
 
 function indexingEntryFromItem(
@@ -177,14 +239,19 @@ function publicationEntryFromItem(
     ) as PublicationIdentity | null,
     compensationDecision,
     processedMessageIds: readStringArray(item.processedMessageIds) ?? [],
+    ...(typeof item.deadLetterReason === "string"
+      ? { deadLetterReason: item.deadLetterReason }
+      : {}),
   };
 }
 
 export {
+  deadLetterEntryFromItem,
   entryFromItem,
   indexingEntryFromItem,
   manifestEntryFromItem,
   publicationEntryFromItem,
+  type DeadLetterLedgerItem,
   type IndexingLedgerItem,
   type PublicationLedgerItem,
 };

@@ -7,12 +7,14 @@ import {
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 
 import {
+  DEAD_LETTERS,
   MANIFEST_LEDGER,
   OUTBOX,
   PUBLICATION_LEDGER,
   INDEXING_LEDGER,
 } from "../../src/topology/tables.js";
 
+import { DynamoDBDeadLetterLedger } from "../../src/adapters/persistence/dynamodb/dead-letter-ledger.js";
 import { DynamoDBIndexingLedger } from "../../src/adapters/persistence/dynamodb/indexing-ledger.js";
 import { DynamoDBManifestLedger } from "../../src/adapters/persistence/dynamodb/manifest-ledger.js";
 import { DynamoDBOutbox } from "../../src/adapters/persistence/dynamodb/outbox.js";
@@ -41,12 +43,18 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
     outbox,
   );
   const manifestLedger = new DynamoDBManifestLedger(documentClient);
+  const deadLetterLedger = new DynamoDBDeadLetterLedger(documentClient);
 
   return {
     ledger,
     publicationLedger,
     manifestLedger,
     outbox,
+    deadLetterLedger,
+
+    async getDeadLetterEntry(messageId: string) {
+      return deadLetterLedger.get(messageId);
+    },
 
     async getIndexingEntry(snapshotId: string) {
       return ledger.get(snapshotId);
@@ -65,6 +73,22 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
     },
 
     async setup(): Promise<void> {
+      await client.send(
+        new CreateTableCommand({
+          TableName: DEAD_LETTERS,
+          AttributeDefinitions: [
+            { AttributeName: "messageId", AttributeType: "S" },
+          ],
+          KeySchema: [{ AttributeName: "messageId", KeyType: "HASH" }],
+          BillingMode: "PAY_PER_REQUEST",
+        }),
+      );
+
+      await waitUntilTableExists(
+        { client, maxWaitTime: 20, minDelay: 1, maxDelay: 2 },
+        { TableName: DEAD_LETTERS },
+      );
+
       await client.send(
         new CreateTableCommand({
           TableName: INDEXING_LEDGER,
@@ -148,6 +172,8 @@ function createDynamoDbTestSupport(settings: SearchSettings) {
     async teardown(): Promise<void> {
       try {
         await Promise.all([
+          client.send(new DeleteTableCommand({ TableName: DEAD_LETTERS })),
+
           client.send(new DeleteTableCommand({ TableName: INDEXING_LEDGER })),
 
           client.send(

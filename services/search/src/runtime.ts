@@ -3,6 +3,7 @@ import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { S3Client } from "@aws-sdk/client-s3";
 import { Client as OpenSearchClient } from "@opensearch-project/opensearch";
 
+import { DynamoDBDeadLetterLedger } from "./adapters/persistence/dynamodb/dead-letter-ledger.js";
 import { DynamoDBIndexingLedger } from "./adapters/persistence/dynamodb/indexing-ledger.js";
 import { DynamoDBManifestLedger } from "./adapters/persistence/dynamodb/manifest-ledger.js";
 import { DynamoDBOutbox } from "./adapters/persistence/dynamodb/outbox.js";
@@ -20,6 +21,8 @@ import { createSearchServer } from "./api/server.js";
 
 import { CRAWL_COMPLETED_EVENT } from "./domain/index.js";
 
+import { accountForDeadLetter } from "./application/accountForDeadLetter.js";
+import type { DeadLetterInput } from "./application/accountForDeadLetter.js";
 import type { PublicationEvent } from "./application/types.js";
 import { processCrawlCompleted } from "./application/processCrawlCompleted.js";
 import { processPageCaptured } from "./application/processPageCaptured.js";
@@ -74,6 +77,8 @@ class SearchRuntime {
 
     const indexingLedger = new DynamoDBIndexingLedger(documentClient);
 
+    const deadLetterLedger = new DynamoDBDeadLetterLedger(documentClient);
+
     const publicationLedger = new DynamoDBPublicationLedger(
       documentClient,
       outbox,
@@ -102,6 +107,14 @@ class SearchRuntime {
         reconnectDelayMilliseconds: this.settings.reconnectDelayMilliseconds,
       },
       {
+        deadLetter: (input: DeadLetterInput) =>
+          accountForDeadLetter(
+            input,
+            deadLetterLedger,
+            indexingLedger,
+            publicationLedger,
+          ),
+
         pageCaptured: (event) =>
           processPageCaptured(
             event,

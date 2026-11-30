@@ -20,7 +20,11 @@ import (
 const idempotencyRetention = 48 * time.Hour
 
 func stringListAttribute(values []string) types.AttributeValue {
-	attributes := make([]types.AttributeValue, 0, len(values))
+	attributes := make(
+		[]types.AttributeValue,
+		0,
+		len(values),
+	)
 
 	for _, value := range values {
 		attributes = append(attributes, &types.AttributeValueMemberS{
@@ -28,7 +32,9 @@ func stringListAttribute(values []string) types.AttributeValue {
 		})
 	}
 
-	return &types.AttributeValueMemberL{Value: attributes}
+	return &types.AttributeValueMemberL{
+		Value: attributes,
+	}
 }
 
 type admissionInput struct {

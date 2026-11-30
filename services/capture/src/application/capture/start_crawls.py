@@ -1,7 +1,12 @@
 import asyncio
 from contextlib import aclosing
 
-from domain.capture import StartCrawl, is_supported_normalizer_version
+from domain.capture import (
+    REASON_RETRIES_EXHAUSTED,
+    REASON_UNSUPPORTED_VERSION,
+    StartCrawl,
+    is_supported_normalizer_version,
+)
 from ports.capture import CrawlStarter
 from ports.messaging import StartCrawlConsumer
 
@@ -21,12 +26,12 @@ class StartCrawlProcessor:
         async with aclosing(self.consumer.messages(ready=ready)) as messages:
             async for message in messages:
                 if message.retry_exhausted:
-                    await message.dead_letter()
+                    await message.dead_letter(REASON_RETRIES_EXHAUSTED)
 
                     continue
 
                 if not is_supported_normalizer_version(message.normalizer_version):
-                    await message.dead_letter()
+                    await message.dead_letter(REASON_UNSUPPORTED_VERSION)
 
                     continue
 

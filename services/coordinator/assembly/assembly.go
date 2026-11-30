@@ -52,16 +52,21 @@ func NewCoordinatorContext(
 
 	repository := dynamodb.NewDynamoArchiveRepository(client)
 
+	deadLetters := dynamodb.NewDynamoDeadLetterRepository(client)
+
 	outbox := dynamodb.NewDynamoOutboxRepository(client)
 
 	publisher := rabbitmq.NewRabbitPublisher(rabbitURL)
 
+	app := application.NewApplication(repository, deadLetters)
+
 	return CoordinatorContext{
-		Application: application.NewApplication(repository),
+		Application: app,
 		Dispatcher:  application.NewOutboxDispatcher(outbox, publisher),
 		Consumer: rabbitmq.NewRabbitConsumer(
 			rabbitURL,
 			publisher,
+			app,
 		),
 	}, nil
 }

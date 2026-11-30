@@ -3,6 +3,7 @@ import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import {
   INDEXING_CLAIM_STATUS,
   INDEXING_OUTCOME,
+  isTerminalIndexingOutcome,
   type TerminalIndexingOutcome,
 } from "../../../domain/index.js";
 import {
@@ -20,6 +21,8 @@ import {
   completeIndexingEntry,
   exhaustIndexingEntry,
   getIndexingEntry,
+  markDeadLetterProcessedIndexingEntry,
+  recordDeadLetterIndexingEntry,
   releaseIndexingEntry,
 } from "./indexing-ledger-queries.js";
 import { isConditionalCheckFailure } from "./error-handling.js";
@@ -191,6 +194,58 @@ class DynamoDBIndexingLedger implements IndexingLedger {
       }
 
       throw error;
+    }
+  }
+
+  async recordDeadLetter(
+    archiveId: string,
+    snapshotId: string,
+    messageId: string,
+  ): Promise<void> {
+    try {
+      await recordDeadLetterIndexingEntry(this.client, {
+        archiveId,
+        snapshotId,
+        messageId,
+        now: Date.now() / 1000,
+      });
+    } catch (error) {
+      if (!isConditionalCheckFailure(error)) {
+        throw error;
+      }
+
+      const current = await this.get(snapshotId);
+
+      if (current === undefined || current.archiveId !== archiveId) {
+        throw new IndexingIdentityConflictError(snapshotId);
+      }
+
+      if (current.processedMessageIds.includes(messageId)) {
+        return;
+      }
+
+      if (!isTerminalIndexingOutcome(current.outcome)) {
+        throw error;
+      }
+
+      try {
+        await markDeadLetterProcessedIndexingEntry(this.client, {
+          archiveId,
+          snapshotId,
+          messageId,
+          now: Date.now() / 1000,
+        });
+      } catch (markError) {
+        if (!isConditionalCheckFailure(markError)) {
+          throw markError;
+        }
+
+        const updated = await this.get(snapshotId);
+
+        if (!updated?.processedMessageIds.includes(messageId)) {
+          throw markError;
+        }
+      }
     }
   }
 

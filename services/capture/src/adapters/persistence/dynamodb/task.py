@@ -50,6 +50,7 @@ from .queries.task import (
     closes_run,
     complete_task_transaction,
     decline_waiting_transaction,
+    finish_pending_task,
     finish_task,
     is_page_captured_message,
     is_release_message,
@@ -329,6 +330,70 @@ class DynamoDBTaskRepository(TaskRepository):
         if closed and self.finalize is not None:
             await self.finalize(claim.task.archive_id)
 
+    async def fail_pending(
+        self,
+        archive_id: str,
+        url_key: str,
+        reason_code: str,
+        message: str,
+    ) -> None:
+        def do_fail() -> bool:
+            for attempt in range(EXPONENTIAL_BACKOFF_ATTEMPTS):
+                now = self.clock()
+
+                run = read_run(self.client, archive_id)
+
+                if run is None:
+                    raise CaptureRunMissing("Capture run disappeared during failure")
+
+                close = closes_run(run)
+
+                try:
+                    finish_pending_task(
+                        self.client,
+                        archive_id,
+                        url_key,
+                        reason_code,
+                        message,
+                        now,
+                        close,
+                    )
+
+                    return close
+                except ClientError as error:
+                    raise_unless_canceled_or_conditional(error)
+
+                    existing = read_frontier(self.client, archive_id, url_key)
+                    current = read_run(self.client, archive_id)
+
+                    if existing is not None and optional_string(existing, "state") in (
+                        TASK_FAILED,
+                        TASK_COMPLETED,
+                    ):
+                        return (
+                            current is not None
+                            and optional_string(current, "admission") == ADMISSION_CLOSED
+                        )
+
+                    if (
+                        existing is not None
+                        and optional_string(existing, "state") in (TASK_PENDING, TASK_CLAIMED)
+                        and current is not None
+                        and optional_string(current, "admission") == ADMISSION_OPEN
+                    ):
+                        exponential_backoff(attempt)
+
+                        continue
+
+                    raise TaskClaimLostError("page-task failure could not be committed") from error
+
+            raise TaskClaimLostError("page-task failure could not be committed")
+
+        closed = await asyncio.to_thread(do_fail)
+
+        if closed and self.finalize is not None:
+            await self.finalize(archive_id)
+
     async def wait_for_auth(
         self,
         claim: TaskClaim,
@@ -530,7 +595,6 @@ class DynamoDBTaskRepository(TaskRepository):
                     () if links_written else links,
                     message_ids,
                     admitted,
-                    maximum,
                     auth_generation,
                     parent.depth,
                     now,

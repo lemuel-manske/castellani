@@ -40,6 +40,12 @@ TABLES: tuple[CreateTableInputTypeDef, ...] = (
         "AttributeDefinitions": [{"AttributeName": "host", "AttributeType": "S"}],
     },
     {
+        "TableName": "capture_dead_letters",
+        "BillingMode": "PAY_PER_REQUEST",
+        "KeySchema": [{"AttributeName": "messageId", "KeyType": "HASH"}],
+        "AttributeDefinitions": [{"AttributeName": "messageId", "AttributeType": "S"}],
+    },
+    {
         "TableName": "capture_runs",
         "BillingMode": "PAY_PER_REQUEST",
         "KeySchema": [{"AttributeName": "archiveId", "KeyType": "HASH"}],

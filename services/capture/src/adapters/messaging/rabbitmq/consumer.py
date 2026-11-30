@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
+from hashlib import sha256
 from typing import cast
 
 import aio_pika
@@ -11,6 +12,7 @@ from aio_pika.abc import (
     AbstractRobustConnection,
 )
 
+from application.capture.dead_letters import DeadLetterAccounting
 from contracts.envelope import Envelope
 from contracts.messages import (
     ARCHIVE_COMPENSATION_DECIDED_EVENT,
@@ -23,6 +25,10 @@ from contracts.messages import (
     StartCrawlPayload,
 )
 from contracts.validation import validate_message
+from domain.capture import (
+    REASON_INVALID_MESSAGE,
+    DeadLetter,
+)
 from ports.messaging import (
     ArchiveCompensationConsumer,
     ArchiveCompensationMessage,
@@ -62,14 +68,16 @@ class RabbitMQValidatedConsumer:
     def __init__(
         self,
         connection: AbstractRobustConnection,
-        queue_name: str,
+        accounting: DeadLetterAccounting,
         event: str,
+        queue_name: str,
         retry_queue: str,
     ) -> None:
         self.connection = connection
         self.queue_name = queue_name
         self.event = event
         self.retry_queue = retry_queue
+        self.accounting = accounting
 
         self._stopping = asyncio.Event()
         self._deliveries: asyncio.Queue[ValidatedDelivery | None] | None = None
@@ -95,8 +103,14 @@ class RabbitMQValidatedConsumer:
             envelope = validate_message(message.body, self.event)
 
             if envelope is None:
-                await publish_dead_letter(channel, message)
-                await message.ack()
+                letter = dead_letter_from_invalid_message(message)
+
+                try:
+                    await self.accounting.account(letter)
+                    await publish_dead_letter(channel, message)
+                    await message.ack()
+                except Exception:
+                    await message.reject(requeue=True)
 
                 return
 
@@ -144,15 +158,21 @@ class RabbitMQPageTaskMessage(PageTaskMessage):
         self,
         message: AbstractIncomingMessage,
         channel: AbstractChannel,
-        archive_id: str,
-        url_key: str,
+        envelope: Envelope[CapturePagePayload],
+        accounting: DeadLetterAccounting,
         retry_exhausted: bool,
     ) -> None:
+        payload = envelope["payload"]
+
         self._message = message
         self._channel = channel
+        self._accounting = accounting
 
-        self.archive_id = archive_id
-        self.url_key = url_key
+        self.archive_id = payload["archiveId"]
+        self.url_key = payload["urlKey"]
+        self.message_id = envelope["messageId"]
+        self.message_type = envelope["type"]
+        self.correlation_id = envelope["correlationId"]
         self.retry_exhausted = retry_exhausted
 
     async def ack(self) -> None:
@@ -161,21 +181,38 @@ class RabbitMQPageTaskMessage(PageTaskMessage):
     async def reject(self) -> None:
         await self._message.reject(requeue=False)
 
-    async def dead_letter(self) -> None:
-        await publish_dead_letter(self._channel, self._message)
+    async def dead_letter(self, reason_code: str) -> None:
+        letter = DeadLetter(
+            message_id=self.message_id,
+            message_type=self.message_type,
+            reason_code=reason_code,
+            correlation_id=self.correlation_id,
+            archive_id=self.archive_id,
+            resource_id=self.url_key,
+        )
 
-        await self._message.ack()
+        try:
+            await self._accounting.account(letter)
+            await publish_dead_letter(self._channel, self._message)
+            await self._message.ack()
+        except Exception:
+            await self._message.reject(requeue=True)
 
 
 class RabbitMQPageTaskConsumer(PageTaskConsumer):
     """Consumes validated CapturePage envelopes from the provisioned queue."""
 
-    def __init__(self, connection: AbstractRobustConnection) -> None:
+    def __init__(
+        self,
+        connection: AbstractRobustConnection,
+        accounting: DeadLetterAccounting,
+    ) -> None:
         self.source = RabbitMQValidatedConsumer(
             connection=connection,
             queue_name=CAPTURE_PAGE_QUEUE,
             event=CAPTURE_PAGE_EVENT,
             retry_queue=CAPTURE_PAGE_RETRY_QUEUE,
+            accounting=accounting,
         )
 
     async def messages(
@@ -183,13 +220,11 @@ class RabbitMQPageTaskConsumer(PageTaskConsumer):
         ready: asyncio.Event | None = None,
     ) -> AsyncGenerator[RabbitMQPageTaskMessage]:
         async for delivery in self.source.deliveries(ready=ready):
-            payload = cast(CapturePagePayload, delivery.envelope["payload"])
-
             yield RabbitMQPageTaskMessage(
                 message=delivery.message,
                 channel=delivery.channel,
-                archive_id=payload["archiveId"],
-                url_key=payload["urlKey"],
+                envelope=cast(Envelope[CapturePagePayload], delivery.envelope),
+                accounting=self.source.accounting,
                 retry_exhausted=delivery.retry_exhausted,
             )
 
@@ -204,11 +239,15 @@ class RabbitMQStartCrawlMessage(StartCrawlMessage):
         self,
         message: AbstractIncomingMessage,
         channel: AbstractChannel,
-        payload: StartCrawlPayload,
+        envelope: Envelope[StartCrawlPayload],
+        accounting: DeadLetterAccounting,
         retry_exhausted: bool,
     ) -> None:
+        payload = envelope["payload"]
+
         self._message = message
         self._channel = channel
+        self._accounting = accounting
 
         self.archive_id = payload["archiveId"]
         self.seed_url = payload["seedUrl"]
@@ -218,6 +257,9 @@ class RabbitMQStartCrawlMessage(StartCrawlMessage):
         self.allowed_origins = tuple(payload.get("allowedOrigins", []))
         self.auth_generation = payload.get("authGeneration")
         self.normalizer_version = payload.get("normalizerVersion")
+        self.message_id = envelope["messageId"]
+        self.message_type = envelope["type"]
+        self.correlation_id = envelope["correlationId"]
 
         self.retry_exhausted = retry_exhausted
 
@@ -227,21 +269,37 @@ class RabbitMQStartCrawlMessage(StartCrawlMessage):
     async def reject(self) -> None:
         await self._message.reject(requeue=False)
 
-    async def dead_letter(self) -> None:
-        await publish_dead_letter(self._channel, self._message)
+    async def dead_letter(self, reason_code: str) -> None:
+        letter = DeadLetter(
+            message_id=self.message_id,
+            message_type=self.message_type,
+            reason_code=reason_code,
+            correlation_id=self.correlation_id,
+            archive_id=self.archive_id,
+        )
 
-        await self._message.ack()
+        try:
+            await self._accounting.account(letter)
+            await publish_dead_letter(self._channel, self._message)
+            await self._message.ack()
+        except Exception:
+            await self._message.reject(requeue=True)
 
 
 class RabbitMQStartCrawlConsumer(StartCrawlConsumer):
     """Consumes validated StartCrawl envelopes from the provisioned queue."""
 
-    def __init__(self, connection: AbstractRobustConnection) -> None:
+    def __init__(
+        self,
+        connection: AbstractRobustConnection,
+        accounting: DeadLetterAccounting,
+    ) -> None:
         self.source = RabbitMQValidatedConsumer(
             connection=connection,
             queue_name=START_CRAWL_QUEUE,
             event=START_CRAWL_EVENT,
             retry_queue=START_CRAWL_RETRY_QUEUE,
+            accounting=accounting,
         )
 
     async def messages(
@@ -249,12 +307,11 @@ class RabbitMQStartCrawlConsumer(StartCrawlConsumer):
         ready: asyncio.Event | None = None,
     ) -> AsyncGenerator[RabbitMQStartCrawlMessage]:
         async for delivery in self.source.deliveries(ready=ready):
-            payload = cast(StartCrawlPayload, delivery.envelope["payload"])
-
             yield RabbitMQStartCrawlMessage(
                 message=delivery.message,
                 channel=delivery.channel,
-                payload=payload,
+                envelope=cast(Envelope[StartCrawlPayload], delivery.envelope),
+                accounting=self.source.accounting,
                 retry_exhausted=delivery.retry_exhausted,
             )
 
@@ -270,18 +327,22 @@ class RabbitMQPublicationDecisionMessage(ArchivePublicationMessage):
         message: AbstractIncomingMessage,
         channel: AbstractChannel,
         envelope: ArchivePublicationDecidedEnvelope,
+        accounting: DeadLetterAccounting,
         retry_exhausted: bool,
     ) -> None:
         payload = envelope["payload"]
 
         self._message = message
         self._channel = channel
+        self._accounting = accounting
 
         self.archive_id = payload["archiveId"]
         self.correlation_id = envelope["correlationId"]
         self.decision_version = payload["decisionVersion"]
         self.package_digest = payload["packageDigest"]
         self.occurred_at = envelope["occurredAt"]
+        self.message_id = envelope["messageId"]
+        self.message_type = envelope["type"]
         self.retry_exhausted = retry_exhausted
 
     async def ack(self) -> None:
@@ -290,21 +351,37 @@ class RabbitMQPublicationDecisionMessage(ArchivePublicationMessage):
     async def reject(self) -> None:
         await self._message.reject(requeue=False)
 
-    async def dead_letter(self) -> None:
-        await publish_dead_letter(self._channel, self._message)
+    async def dead_letter(self, reason_code: str) -> None:
+        letter = DeadLetter(
+            message_id=self.message_id,
+            message_type=self.message_type,
+            reason_code=reason_code,
+            correlation_id=self.correlation_id,
+            archive_id=self.archive_id,
+        )
 
-        await self._message.ack()
+        try:
+            await self._accounting.account(letter)
+            await publish_dead_letter(self._channel, self._message)
+            await self._message.ack()
+        except Exception:
+            await self._message.reject(requeue=True)
 
 
 class RabbitMQPublicationDecisionConsumer(ArchivePublicationConsumer):
     """Consumes validated publication decisions from Capture's private queue."""
 
-    def __init__(self, connection: AbstractRobustConnection) -> None:
+    def __init__(
+        self,
+        connection: AbstractRobustConnection,
+        accounting: DeadLetterAccounting,
+    ) -> None:
         self.source = RabbitMQValidatedConsumer(
             connection=connection,
             queue_name=CAPTURE_PUBLICATION_QUEUE,
             event=ARCHIVE_PUBLICATION_DECIDED_EVENT,
             retry_queue=CAPTURE_PUBLICATION_RETRY_QUEUE,
+            accounting=accounting,
         )
 
     async def messages(
@@ -316,6 +393,7 @@ class RabbitMQPublicationDecisionConsumer(ArchivePublicationConsumer):
                 message=delivery.message,
                 channel=delivery.channel,
                 envelope=cast(ArchivePublicationDecidedEnvelope, delivery.envelope),
+                accounting=self.source.accounting,
                 retry_exhausted=delivery.retry_exhausted,
             )
 
@@ -331,18 +409,22 @@ class RabbitMQCompensationDecisionMessage(ArchiveCompensationMessage):
         message: AbstractIncomingMessage,
         channel: AbstractChannel,
         envelope: ArchiveCompensationDecidedEnvelope,
+        accounting: DeadLetterAccounting,
         retry_exhausted: bool,
     ) -> None:
         payload = envelope["payload"]
 
         self._message = message
         self._channel = channel
+        self._accounting = accounting
 
         self.archive_id = payload["archiveId"]
         self.correlation_id = envelope["correlationId"]
         self.decision_version = payload["decisionVersion"]
         self.reason_code = payload["reasonCode"]
         self.occurred_at = envelope["occurredAt"]
+        self.message_id = envelope["messageId"]
+        self.message_type = envelope["type"]
         self.retry_exhausted = retry_exhausted
 
     async def ack(self) -> None:
@@ -351,21 +433,37 @@ class RabbitMQCompensationDecisionMessage(ArchiveCompensationMessage):
     async def reject(self) -> None:
         await self._message.reject(requeue=False)
 
-    async def dead_letter(self) -> None:
-        await publish_dead_letter(self._channel, self._message)
+    async def dead_letter(self, reason_code: str) -> None:
+        letter = DeadLetter(
+            message_id=self.message_id,
+            message_type=self.message_type,
+            reason_code=reason_code,
+            correlation_id=self.correlation_id,
+            archive_id=self.archive_id,
+        )
 
-        await self._message.ack()
+        try:
+            await self._accounting.account(letter)
+            await publish_dead_letter(self._channel, self._message)
+            await self._message.ack()
+        except Exception:
+            await self._message.reject(requeue=True)
 
 
 class RabbitMQCompensationDecisionConsumer(ArchiveCompensationConsumer):
     """Consumes validated compensation decisions from Capture's private queue."""
 
-    def __init__(self, connection: AbstractRobustConnection) -> None:
+    def __init__(
+        self,
+        connection: AbstractRobustConnection,
+        accounting: DeadLetterAccounting,
+    ) -> None:
         self.source = RabbitMQValidatedConsumer(
             connection=connection,
             queue_name=CAPTURE_COMPENSATION_QUEUE,
             event=ARCHIVE_COMPENSATION_DECIDED_EVENT,
             retry_queue=CAPTURE_COMPENSATION_RETRY_QUEUE,
+            accounting=accounting,
         )
 
     async def messages(
@@ -377,11 +475,30 @@ class RabbitMQCompensationDecisionConsumer(ArchiveCompensationConsumer):
                 message=delivery.message,
                 channel=delivery.channel,
                 envelope=cast(ArchiveCompensationDecidedEnvelope, delivery.envelope),
+                accounting=self.source.accounting,
                 retry_exhausted=delivery.retry_exhausted,
             )
 
     def stop(self) -> None:
         self.source.stop()
+
+
+def dead_letter_from_invalid_message(message: AbstractIncomingMessage) -> DeadLetter:
+    info = message.info()
+    message_id = info.get("message_id")
+
+    if not isinstance(message_id, str) or not message_id:
+        message_id = sha256(message.body).hexdigest()
+
+    message_type = info.get("type")
+    correlation_id = info.get("correlation_id")
+
+    return DeadLetter(
+        message_id=message_id,
+        message_type=message_type if isinstance(message_type, str) else "UNKNOWN",
+        reason_code=REASON_INVALID_MESSAGE,
+        correlation_id=correlation_id if isinstance(correlation_id, str) else None,
+    )
 
 
 def retry_count(

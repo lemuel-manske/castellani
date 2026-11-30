@@ -642,7 +642,11 @@ func TestCoordinator_ExposesSearchIndexingFailureReasonsSeparatelyFromCapture(t 
 			httpx.HeaderIdempotencyKey: "archive-key-0006",
 		},
 	)
-	require.Equal(t, http.StatusAccepted, response.Status)
+	require.Equal(
+		t,
+		http.StatusAccepted,
+		response.Status,
+	)
 
 	var accepted archiveapi.AcceptedResponse
 	require.NoError(t, json.Unmarshal([]byte(response.Body), &accepted))
@@ -715,9 +719,29 @@ func TestCoordinator_ExposesSearchIndexingFailureReasonsSeparatelyFromCapture(t 
 		[]string{"INDEXING_ATTEMPTS_EXHAUSTED"},
 		status.Search.FailureReasons,
 	)
-	assert.Equal(t, domain.SearchIndexing, status.Search.Status)
-	assert.Equal(t, 1, status.Search.Indexed)
-	assert.Equal(t, 2, status.Search.Expected)
-	assert.Equal(t, 0, status.Capture.Failed)
-	assert.Equal(t, domain.StatusFinalizing, status.Status)
+	assert.Equal(
+		t,
+		domain.SearchIndexing,
+		status.Search.Status,
+	)
+	assert.Equal(
+		t,
+		1,
+		status.Search.Indexed,
+	)
+	assert.Equal(
+		t,
+		2,
+		status.Search.Expected,
+	)
+	assert.Equal(
+		t,
+		0,
+		status.Capture.Failed,
+	)
+	assert.Equal(
+		t,
+		domain.StatusFinalizing,
+		status.Status,
+	)
 }

@@ -1,16 +1,21 @@
 import type { ConfirmChannel, ConsumeMessage } from "amqplib";
 
 import {
+  DEAD_LETTER_OWNER,
+  DEAD_LETTER_REASON_CODE,
   PAGE_CAPTURE_STATUS,
   PAGE_CAPTURED_EVENT,
 } from "../../../domain/index.js";
 
+import type { DeadLetterInput } from "../../../application/accountForDeadLetter.js";
 import type {
   PageCapturedEvent,
   PageCapturedResult,
 } from "../../../application/types.js";
 
 import { validateMessage } from "../../../contracts.js";
+
+import { deadLetterInput } from "./deadLetterInput.js";
 
 import { PAGE_CAPTURED_TOPOLOGY } from "../../../topology/messaging.js";
 
@@ -90,6 +95,7 @@ async function handlePageCapturedMessage(
   channel: ConfirmChannel,
   message: ConsumeMessage | null,
   handle: (event: PageCapturedEvent) => Promise<PageCapturedResult>,
+  accountForDeadLetter: (input: DeadLetterInput) => Promise<void>,
 ): Promise<void> {
   if (message === null) {
     return;
@@ -101,6 +107,17 @@ async function handlePageCapturedMessage(
 
   if (event === null || retries >= MAX_DELIVERY_RETRIES) {
     try {
+      await accountForDeadLetter(
+        deadLetterInput(
+          message,
+          event === null
+            ? DEAD_LETTER_REASON_CODE.INVALID_MESSAGE
+            : DEAD_LETTER_REASON_CODE.RETRIES_EXHAUSTED,
+          event === null ? DEAD_LETTER_OWNER.NONE : DEAD_LETTER_OWNER.INDEXING,
+          event ?? undefined,
+        ),
+      );
+
       await publishDeadLetter(channel, message);
 
       channel.ack(message);
@@ -129,11 +146,17 @@ async function handlePageCapturedMessage(
 async function startPageCapturedConsumer(
   channel: ConfirmChannel,
   handle: (event: PageCapturedEvent) => Promise<PageCapturedResult>,
+  accountForDeadLetter: (input: DeadLetterInput) => Promise<void>,
 ): Promise<void> {
   await channel.prefetch(1);
 
   await channel.consume(PAGE_CAPTURED_TOPOLOGY.queue, (message) => {
-    void handlePageCapturedMessage(channel, message, handle);
+    void handlePageCapturedMessage(
+      channel,
+      message,
+      handle,
+      accountForDeadLetter,
+    );
   });
 }
 

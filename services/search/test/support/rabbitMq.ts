@@ -10,6 +10,7 @@ import {
 import { startPageCapturedConsumer } from "../../src/adapters/messaging/rabbitmq/pageCapturedConsumer.js";
 import { startPublicationConsumer } from "../../src/adapters/messaging/rabbitmq/publicationConsumer.js";
 
+import type { DeadLetterInput } from "../../src/application/accountForDeadLetter.js";
 import type {
   PageCapturedEvent,
   PageCapturedResult,
@@ -54,6 +55,7 @@ function createRabbitMqTestSupport(settings: SearchSettings) {
     async setup(
       handleCapture: (event: PageCapturedEvent) => Promise<PageCapturedResult>,
       handlePublication: (event: PublicationEvent) => Promise<void>,
+      accountForDeadLetter: (input: DeadLetterInput) => Promise<void>,
     ): Promise<void> {
       connection = await amqp.connect(settings.rabbitmqUrl);
 
@@ -61,11 +63,16 @@ function createRabbitMqTestSupport(settings: SearchSettings) {
       publicationConsumerChannel = await connection.createConfirmChannel();
       publisherChannel = await connection.createConfirmChannel();
 
-      await startPageCapturedConsumer(consumerChannel, handleCapture);
+      await startPageCapturedConsumer(
+        consumerChannel,
+        handleCapture,
+        accountForDeadLetter,
+      );
 
       await startPublicationConsumer(
         publicationConsumerChannel,
         handlePublication,
+        accountForDeadLetter,
       );
 
       await consumerChannel.consume(

@@ -1,6 +1,8 @@
 import asyncio
 
 from domain.capture import (
+    REASON_INVALID_DECISION,
+    REASON_RETRIES_EXHAUSTED,
     CompensationDecision,
     InvalidArchiveDecision,
     PublicationDecision,
@@ -58,7 +60,11 @@ class ArchiveDecisionProcessor:
 
     async def process_publication(self, message: ArchivePublicationMessage) -> None:
         if message.retry_exhausted or message.correlation_id != message.archive_id:
-            await message.dead_letter()
+            reason = (
+                REASON_RETRIES_EXHAUSTED if message.retry_exhausted else REASON_INVALID_DECISION
+            )
+
+            await message.dead_letter(reason)
 
             return
 
@@ -73,7 +79,7 @@ class ArchiveDecisionProcessor:
         try:
             await self.repository.accept_publication(decision)
         except InvalidArchiveDecision:
-            await message.dead_letter()
+            await message.dead_letter(REASON_INVALID_DECISION)
         except Exception:
             await message.reject()
         else:
@@ -81,7 +87,11 @@ class ArchiveDecisionProcessor:
 
     async def process_compensation(self, message: ArchiveCompensationMessage) -> None:
         if message.retry_exhausted or message.correlation_id != message.archive_id:
-            await message.dead_letter()
+            reason = (
+                REASON_RETRIES_EXHAUSTED if message.retry_exhausted else REASON_INVALID_DECISION
+            )
+
+            await message.dead_letter(reason)
 
             return
 
@@ -96,7 +106,7 @@ class ArchiveDecisionProcessor:
         try:
             await self.repository.begin_compensation(decision)
         except InvalidArchiveDecision:
-            await message.dead_letter()
+            await message.dead_letter(REASON_INVALID_DECISION)
 
             return
         except Exception:
@@ -108,7 +118,7 @@ class ArchiveDecisionProcessor:
             await self.artifacts.delete_archive_objects(decision.archive_id)
             await self.repository.complete_compensation(decision)
         except InvalidArchiveDecision:
-            await message.dead_letter()
+            await message.dead_letter(REASON_INVALID_DECISION)
         except Exception:
             await message.reject()
         else:

@@ -67,6 +67,12 @@ interface IndexingLedger {
     reasonCode?: string,
   ): Promise<void>;
 
+  recordDeadLetter(
+    archiveId: string,
+    snapshotId: string,
+    messageId: string,
+  ): Promise<void>;
+
   release(claim: SnapshotClaim, reason: string): Promise<void>;
 }
 

@@ -8,6 +8,7 @@ from domain.capture import (
     CaptureOutcome,
     CaptureReservation,
     CompensationDecision,
+    DeadLetter,
     ManifestFinalization,
     ManifestSource,
     OutboxMessage,
@@ -60,6 +61,19 @@ class HostRateLimiter(ABC):
 
     @abstractmethod
     async def wait(self, url: str, attempt_id: str) -> None: ...
+
+
+class DeadLetterLedger(ABC):
+    """Records unresolved operations before transport dead-lettering."""
+
+    @abstractmethod
+    async def record(self, letter: DeadLetter) -> None: ...
+
+    @abstractmethod
+    async def find(self, message_id: str) -> DeadLetter | None: ...
+
+    @abstractmethod
+    async def resolve(self, message_id: str) -> None: ...
 
 
 class AuthContextStore(ABC):
@@ -139,6 +153,15 @@ class TaskRepository(ABC):
 
     @abstractmethod
     async def fail(self, claim: TaskClaim, reason_code: str, message: str) -> None: ...
+
+    @abstractmethod
+    async def fail_pending(
+        self,
+        archive_id: str,
+        url_key: str,
+        reason_code: str,
+        message: str,
+    ) -> None: ...
 
     @abstractmethod
     async def wait_for_auth(

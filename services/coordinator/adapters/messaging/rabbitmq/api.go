@@ -1,7 +1,11 @@
 // Package rabbitmq implements the Coordinator's message transport.
 package rabbitmq
 
-import "github.com/lemuel-manske/castellani/services/coordinator/domain"
+import (
+	"context"
+
+	"github.com/lemuel-manske/castellani/services/coordinator/domain"
+)
 
 const (
 	HeaderAttempt = "x-coordinator-attempt"
@@ -17,9 +21,23 @@ var EventTypes = []string{
 	domain.EventSearchReady,
 }
 
+type RetryPublisher interface {
+	PublishRetry(
+		context.Context,
+		domain.Event,
+		[]byte,
+		int,
+	) error
+}
+
+type DeadLetterAccounting interface {
+	AccountDeadLetter(context.Context, domain.DeadLetter) error
+}
+
 type RabbitConsumer struct {
-	url       string
-	publisher *RabbitPublisher
+	url        string
+	publisher  RetryPublisher
+	accounting DeadLetterAccounting
 }
 
 type RabbitPublisher struct {
@@ -45,10 +63,15 @@ type InboundEnvelope struct {
 	} `json:"payload"`
 }
 
-func NewRabbitConsumer(url string, publisher *RabbitPublisher) *RabbitConsumer {
+func NewRabbitConsumer(
+	url string,
+	publisher RetryPublisher,
+	accounting DeadLetterAccounting,
+) *RabbitConsumer {
 	return &RabbitConsumer{
-		url:       url,
-		publisher: publisher,
+		url:        url,
+		publisher:  publisher,
+		accounting: accounting,
 	}
 }
 

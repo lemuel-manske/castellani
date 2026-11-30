@@ -5,17 +5,22 @@ import {
   ARCHIVE_PUBLICATION_DECIDED_EVENT,
   ARCHIVE_PUBLISHED_EVENT,
   CRAWL_COMPLETED_EVENT,
+  DEAD_LETTER_OWNER,
+  DEAD_LETTER_REASON_CODE,
   PublicationConflictError,
   type CompensationDecision,
   type CompletionCrawl,
   type PublicationIdentity,
 } from "../../../domain/index.js";
 
+import type { DeadLetterInput } from "../../../application/accountForDeadLetter.js";
 import type { PublicationEvent } from "../../../application/processPublicationEvent.js";
 
 import { validateMessage } from "../../../contracts.js";
 
 import { PUBLICATION_TOPOLOGY } from "../../../topology/messaging.js";
+
+import { deadLetterInput } from "./deadLetterInput.js";
 
 const MAX_DELIVERY_RETRIES = 5;
 
@@ -120,6 +125,7 @@ async function handleMessage(
   channel: ConfirmChannel,
   message: ConsumeMessage | null,
   handle: (event: PublicationEvent) => Promise<void>,
+  accountForDeadLetter: (input: DeadLetterInput) => Promise<void>,
 ): Promise<void> {
   if (message === null) return;
 
@@ -127,6 +133,19 @@ async function handleMessage(
 
   if (event === null || retryCount(message) >= MAX_DELIVERY_RETRIES) {
     try {
+      await accountForDeadLetter(
+        deadLetterInput(
+          message,
+          event === null
+            ? DEAD_LETTER_REASON_CODE.INVALID_MESSAGE
+            : DEAD_LETTER_REASON_CODE.RETRIES_EXHAUSTED,
+          event === null
+            ? DEAD_LETTER_OWNER.NONE
+            : DEAD_LETTER_OWNER.PUBLICATION,
+          event ?? undefined,
+        ),
+      );
+
       await publishDeadLetter(channel, message);
 
       channel.ack(message);
@@ -144,6 +163,15 @@ async function handleMessage(
   } catch (error) {
     if (error instanceof PublicationConflictError) {
       try {
+        await accountForDeadLetter(
+          deadLetterInput(
+            message,
+            DEAD_LETTER_REASON_CODE.PUBLICATION_CONFLICT,
+            DEAD_LETTER_OWNER.PUBLICATION,
+            event,
+          ),
+        );
+
         await publishDeadLetter(channel, message);
 
         channel.ack(message);
@@ -161,11 +189,12 @@ async function handleMessage(
 async function startPublicationConsumer(
   channel: ConfirmChannel,
   handle: (event: PublicationEvent) => Promise<void>,
+  accountForDeadLetter: (input: DeadLetterInput) => Promise<void>,
 ): Promise<void> {
   await channel.prefetch(1);
 
   await channel.consume(PUBLICATION_TOPOLOGY.queue, (message) => {
-    void handleMessage(channel, message, handle);
+    void handleMessage(channel, message, handle, accountForDeadLetter);
   });
 }
 

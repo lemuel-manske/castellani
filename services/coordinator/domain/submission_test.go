@@ -158,7 +158,11 @@ func TestSubmission_ValidateRejectsUnsupportedNormalizerVersion(t *testing.T) {
 
 	var actual ValidationError
 
-	require.ErrorAs(t, err, &actual)
+	require.ErrorAs(
+		t,
+		err,
+		&actual,
+	)
 
 	assert.Equal(
 		t,
@@ -194,5 +198,9 @@ func TestSubmission_FingerprintIncludesNormalizerVersion(t *testing.T) {
 	secondFingerprint, err := second.Fingerprint()
 	require.NoError(t, err)
 
-	assert.NotEqual(t, firstFingerprint, secondFingerprint)
+	assert.NotEqual(
+		t,
+		firstFingerprint,
+		secondFingerprint,
+	)
 }

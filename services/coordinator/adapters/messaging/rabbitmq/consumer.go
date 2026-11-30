@@ -67,71 +67,101 @@ func (c *RabbitConsumer) Consume(
 				return errors.New("coordinator consumer delivery stream closed")
 			}
 
-			event, decodeErr := eventFromMessage(delivery.Body)
-
-			if decodeErr != nil {
-				if err := delivery.Nack(false, false); err != nil {
-					return err
-				}
-
-				continue
-			}
-
-			err := handle(ctx, event)
-
-			if err == nil {
-				if ackErr := delivery.Ack(false); ackErr != nil {
-					return ackErr
-				}
-
-				continue
-			}
-
-			if errors.Is(err, domain.ErrInvalidEvent) {
-				if nackErr := delivery.Nack(false, false); nackErr != nil {
-					return nackErr
-				}
-
-				continue
-			}
-
-			attempts := messageAttempts(delivery.Headers)
-
-			if attempts >= maxDeliveryAttempts {
-				if nackErr := delivery.Nack(false, false); nackErr != nil {
-					return nackErr
-				}
-
-				continue
-			}
-
-			if retryErr := c.publisher.PublishRetry(
+			if err := c.handleDelivery(
 				ctx,
-				event,
-				delivery.Body,
-				attempts+1,
-			); retryErr != nil {
-				return fmt.Errorf("schedule retry: %w", retryErr)
-			}
-
-			if ackErr := delivery.Ack(false); ackErr != nil {
-				return ackErr
+				delivery,
+				handle,
+			); err != nil {
+				return err
 			}
 		}
 	}
 }
 
+func (c *RabbitConsumer) handleDelivery(
+	ctx context.Context,
+	delivery amqp.Delivery,
+	handle func(context.Context, domain.Event) error,
+) error {
+	event, decodeErr := eventFromMessage(delivery.Body)
+
+	if decodeErr != nil {
+		reasonCode := ReasonDecodeFailed
+
+		if errors.Is(decodeErr, domain.ErrInvalidEvent) {
+			reasonCode = ReasonInvalidEvent
+		}
+
+		return c.accountAndRouteDeadLetter(
+			ctx,
+			delivery,
+			deadLetterFromDelivery(delivery, reasonCode),
+		)
+	}
+
+	err := handle(ctx, event)
+
+	if errors.Is(err, domain.ErrInvalidEvent) {
+		return c.accountAndRouteDeadLetter(
+			ctx,
+			delivery,
+			deadLetterFromEvent(event, ReasonInvalidEvent),
+		)
+	}
+
+	if err == nil {
+		return delivery.Ack(false)
+	}
+
+	attempts := messageAttempts(delivery.Headers)
+
+	if attempts >= maxDeliveryAttempts {
+		return c.accountAndRouteDeadLetter(
+			ctx,
+			delivery,
+			deadLetterFromEvent(event, ReasonDeliveryAttemptsSpent),
+		)
+	}
+
+	if retryErr := c.publisher.PublishRetry(
+		ctx,
+		event,
+		delivery.Body,
+		attempts+1,
+	); retryErr != nil {
+		return fmt.Errorf("schedule retry: %w", retryErr)
+	}
+
+	return delivery.Ack(false)
+}
+
+func (c *RabbitConsumer) accountAndRouteDeadLetter(
+	ctx context.Context,
+	delivery amqp.Delivery,
+	deadLetter domain.DeadLetter,
+) error {
+	if err := c.accounting.AccountDeadLetter(ctx, deadLetter); err != nil {
+		return fmt.Errorf("account dead letter: %w", err)
+	}
+
+	return delivery.Nack(false, false)
+}
+
 func eventFromMessage(data []byte) (domain.Event, error) {
 	messageType, err := contracts.Validate(data)
 
-	if err != nil || !slices.Contains(EventTypes, messageType) {
-		return domain.Event{}, domain.ErrInvalidEvent
+	if err != nil {
+		return domain.Event{}, fmt.Errorf("validate event: %w", err)
+	}
+
+	if !slices.Contains(EventTypes, messageType) {
+		return domain.Event{}, fmt.Errorf("unsupported event type %q", messageType)
 	}
 
 	var wire InboundEnvelope
 
 	if err := json.Unmarshal(data, &wire); err != nil {
-		return domain.Event{}, domain.ErrInvalidEvent
+		return domain.Event{}, fmt.Errorf("decode event: %w", err)
 	}
 
 	if wire.CorrelationID != wire.Payload.ArchiveID {

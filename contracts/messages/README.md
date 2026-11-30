@@ -39,7 +39,7 @@ All broker messages validate against `../types/envelope.v1.schema.json` and thei
 
 Use one queue per logical consumer/consumer group where events require fan-out, and a competing consumer queue for Capture page tasks. In particular, `CrawlCompleted` and `ArchivePublished` must reach **both** Coordinator and Search using independently durable queues. A shared queue would split events between consumers and is incorrect. `ArchivePublicationDecided` and `ArchiveCompensationDecided` likewise fan out to Capture and Search. Queues are durable, messages persistent, manual-acknowledged; publisher confirms plus unroutable-message detection are required.
 
-Retries use bounded attempts and backoff, with failed poison messages routed to a DLQ. A transport DLQ does not by itself close a page task or compensate a SAGA; owner reconcilers must account for the outstanding work. Exchange/queue names, TTL defaults, and bindings are declared in [`infra/rabbitmq/definitions.json`](../../infra/rabbitmq/definitions.json).
+Retries use bounded attempts and backoff, with failed poison messages routed to a DLQ. A transport DLQ does not by itself close a page task or compensate a SAGA; owner services must durably account for the outstanding work before acknowledging a dead-lettered delivery. Exchange/queue names, TTL defaults, and bindings are declared in [`infra/rabbitmq/definitions.json`](../../infra/rabbitmq/definitions.json).
 
 ## Manifest and compatibility
 

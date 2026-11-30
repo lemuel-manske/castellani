@@ -156,7 +156,11 @@ func TestApply_AbortRequestedAfterPublicationIsIgnored(t *testing.T) {
 		event,
 	)
 
-	assert.Equal(t, archive, next)
+	assert.Equal(
+		t,
+		archive,
+		next,
+	)
 	assert.Nil(t, effects)
 }
 
@@ -1172,8 +1176,16 @@ func TestApply_SearchIndexingCompletedTracksFailureReasons(t *testing.T) {
 		[]string{"EMPTY_CONTENT", "INDEXING_ATTEMPTS_EXHAUSTED"},
 		next.Search.FailureReasons,
 	)
-	assert.Equal(t, SearchIndexing, next.Search.Status)
-	assert.Equal(t, StatusFinalizing, next.Status)
+	assert.Equal(
+		t,
+		SearchIndexing,
+		next.Search.Status,
+	)
+	assert.Equal(
+		t,
+		StatusFinalizing,
+		next.Status,
+	)
 	assert.Nil(t, effects)
 }
 
@@ -1205,7 +1217,11 @@ func TestApply_IndexingFailureReasonsDoNotChangeCaptureOutcome(t *testing.T) {
 		event,
 	)
 
-	assert.Equal(t, StatusCompleted, next.Status)
+	assert.Equal(
+		t,
+		StatusCompleted,
+		next.Status,
+	)
 	assert.Equal(
 		t,
 		[]string{"INDEXING_ATTEMPTS_EXHAUSTED"},

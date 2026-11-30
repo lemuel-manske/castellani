@@ -39,6 +39,13 @@ interface CompleteIndexingEntryInput {
   now: number;
 }
 
+interface RecordIndexingDeadLetterInput {
+  archiveId: string;
+  snapshotId: string;
+  messageId: string;
+  now: number;
+}
+
 interface ReleaseIndexingEntryInput {
   claim: SnapshotClaim;
   reason: string;
@@ -179,6 +186,68 @@ async function completeIndexingEntry(
   );
 }
 
+async function recordDeadLetterIndexingEntry(
+  client: DynamoDBDocumentClient,
+  input: RecordIndexingDeadLetterInput,
+): Promise<void> {
+  await client.send(
+    new UpdateCommand({
+      TableName: INDEXING_LEDGER,
+      Key: { snapshotId: input.snapshotId },
+      UpdateExpression:
+        "SET #archive = :archive, #state = :failed, #reason = :reason, #processed = list_append(if_not_exists(#processed, :empty), :messages), #updated = :now REMOVE #token, #lease",
+      ConditionExpression:
+        "(attribute_not_exists(#archive) OR #archive = :archive) AND (attribute_not_exists(#state) OR #state = :pending OR #state = :processing) AND (attribute_not_exists(#processed) OR NOT contains(#processed, :message))",
+      ExpressionAttributeNames: {
+        "#archive": "archiveId",
+        "#state": "state",
+        "#reason": "reasonCode",
+        "#processed": "processedMessageIds",
+        "#updated": "updatedAt",
+        "#token": "claimToken",
+        "#lease": "leaseUntil",
+      },
+      ExpressionAttributeValues: {
+        ":archive": input.archiveId,
+        ":pending": INDEXING_OUTCOME.PENDING,
+        ":processing": INDEXING_OUTCOME.PROCESSING,
+        ":failed": INDEXING_OUTCOME.FAILED,
+        ":reason": INDEXING_REASON_CODE.DEAD_LETTERED,
+        ":empty": [],
+        ":messages": [input.messageId],
+        ":message": input.messageId,
+        ":now": input.now,
+      },
+    }),
+  );
+}
+
+async function markDeadLetterProcessedIndexingEntry(
+  client: DynamoDBDocumentClient,
+  input: RecordIndexingDeadLetterInput,
+): Promise<void> {
+  await client.send(
+    new UpdateCommand({
+      TableName: INDEXING_LEDGER,
+      Key: { snapshotId: input.snapshotId },
+      UpdateExpression:
+        "SET #processed = list_append(if_not_exists(#processed, :empty), :messages)",
+      ConditionExpression:
+        "#archive = :archive AND (attribute_not_exists(#processed) OR NOT contains(#processed, :message))",
+      ExpressionAttributeNames: {
+        "#archive": "archiveId",
+        "#processed": "processedMessageIds",
+      },
+      ExpressionAttributeValues: {
+        ":archive": input.archiveId,
+        ":empty": [],
+        ":messages": [input.messageId],
+        ":message": input.messageId,
+      },
+    }),
+  );
+}
+
 async function releaseIndexingEntry(
   client: DynamoDBDocumentClient,
   input: ReleaseIndexingEntryInput,
@@ -216,5 +285,7 @@ export {
   completeIndexingEntry,
   exhaustIndexingEntry,
   getIndexingEntry,
+  markDeadLetterProcessedIndexingEntry,
+  recordDeadLetterIndexingEntry,
   releaseIndexingEntry,
 };

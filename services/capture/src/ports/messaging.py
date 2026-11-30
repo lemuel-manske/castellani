@@ -12,13 +12,16 @@ class MessagePublisher(ABC):
 class PageTaskMessage(Protocol):
     archive_id: str
     url_key: str
+    message_id: str
+    message_type: str
+    correlation_id: str | None
     retry_exhausted: bool
 
     async def ack(self) -> None: ...
 
     async def reject(self) -> None: ...
 
-    async def dead_letter(self) -> None: ...
+    async def dead_letter(self, reason_code: str) -> None: ...
 
 
 class PageTaskConsumer(ABC):
@@ -34,6 +37,9 @@ class PageTaskConsumer(ABC):
 
 class StartCrawlMessage(Protocol):
     archive_id: str
+    message_id: str
+    message_type: str
+    correlation_id: str | None
     seed_url: str
     max_depth: int
     max_pages: int
@@ -47,7 +53,7 @@ class StartCrawlMessage(Protocol):
 
     async def reject(self) -> None: ...
 
-    async def dead_letter(self) -> None: ...
+    async def dead_letter(self, reason_code: str) -> None: ...
 
 
 class StartCrawlConsumer(ABC):
@@ -67,13 +73,15 @@ class ArchivePublicationMessage(Protocol):
     decision_version: int
     package_digest: str
     occurred_at: str
+    message_id: str
+    message_type: str
     retry_exhausted: bool
 
     async def ack(self) -> None: ...
 
     async def reject(self) -> None: ...
 
-    async def dead_letter(self) -> None: ...
+    async def dead_letter(self, reason_code: str) -> None: ...
 
 
 class ArchivePublicationConsumer(ABC):
@@ -93,13 +101,15 @@ class ArchiveCompensationMessage(Protocol):
     decision_version: int
     reason_code: str
     occurred_at: str
+    message_id: str
+    message_type: str
     retry_exhausted: bool
 
     async def ack(self) -> None: ...
 
     async def reject(self) -> None: ...
 
-    async def dead_letter(self) -> None: ...
+    async def dead_letter(self, reason_code: str) -> None: ...
 
 
 class ArchiveCompensationConsumer(ABC):

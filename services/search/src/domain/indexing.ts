@@ -22,6 +22,7 @@ const PAGE_CAPTURE_STATUS = {
 
 const INDEXING_REASON_CODE = {
   ATTEMPTS_EXHAUSTED: "INDEXING_ATTEMPTS_EXHAUSTED",
+  DEAD_LETTERED: "DEAD_LETTERED",
 } as const;
 
 type IndexingOutcome = (typeof INDEXING_OUTCOME)[keyof typeof INDEXING_OUTCOME];
@@ -185,6 +186,7 @@ export {
   INDEXING_REASON_CODE,
   PAGE_CAPTURE_STATUS,
   canExposeSnapshot,
+  isTerminalIndexingOutcome,
   reconcileManifest,
 };
 

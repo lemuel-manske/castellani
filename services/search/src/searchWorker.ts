@@ -5,6 +5,7 @@ import { startPublicationConsumer } from "./adapters/messaging/rabbitmq/publicat
 
 import { isAborted, delay } from "./utils/index.js";
 
+import type { DeadLetterInput } from "./application/accountForDeadLetter.js";
 import type {
   PageCapturedEvent,
   PageCapturedResult,
@@ -14,6 +15,7 @@ import type {
 interface SearchWorkerHandlers {
   pageCaptured(event: PageCapturedEvent): Promise<PageCapturedResult>;
   publicationEvent(event: PublicationEvent): Promise<void>;
+  deadLetter(input: DeadLetterInput): Promise<void>;
 }
 
 interface SearchWorkerSettings {
@@ -56,12 +58,16 @@ class SearchWorker {
           break;
         }
 
-        await startPageCapturedConsumer(pageCapturedChannel, (event) =>
-          this.handlers.pageCaptured(event),
+        await startPageCapturedConsumer(
+          pageCapturedChannel,
+          (event) => this.handlers.pageCaptured(event),
+          (input) => this.handlers.deadLetter(input),
         );
 
-        await startPublicationConsumer(publicationChannel, (event) =>
-          this.handlers.publicationEvent(event),
+        await startPublicationConsumer(
+          publicationChannel,
+          (event) => this.handlers.publicationEvent(event),
+          (input) => this.handlers.deadLetter(input),
         );
 
         await this.waitForConnectionOrShutdown(connection, signal);
