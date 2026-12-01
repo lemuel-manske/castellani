@@ -16,18 +16,34 @@ def create_wacz(war_files: Sequence[Path], output: Path) -> None:
     if not war_files:
         raise ValueError("a WACZ requires at least one WARC file")
 
-    status = run(
-        [
-            "create",
-            "--output",
-            str(output),
-            "--detect-pages",
-            *(str(path) for path in war_files),
-        ]
-    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temp_output = output.with_name(f".{output.name}.tmp")
 
-    if status != 0 or not output.is_file():
-        raise RuntimeError("WACZ creation failed")
+    if temp_output.exists():
+        temp_output.unlink()
+
+    try:
+        status = run(
+            [
+                "create",
+                "--output",
+                str(temp_output),
+                "--detect-pages",
+                *(str(path) for path in war_files),
+            ]
+        )
+
+        if status != 0 or not temp_output.is_file():
+            raise RuntimeError("WACZ creation failed")
+
+        temp_output.replace(output)
+    except RuntimeError:
+        raise
+    except Exception as exc:
+        raise RuntimeError("WACZ creation failed") from exc
+    finally:
+        if temp_output.exists():
+            temp_output.unlink()
 
 
 def validate_wacz(path: Path, expected_archives: Sequence[str]) -> None:

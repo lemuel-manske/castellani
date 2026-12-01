@@ -1,22 +1,15 @@
 import asyncio
+import shutil
 from pathlib import Path
+from zipfile import ZipFile
 
 import httpx
 import pytest
 from support.io import read_gzip_files
-from support.recording import DOWNLOAD, PDF, LocalSite, replay_page
+from support.recording import PDF, PUBLIC_DOWNLOAD, LocalSite, capture_local_page, replay_page
 
-from crawler.page import capture_page
 from crawler.recording import PyWBReplayServer
-from crawler.results import BrowserCaptureResult, CaptureLimits
-
-
-async def capture_local_page(url: str, output_dir: Path) -> BrowserCaptureResult:
-    return await capture_page(
-        url,
-        output_dir,
-        limits=CaptureLimits(allow_private_networks=True),
-    )
+from crawler.wacz import create_wacz, validate_wacz
 
 
 @pytest.mark.integration
@@ -55,7 +48,7 @@ async def test_replay_serves_downloaded_resource(
 
     replay = await replay_page(tmp_path, tmp_path / "replay", capture.final_url)
 
-    assert replay.download_content == DOWNLOAD
+    assert replay.download_content == PUBLIC_DOWNLOAD
 
 
 @pytest.mark.integration
@@ -137,7 +130,7 @@ async def test_replay_serves_direct_download(
             response = await client.get(replay_server.replay_url(capture.final_url))
 
         assert response.status_code == 200
-        assert response.content == DOWNLOAD.encode()
+        assert response.content == PUBLIC_DOWNLOAD.encode()
     finally:
         await replay_server.stop()
 
@@ -163,3 +156,93 @@ async def test_replay_serves_direct_pdf(
         assert response.headers["content-type"].startswith("application/pdf")
     finally:
         await replay_server.stop()
+
+
+@pytest.mark.integration
+async def test_replay_serves_authenticated_capture_offline(
+    authenticated_local_site: LocalSite,
+    tmp_path: Path,
+) -> None:
+    await capture_local_page(
+        f"{authenticated_local_site.base_url}/login",
+        tmp_path / "login",
+    )
+
+    capture = await capture_local_page(
+        f"{authenticated_local_site.base_url}/private",
+        tmp_path / "private",
+        storage_state={
+            "cookies": [
+                {
+                    "name": "session",
+                    "value": "ok",
+                    "domain": "127.0.0.1",
+                    "path": "/",
+                }
+            ],
+            "origins": [],
+        },
+    )
+    authenticated_local_site.stop()
+
+    from crawler.results import BrowserCaptureResult
+    assert isinstance(capture, BrowserCaptureResult)
+
+    replay = await replay_page(
+        tmp_path / "private",
+        tmp_path / "private-replay",
+        capture.final_url,
+        expected_download="private-archive-download-payload",
+        expected_state="private-rendered",
+    )
+
+    assert replay.status_code == 200
+    assert replay.page_title == "Private authenticated page"
+    assert replay.page_state == "private-rendered"
+    assert replay.download_content == "private-archive-download-payload"
+
+
+@pytest.mark.integration
+async def test_wacz_can_be_replayed_offline_without_original_site(
+    local_site: LocalSite,
+    tmp_path: Path,
+) -> None:
+    capture = await capture_local_page(f"{local_site.base_url}/start", tmp_path / "capture")
+    local_site.stop()
+
+    package = tmp_path / "archive.wacz"
+
+    create_wacz(list(capture.warc_files), package)
+    validate_wacz(package, [path.name for path in capture.warc_files])
+
+    extracted = tmp_path / "extracted"
+    with ZipFile(package) as archive:
+        for name in archive.namelist():
+            if name.startswith("archive/") and name.endswith(".warc.gz"):
+                archive.extract(name, extracted)
+
+    replay_capture_dir = tmp_path / "replay-capture"
+    archive_dir = replay_capture_dir / "collections" / "capture" / "archive"
+    archive_dir.mkdir(parents=True)
+    (replay_capture_dir / "collections" / "capture" / "indexes").mkdir(parents=True)
+
+    await (
+        await asyncio.create_subprocess_exec(
+            "wb-manager",
+            "init",
+            "capture",
+            cwd=replay_capture_dir,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+    ).wait()
+
+    for index, warc in enumerate(sorted((extracted / "archive").glob("*.warc.gz"))):
+        shutil.copy2(warc, archive_dir / f"capture-{index}.warc.gz")
+
+    replay = await replay_page(replay_capture_dir, tmp_path / "replay", capture.final_url)
+
+    assert replay.status_code == 200
+    assert replay.page_title == "Recorder acceptance page"
+    assert replay.page_state == "rendered"
+    assert replay.download_content == PUBLIC_DOWNLOAD

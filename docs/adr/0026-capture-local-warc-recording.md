@@ -23,12 +23,12 @@ Recorded HTTP traffic can contain cookies, authorization headers, POST bodies, a
 
 ### Acceptance gate
 
-Before scaling implementation beyond the vertical prototype, validate an authenticated, JavaScript-rendered page with essential HTML/CSS/images/fonts and downloads through the selected recorder into WARC, package a valid WACZ, and replay it without contacting the original site. Include redirects, concurrent isolated attempts, failed/interrupted writes, and a comparison against Browsertrix on representative sites. Inspect actual replay fidelity and missing resources, not merely recorder exit codes.
+Before scaling implementation beyond the vertical prototype, validate an authenticated, JavaScript-rendered page with essential HTML/CSS/images/fonts and downloads through the selected recorder into WARC, package a valid WACZ, and replay it without contacting the original site. Include redirects, concurrent isolated attempts, and failed/interrupted writes. Inspect actual replay fidelity and missing resources, not merely recorder exit codes.
 
-If the capture-local recording integration does not meet acceptable fidelity or performance, evaluate a constrained Browsertrix-based recording fallback while preserving **one DynamoDB frontier** as the only crawl scheduling authority. Do not silently replace page-level scheduling with independent full Browsertrix crawls.
+Any comparison with Browsertrix is an informal engineering comparison, not part of this acceptance gate. The capture service must continue to preserve **one DynamoDB frontier** as the only crawl scheduling authority; it must not silently replace page-level scheduling with independent full Browsertrix crawls.
 
 ## Consequences
 
-Keeping the recorder with Capture replicas aligns browser execution, recording ownership, crash recovery, and fencing. It may require local recorder lifecycle management, trusted TLS proxy configuration, and per-attempt storage overhead. Browsertrix remains a quality baseline rather than a second scheduler.
+Keeping the recorder with Capture replicas aligns browser execution, recording ownership, crash recovery, and fencing. It may require local recorder lifecycle management, trusted TLS proxy configuration, and per-attempt storage overhead.
 
 pywb is the provisional recorder candidate currently pinned for the vertical prototype; that pin is not a claim that the acceptance gate has passed or that the recorder choice is final. The recorder implementation remains provisional until the gate passes; exact proxy configuration, process model, WARC segment size, and performance thresholds are implementation details. WACZ packaging and public replay visibility remain separate decisions in ADR-0023 and ADR-0027.

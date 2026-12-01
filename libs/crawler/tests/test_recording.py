@@ -4,9 +4,8 @@ from pathlib import Path
 
 import pytest
 from support.io import read_gzip_files
-from support.recording import DOWNLOAD, LocalSite
+from support.recording import PUBLIC_DOWNLOAD, LocalSite, capture_local_page
 
-from crawler.page import capture_page
 from crawler.recording import PyWBRecorder
 from crawler.results import (
     BrowserCaptureResult,
@@ -14,14 +13,6 @@ from crawler.results import (
     CaptureLimits,
     CaptureNavigationFailed,
 )
-
-
-async def capture_local_page(url: str, output_dir: Path) -> BrowserCaptureResult:
-    return await capture_page(
-        url,
-        output_dir,
-        limits=CaptureLimits(allow_private_networks=True),
-    )
 
 
 @pytest.mark.integration
@@ -46,7 +37,7 @@ async def test_capture_fails_when_navigation_response_is_interrupted(
     monkeypatch.setattr("crawler.page.DOWNLOAD_EVENT_TIMEOUT_SECONDS", 0.05)
 
     with pytest.raises(CaptureNavigationFailed) as error:
-        await capture_page(
+        await capture_local_page(
             f"{local_site.base_url}/slow",
             tmp_path,
             limits=CaptureLimits(
@@ -225,7 +216,7 @@ async def test_capture_records_download(local_site: LocalSite, tmp_path: Path) -
 
     warc_content = read_gzip_files(capture.warc_files)
 
-    assert DOWNLOAD.encode() in warc_content
+    assert PUBLIC_DOWNLOAD.encode() in warc_content
 
 
 @pytest.mark.integration
@@ -246,7 +237,7 @@ async def test_capture_records_redirected_download(
 
     warc_content = read_gzip_files(capture.warc_files)
 
-    assert DOWNLOAD.encode() in warc_content
+    assert PUBLIC_DOWNLOAD.encode() in warc_content
 
 
 @pytest.mark.integration
@@ -259,7 +250,7 @@ async def test_capture_records_direct_download(local_site: LocalSite, tmp_path: 
 
     warc_content = read_gzip_files(capture.warc_files)
 
-    assert DOWNLOAD.encode() in warc_content
+    assert PUBLIC_DOWNLOAD.encode() in warc_content
 
 
 @pytest.mark.integration
@@ -295,3 +286,46 @@ async def test_capture_records_direct_pdf(local_site: LocalSite, tmp_path: Path)
     warc_content = read_gzip_files(capture.warc_files)
 
     assert b"%PDF-1.4" in warc_content
+
+
+@pytest.mark.integration
+async def test_authenticated_js_rendered_capture_records_private_assets(
+    authenticated_local_site: LocalSite,
+    tmp_path: Path,
+) -> None:
+    login_page = await capture_local_page(
+        f"{authenticated_local_site.base_url}/login",
+        tmp_path / "login",
+    )
+
+    storage_state = {
+        "cookies": [
+            {
+                "name": "session",
+                "value": "ok",
+                "domain": "127.0.0.1",
+                "path": "/",
+            }
+        ],
+        "origins": [],
+    }
+
+    capture = await capture_local_page(
+        f"{authenticated_local_site.base_url}/private",
+        tmp_path / "private",
+        storage_state=storage_state,
+    )
+    authenticated_local_site.stop()
+
+    assert isinstance(login_page, BrowserCaptureResult)
+    assert isinstance(capture, BrowserCaptureResult)
+    assert login_page.status_code == 200
+    assert capture.status_code == 200
+    assert capture.title == "Private authenticated page"
+
+    warc_content = read_gzip_files(capture.warc_files)
+    assert b"Private authenticated page" in warc_content
+    assert b"private-app.js" in warc_content
+    assert b"private.css" in warc_content
+    assert b"private-download.bin" in warc_content
+    assert b"private.woff2" in warc_content

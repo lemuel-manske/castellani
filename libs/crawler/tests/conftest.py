@@ -12,3 +12,13 @@ def local_site() -> Iterator[LocalSite]:
         yield site
     finally:
         site.stop()
+
+
+@pytest.fixture
+def authenticated_local_site() -> Iterator[LocalSite]:
+    site = start_local_site(authenticated=True)
+
+    try:
+        yield site
+    finally:
+        site.stop()

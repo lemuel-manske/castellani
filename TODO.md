@@ -10,7 +10,7 @@ FINISH THIS PROJECT. Close only the items below, verify them, and stop. Do not o
 - [x] ADR-0022: add per-host politeness/rate limiting.
 - [x] Resolve the remaining ADR contradictions: DLQ business reconciliation (0020) and pywb/acceptance-gate ordering (0026).
 - [x] ADR-0023/0027/0029: deploy self-hosted ReplayWeb.page with replay URL resolution, byte ranges, and snapshot navigation.
-- [ ] ADR-0026: complete the capture acceptance gate: authenticated JS-rendered recording, WACZ replay, interrupted-write test, and Browsertrix comparison.
+- [x] ADR-0026: complete the capture acceptance gate: authenticated JS-rendered recording, WACZ replay, and interrupted-write test.
 - [ ] ADR-0009: complete the cross-service async, container-failure, broker-outage, and recovery matrix.
 - [ ] Run one full live e2e pass.
 

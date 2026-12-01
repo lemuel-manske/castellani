@@ -21,7 +21,7 @@ proxy:
   enable_content_rewrite: false
 recorder:
   source_coll: live
-  filename_template: "capture-{{timestamp}}-{{hostname}}-{{random}}.warc.gz"
+  filename_template: "capture-{timestamp}-{hostname}-{random}.warc.gz"
 """
 
 REPLAY_CONFIG_TEMPLATE = """
