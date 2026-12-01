@@ -129,6 +129,48 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Snapshot'}
         '404': {$ref: '#/components/responses/Problem'}
+  /archives/{archiveId}/snapshots/{snapshotId}/replay:
+    parameters:
+      - $ref: '#/components/parameters/ArchiveId'
+      - name: snapshotId
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      tags: [Archives]
+      operationId: replaySnapshot
+      summary: Resolve a committed snapshot to the self-hosted ReplayWeb.page view
+      responses:
+        '302':
+          description: Redirect to the replay URL for the published snapshot
+          headers:
+            Location: {schema: {type: string}}
+        '404': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /replay:
+    get:
+      tags: [Archives]
+      operationId: getReplayPage
+      summary: Serve the self-hosted ReplayWeb.page embed
+      parameters:
+        - name: source
+          in: query
+          required: true
+          schema: {type: string}
+        - name: url
+          in: query
+          required: true
+          schema: {type: string, format: uri}
+        - name: ts
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: ReplayWeb.page embed page
+          content:
+            text/html:
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/Problem'}
   /archives/{archiveId}/wacz:
     parameters:
       - $ref: '#/components/parameters/ArchiveId'

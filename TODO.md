@@ -9,7 +9,7 @@ FINISH THIS PROJECT. Close only the items below, verify them, and stop. Do not o
 - [x] ADR-0014: add a general pre-publication abort trigger beyond seed failure and manifest mismatch.
 - [x] ADR-0022: add per-host politeness/rate limiting.
 - [x] Resolve the remaining ADR contradictions: DLQ business reconciliation (0020) and pywb/acceptance-gate ordering (0026).
-- [ ] ADR-0023/0027/0029: deploy self-hosted ReplayWeb.page with replay URL resolution, byte ranges, and snapshot navigation.
+- [x] ADR-0023/0027/0029: deploy self-hosted ReplayWeb.page with replay URL resolution, byte ranges, and snapshot navigation.
 - [ ] ADR-0026: complete the capture acceptance gate: authenticated JS-rendered recording, WACZ replay, interrupted-write test, and Browsertrix comparison.
 - [ ] ADR-0009: complete the cross-service async, container-failure, broker-outage, and recovery matrix.
 - [ ] Run one full live e2e pass.

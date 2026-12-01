@@ -12,11 +12,15 @@ const (
 	PagesPath = "/archives/{archiveId}/pages"
 
 	SnapshotPath = "/archives/{archiveId}/snapshots/{snapshotId}"
+	SnapshotReplayPath = "/archives/{archiveId}/snapshots/{snapshotId}/replay"
 
 	WACZPath = "/archives/{archiveId}/wacz"
 
 	HealthLivePath  = "/health/live"
 	HealthReadyPath = "/health/ready"
+
+	ReplayPath       = "/replay"
+	ReplayAssetsPath = "/replay/assets/*"
 
 	SearchPath = "/search"
 
@@ -26,6 +30,7 @@ const (
 	SessionsPath       = "/sessions"
 
 	SnapshotPathSegment = "/snapshots/"
+	ReplayPathSegment   = "/replay"
 
 	ArchivePathPrefix = "/archives/"
 	SessionPathPrefix = "/sessions/"

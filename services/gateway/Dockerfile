@@ -3,6 +3,8 @@ FROM golang:1.25.4-alpine AS build
 WORKDIR /src
 
 COPY libs/httpx/go.mod ./libs/httpx/go.mod
+COPY libs/replaywebpage/go.mod ./libs/replaywebpage/go.mod
+
 COPY services/gateway/go.mod services/gateway/go.sum ./services/gateway/
 
 WORKDIR /src/services/gateway
@@ -12,6 +14,8 @@ RUN go mod download
 WORKDIR /src
 
 COPY libs/httpx ./libs/httpx
+COPY libs/replaywebpage ./libs/replaywebpage
+
 COPY services/gateway ./services/gateway
 
 WORKDIR /src/services/gateway

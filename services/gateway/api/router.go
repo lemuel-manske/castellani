@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/lemuel-manske/castellani/libs/httpx"
 	archiveapi "github.com/lemuel-manske/castellani/services/gateway/api/archive"
+	replayapi "github.com/lemuel-manske/castellani/services/gateway/api/replay"
 	searchapi "github.com/lemuel-manske/castellani/services/gateway/api/search"
 	sessionapi "github.com/lemuel-manske/castellani/services/gateway/api/session"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
@@ -77,6 +78,7 @@ func NewRouter(
 
 	metadata := archiveapi.NewMetadataHandler(app)
 	wacz := archiveapi.NewWACZHandler(app)
+	replay := replayapi.NewHandler(app)
 	sessions := sessionapi.NewSessionsHandler(app)
 	browser := sessionapi.NewBrowserHandler(app, loginOrigin.Origin)
 	search := searchapi.NewHandler(app)
@@ -85,6 +87,10 @@ func NewRouter(
 	router.Post(common.ArchiveAuthContinuePath, metadata.ContinueAuthWait)
 	router.Get(common.PagesPath, metadata.Pages)
 	router.Get(common.SnapshotPath, metadata.Snapshot)
+	router.Get(common.SnapshotReplayPath, replay.Snapshot)
+
+	router.Get(common.ReplayPath, replay.Page)
+	router.Get(common.ReplayAssetsPath, replay.Asset)
 
 	router.Get(common.WACZPath, wacz.Get)
 	router.Head(common.WACZPath, wacz.Head)
