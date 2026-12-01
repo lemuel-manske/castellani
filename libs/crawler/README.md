@@ -33,4 +33,11 @@ WACZ packaging and validation are available from the narrower `crawler.wacz` mod
 
 ```python
 from crawler.wacz import create_wacz, validate_wacz
+
+warc_files = [
+    Path("/tmp/castellani/crawler/recording-1.warc"),
+    Path("/tmp/castellani/crawler/recording-2.warc"),
+]
+
+create_wacz(warc_files, Path("/tmp/castellani/crawler.wacz"))
 ```
