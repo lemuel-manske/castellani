@@ -1,8 +1,9 @@
-package infra
+package docker
 
 import (
 	"context"
 	"fmt"
+	"io"
 	"time"
 
 	dockertypes "github.com/docker/docker/api/types/container"
@@ -13,8 +14,7 @@ import (
 const (
 	composeProjectLabel = "com.docker.compose.project"
 	composeServiceLabel = "com.docker.compose.service"
-
-	containerHealthy = "healthy"
+	healthyStatus       = "healthy"
 )
 
 type Container struct {
@@ -26,8 +26,12 @@ func (c Container) ID() string {
 	return c.id
 }
 
+func (c Container) ServiceName() string {
+	return c.service
+}
+
 func (c Container) HealthStatus(ctx context.Context) (string, error) {
-	dockerClient, err := newDockerClient()
+	dockerClient, err := newClient()
 
 	if err != nil {
 		return "", err
@@ -52,8 +56,43 @@ func (c Container) HealthStatus(ctx context.Context) (string, error) {
 	return inspect.State.Health.Status, nil
 }
 
+func (c Container) WaitForHealthy(
+	ctx context.Context,
+	interval time.Duration,
+) error {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	var lastErr error
+
+	for {
+		status, err := c.HealthStatus(ctx)
+
+		if err == nil && status == healthyStatus {
+			return nil
+		}
+
+		lastErr = err
+
+		if err == nil {
+			lastErr = fmt.Errorf("container is %s", status)
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf(
+				"wait for %s container: %w; last error: %v",
+				c.service,
+				ctx.Err(),
+				lastErr,
+			)
+		case <-ticker.C:
+		}
+	}
+}
+
 func (c Container) Stop(ctx context.Context, timeout time.Duration) error {
-	dockerClient, err := newDockerClient()
+	dockerClient, err := newClient()
 
 	if err != nil {
 		return err
@@ -72,8 +111,28 @@ func (c Container) Stop(ctx context.Context, timeout time.Duration) error {
 	)
 }
 
+func (c Container) Restart(ctx context.Context, timeout time.Duration) error {
+	dockerClient, err := newClient()
+
+	if err != nil {
+		return err
+	}
+
+	defer dockerClient.Close()
+
+	seconds := int(timeout / time.Second)
+
+	return dockerClient.ContainerRestart(
+		ctx,
+		c.id,
+		dockertypes.StopOptions{
+			Timeout: &seconds,
+		},
+	)
+}
+
 func (c Container) Start(ctx context.Context) error {
-	dockerClient, err := newDockerClient()
+	dockerClient, err := newClient()
 
 	if err != nil {
 		return err
@@ -88,8 +147,54 @@ func (c Container) Start(ctx context.Context) error {
 	)
 }
 
-func listServiceContainers(ctx context.Context, service string) ([]Container, error) {
-	dockerClient, err := newDockerClient()
+func (c Container) Logs(ctx context.Context) (string, error) {
+	dockerClient, err := newClient()
+
+	if err != nil {
+		return "", err
+	}
+
+	defer dockerClient.Close()
+
+	reader, err := dockerClient.ContainerLogs(
+		ctx,
+		c.id,
+		dockertypes.LogsOptions{
+		ShowStdout: true,
+		ShowStderr: true,
+		Timestamps: true,
+	},
+	)
+
+	if err != nil {
+		return "", fmt.Errorf(
+			"read %s logs: %w",
+			c.service,
+			err,
+		)
+	}
+
+	defer reader.Close()
+
+	data, err := io.ReadAll(reader)
+
+	if err != nil {
+		return "", fmt.Errorf(
+			"read %s logs: %w",
+			c.service,
+			err,
+		)
+	}
+
+	return string(data), nil
+}
+
+func ListServiceContainers(
+	ctx context.Context,
+	project string,
+	service string,
+) ([]Container, error) {
+	dockerClient, err := newClient()
 
 	if err != nil {
 		return nil, err
@@ -100,7 +205,7 @@ func listServiceContainers(ctx context.Context, service string) ([]Container, er
 	summaries, err := dockerClient.ContainerList(ctx, dockertypes.ListOptions{
 		All: true,
 		Filters: filters.NewArgs(
-			filters.Arg("label", composeProjectLabel+"="+e2eProjectName),
+			filters.Arg("label", composeProjectLabel+"="+project),
 			filters.Arg("label", composeServiceLabel+"="+service),
 		),
 	})
@@ -129,18 +234,24 @@ func listServiceContainers(ctx context.Context, service string) ([]Container, er
 	return containers, nil
 }
 
-func waitForContainerHealth(
+func WaitForHealthy(
 	ctx context.Context,
+	project string,
 	service string,
 	count int,
+	interval time.Duration,
 ) error {
-	ticker := time.NewTicker(readinessInterval)
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	var lastErr error
 
 	for {
-		containers, err := listServiceContainers(ctx, service)
+		containers, err := ListServiceContainers(
+			ctx,
+			project,
+			service,
+		)
 
 		if err != nil {
 			lastErr = err
@@ -152,7 +263,7 @@ func waitForContainerHealth(
 				count,
 			)
 		} else {
-			lastErr = requireHealthyContainers(
+			lastErr = requireHealthy(
 				ctx,
 				containers,
 				count,
@@ -176,7 +287,7 @@ func waitForContainerHealth(
 	}
 }
 
-func requireHealthyContainers(
+func requireHealthy(
 	ctx context.Context,
 	containers []Container,
 	count int,
@@ -190,7 +301,7 @@ func requireHealthyContainers(
 			return err
 		}
 
-		if status == containerHealthy {
+		if status == healthyStatus {
 			healthyCount++
 		}
 	}
@@ -206,7 +317,7 @@ func requireHealthyContainers(
 	return nil
 }
 
-func newDockerClient() (*client.Client, error) {
+func newClient() (*client.Client, error) {
 	dockerClient, err := client.NewClientWithOpts(
 		client.FromEnv,
 		client.WithAPIVersionNegotiation(),

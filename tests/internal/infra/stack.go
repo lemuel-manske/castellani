@@ -9,6 +9,10 @@ import (
 	"sync"
 	"testing"
 
+	infraCompose "github.com/lemuel-manske/castellani/tests/internal/infra/compose"
+	infraDocker "github.com/lemuel-manske/castellani/tests/internal/infra/docker"
+	infraService "github.com/lemuel-manske/castellani/tests/internal/infra/service"
+	infraTerraform "github.com/lemuel-manske/castellani/tests/internal/infra/terraform"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go/modules/compose"
 )
@@ -63,19 +67,20 @@ func Stop() {
 func start() error {
 	ctx := context.Background()
 
-	root, err := repositoryRoot()
+	root, err := infraTerraform.RepositoryRoot()
 
 	if err != nil {
 		return err
 	}
 
-	terraformDir, err = prepareTerraform(root)
+	terraformDir, err = infraTerraform.Prepare(root)
 
 	if err != nil {
 		return fmt.Errorf("prepare terraform: %w", err)
 	}
 
-	currentStack, err := newComposeStack(
+	currentStack, err := infraCompose.New(
+		e2eProjectName,
 		filepath.Join(root, "docker-compose.yaml"),
 		filepath.Join(
 			root,
@@ -90,7 +95,7 @@ func start() error {
 
 	stack = currentStack
 
-	stackEnv, err := stackEnvironment(terraformDir)
+	stackEnv, err := infraTerraform.Environment(terraformDir)
 
 	if err != nil {
 		return fmt.Errorf("configure e2e ports: %w", err)
@@ -98,8 +103,25 @@ func start() error {
 
 	stack.WithEnv(stackEnv)
 
+	cleanupCtx, cleanupCancel := context.WithTimeout(ctx, readinessTimeout)
+	defer cleanupCancel()
+
+	if downErr := stack.Down(
+		cleanupCtx,
+		compose.RemoveVolumes(true),
+	); downErr != nil {
+		fmt.Fprintf(
+			os.Stderr,
+			"clear stale e2e stack: %v\n",
+			downErr,
+		)
+	}
+
 	if err = stack.Up(ctx); err != nil {
-		return fmt.Errorf("start e2e services: %w", err)
+		return fmt.Errorf(
+			"start e2e services: %w",
+			err,
+		)
 	}
 
 	services, err := resolveServices(ctx, stack)
@@ -108,7 +130,11 @@ func start() error {
 		return err
 	}
 
-	captureWorkers, err := listServiceContainers(ctx, captureWorkerService)
+	captureWorkers, err := infraDocker.ListServiceContainers(
+		ctx,
+		e2eProjectName,
+		captureWorkerService,
+	)
 
 	if err != nil {
 		return err
@@ -134,17 +160,18 @@ func start() error {
 		return fmt.Errorf("wait for e2e services to become healthy: %w", err)
 	}
 
-	if err := waitForContainerHealth(
+	if err := infraDocker.WaitForHealthy(
 		readinessCtx,
+		e2eProjectName,
 		captureWorkerService,
 		captureWorkerReplicaCount,
+		readinessInterval,
 	); err != nil {
 		return fmt.Errorf("wait for capture worker replicas: %w", err)
 	}
 
-	if err := waitForQueueConsumers(
+	if err := services.RabbitMQ.WaitForQueueConsumers(
 		readinessCtx,
-		services.RabbitMQ,
 		capturePageQueue,
 		captureWorkerReplicaCount,
 	); err != nil {
@@ -158,38 +185,68 @@ func resolveServices(ctx context.Context, currentStack compose.ComposeStack) (De
 	var dependencies Dependencies
 
 	services := []struct {
-		target   *Service
-		name     string
-		port     string
-		path     string
-		username string
-		password string
+		target     *infraService.Service
+		definition infraService.Definition
 	}{
-		{&dependencies.MiniStack, ministackService, "4566", "/_ministack/health", "", ""},
-		{&dependencies.RabbitMQ, rabbitMQService, "15672", "/api/overview", rabbitMQUsername, rabbitMQPassword},
-		{&dependencies.OpenSearch, openSearchService, "9200", "/_cluster/health", "", ""},
-		{&dependencies.Gateway, gatewayService, "8080", "/health/ready", "", ""},
-		{&dependencies.Coordinator, coordinatorService, "8081", "/health/ready", "", ""},
-		{&dependencies.Capture, captureWorkerService, "8000", "/health/ready", "", ""},
-		{&dependencies.Search, searchService, "8082", "/health/ready", "", ""},
+		{&dependencies.MiniStack, infraService.Definition{
+			Project: e2eProjectName,
+			Name:    ministackService,
+			Port:    "4566",
+			Path:    "/_ministack/health",
+		}},
+		{&dependencies.RabbitMQ, infraService.Definition{
+			Project:  e2eProjectName,
+			Name:     rabbitMQService,
+			Port:     "15672",
+			Path:     "/api/overview",
+			AMQPPort: "5672",
+			Username: rabbitMQUsername,
+			Password: rabbitMQPassword,
+		}},
+		{&dependencies.OpenSearch, infraService.Definition{
+			Project: e2eProjectName,
+			Name:    openSearchService,
+			Port:    "9200",
+			Path:    "/_cluster/health",
+		}},
+		{&dependencies.Gateway, infraService.Definition{
+			Project: e2eProjectName,
+			Name:    gatewayService,
+			Port:    "8080",
+			Path:    "/health/ready",
+		}},
+		{&dependencies.Coordinator, infraService.Definition{
+			Project: e2eProjectName,
+			Name:    coordinatorService,
+			Port:    "8081",
+			Path:    "/health/ready",
+		}},
+		{&dependencies.Capture, infraService.Definition{
+			Project: e2eProjectName,
+			Name:    captureWorkerService,
+			Port:    "8000",
+			Path:    "/health/ready",
+		}},
+		{&dependencies.Search, infraService.Definition{
+			Project: e2eProjectName,
+			Name:    searchService,
+			Port:    "8082",
+			Path:    "/health/ready",
+		}},
 	}
 
-	for _, service := range services {
-		resolved, err := newService(
+	for _, entry := range services {
+		resolved, err := infraService.New(
 			ctx,
 			currentStack,
-			service.name,
-			service.port,
-			service.path,
-			service.username,
-			service.password,
+			entry.definition,
 		)
 
 		if err != nil {
 			return Dependencies{}, err
 		}
 
-		*service.target = resolved
+		*entry.target = resolved
 	}
 
 	return dependencies, nil

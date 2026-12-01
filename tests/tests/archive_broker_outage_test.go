@@ -57,7 +57,6 @@ func TestArchive_OutboxDrainsAfterBrokerOutage(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(

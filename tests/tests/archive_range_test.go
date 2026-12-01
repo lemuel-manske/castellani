@@ -51,7 +51,6 @@ func TestArchiveDelivery_ReturnsWACZByteRange(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(

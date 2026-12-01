@@ -23,7 +23,11 @@ import (
 func TestArchive_CaptureWorkerRestart_RecoversRun(t *testing.T) {
 	services := infra.Start(t)
 
-	require.Len(t, services.CaptureWorkers, 3)
+	require.Len(
+		t,
+		services.CaptureWorkers,
+		3,
+	)
 
 	requestBody :=
 		`{"seedUrl":"http://fixture-site/index.html","maxDepth":1,"maxPages":3}`
@@ -40,20 +44,35 @@ func TestArchive_CaptureWorkerRestart_RecoversRun(t *testing.T) {
 		headers,
 	)
 
-	require.Equal(t, http.StatusAccepted, response.Status)
+	require.Equal(
+		t,
+		http.StatusAccepted,
+		response.Status,
+	)
 
 	accepted := testutil.Decode[contracts.ArchiveAccepted](t, response)
 
-	services.WithContainerStopped(t, services.CaptureWorkers[0], func() {})
+	services.WithContainerStopped(
+		t,
+		services.CaptureWorkers[0],
+		func() {},
+	)
 
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
-	require.Equal(t, "COMPLETED", status.Status)
-	require.Equal(t, 3, status.Capture.Captured)
+	require.Equal(
+		t,
+		"COMPLETED",
+		status.Status,
+	)
+	require.Equal(
+		t,
+		3,
+		status.Capture.Captured,
+	)
 	require.Zero(t, status.Capture.Failed)
 
 	getURL := services.Gateway.URL(
@@ -68,7 +87,11 @@ func TestArchive_CaptureWorkerRestart_RecoversRun(t *testing.T) {
 		),
 	)
 
-	require.Len(t, pages.Items, 3)
+	require.Len(
+		t,
+		pages.Items,
+		3,
+	)
 
 	testutil.RequireDistinctCapturedPages(t, pages.Items)
 }

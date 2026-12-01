@@ -49,7 +49,6 @@ func TestArchiveSearch_FindsPublishedSnapshot(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -69,7 +68,6 @@ func TestArchiveSearch_FindsPublishedSnapshot(t *testing.T) {
 	search := testutil.WaitForArchiveSearchResults(
 		t,
 		services.Gateway.URL(searchPath),
-		ArchiveTimeout,
 	)
 
 	result := search.Results[0]
@@ -122,7 +120,6 @@ func TestArchiveSearch_ResultsUseDocumentedSchema(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -138,7 +135,6 @@ func TestArchiveSearch_ResultsUseDocumentedSchema(t *testing.T) {
 			url.QueryEscape("deterministic"),
 			url.QueryEscape(accepted.ArchiveID),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.Len(
@@ -191,7 +187,6 @@ func TestArchiveSearch_UnfilteredQueryFindsPublishedPage(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -206,7 +201,6 @@ func TestArchiveSearch_UnfilteredQueryFindsPublishedPage(t *testing.T) {
 			"/search?q=%s&limit=10",
 			url.QueryEscape("unsafe-marker-phrase"),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.NotEmpty(t, results.Results)

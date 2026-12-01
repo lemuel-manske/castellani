@@ -55,7 +55,6 @@ func TestArchiveSearch_FiltersByCollection(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -72,7 +71,6 @@ func TestArchiveSearch_FiltersByCollection(t *testing.T) {
 			url.QueryEscape(accepted.ArchiveID),
 			url.QueryEscape(collectionID),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.NotEmpty(t, results.Results)
@@ -141,7 +139,6 @@ func TestArchiveSearch_FiltersBySnapshot(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -180,7 +177,6 @@ func TestArchiveSearch_FiltersBySnapshot(t *testing.T) {
 			url.QueryEscape("fixture"),
 			url.QueryEscape(snapshotID),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.Len(
@@ -234,7 +230,6 @@ func TestArchiveSearch_FiltersByCapturedFrom(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -250,7 +245,6 @@ func TestArchiveSearch_FiltersByCapturedFrom(t *testing.T) {
 			url.QueryEscape("deterministic"),
 			url.QueryEscape(accepted.ArchiveID),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.NotEmpty(t, scoped.Results)
@@ -274,7 +268,6 @@ func TestArchiveSearch_FiltersByCapturedFrom(t *testing.T) {
 			url.QueryEscape(accepted.ArchiveID),
 			url.QueryEscape(inclusiveFrom),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.NotEmpty(t, results.Results)
@@ -345,7 +338,6 @@ func TestArchiveSearch_FiltersByCapturedTo(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -361,7 +353,6 @@ func TestArchiveSearch_FiltersByCapturedTo(t *testing.T) {
 			url.QueryEscape("deterministic"),
 			url.QueryEscape(accepted.ArchiveID),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.NotEmpty(t, scoped.Results)
@@ -385,7 +376,6 @@ func TestArchiveSearch_FiltersByCapturedTo(t *testing.T) {
 			url.QueryEscape(accepted.ArchiveID),
 			url.QueryEscape(inclusiveTo),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.NotEmpty(t, results.Results)

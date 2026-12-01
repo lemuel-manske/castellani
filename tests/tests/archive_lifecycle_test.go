@@ -52,7 +52,6 @@ func TestArchiveLifecycle_CompletesSuccessfully(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(

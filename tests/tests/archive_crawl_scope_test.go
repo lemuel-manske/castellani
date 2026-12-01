@@ -48,7 +48,6 @@ func TestArchive_CrawlScope_ExcludesUnlistedOrigins(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -124,7 +123,6 @@ func TestArchive_CrawlScope_AllowsConfiguredOrigins(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -203,7 +201,6 @@ func TestArchive_CrawlDepth_StopsAtSeed(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(

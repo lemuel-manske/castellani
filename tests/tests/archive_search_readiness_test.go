@@ -51,7 +51,6 @@ func TestArchiveSearch_StatusReportsIndexingCompletion(t *testing.T) {
 	completed := testutil.WaitForArchiveTerminalState(
 		t,
 		statusURL,
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -66,7 +65,6 @@ func TestArchiveSearch_StatusReportsIndexingCompletion(t *testing.T) {
 		"READY",
 		3,
 		3,
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -115,7 +113,6 @@ func TestArchiveSearch_ResultsAreNotVisibleWhileIndexingIsPending(t *testing.T) 
 	testutil.WaitForArchiveTerminalState(
 		t,
 		statusURL,
-		ArchiveTimeout,
 	)
 
 	searchPath := fmt.Sprintf(
@@ -127,7 +124,6 @@ func TestArchiveSearch_ResultsAreNotVisibleWhileIndexingIsPending(t *testing.T) 
 	results := testutil.WaitForArchiveSearchResults(
 		t,
 		services.Gateway.URL(searchPath),
-		ArchiveTimeout,
 	)
 
 	require.NotEmpty(t, results.Results)
@@ -137,7 +133,6 @@ func TestArchiveSearch_ResultsAreNotVisibleWhileIndexingIsPending(t *testing.T) 
 		statusURL,
 		1,
 		1,
-		ArchiveTimeout,
 	)
 
 	require.Contains(

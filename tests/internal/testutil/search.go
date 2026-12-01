@@ -13,14 +13,12 @@ import (
 func WaitForArchiveSearchResults(
 	t *testing.T,
 	url string,
-	timeout time.Duration,
 ) contracts.SearchResults {
 	t.Helper()
 
 	return WaitForArchiveSearchResultsAtLeast(
 		t,
 		url,
-		timeout,
 		1,
 	)
 }
@@ -28,7 +26,6 @@ func WaitForArchiveSearchResults(
 func WaitForArchiveSearchResultsAtLeast(
 	t *testing.T,
 	url string,
-	timeout time.Duration,
 	minimum int,
 ) contracts.SearchResults {
 	t.Helper()
@@ -54,7 +51,7 @@ func WaitForArchiveSearchResultsAtLeast(
 
 			return count >= minimum
 		},
-		timeout,
+		archiveTimeout,
 		500*time.Millisecond,
 		"search did not return at least %d results for %s: %s",
 		minimum,

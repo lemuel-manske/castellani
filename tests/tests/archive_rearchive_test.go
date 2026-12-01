@@ -76,13 +76,11 @@ func TestArchive_Rearchiving_PreservesDistinctSnapshots(t *testing.T) {
 	firstStatus := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(firstAccepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	secondStatus := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(secondAccepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -221,7 +219,6 @@ func TestArchive_Rearchiving_PreservesDistinctSnapshots(t *testing.T) {
 			url.QueryEscape("fixture"),
 			url.QueryEscape(firstPage.SnapshotID),
 		)),
-		ArchiveTimeout,
 	)
 
 	secondSearch := testutil.WaitForArchiveSearchResults(
@@ -231,7 +228,6 @@ func TestArchive_Rearchiving_PreservesDistinctSnapshots(t *testing.T) {
 			url.QueryEscape("fixture"),
 			url.QueryEscape(secondPage.SnapshotID),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.Equal(

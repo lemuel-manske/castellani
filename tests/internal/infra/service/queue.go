@@ -1,4 +1,4 @@
-package infra
+package service
 
 import (
 	"context"
@@ -14,9 +14,8 @@ type queueInfo struct {
 	Consumers int `json:"consumers"`
 }
 
-func waitForQueueConsumers(
+func (rabbitMQ Service) WaitForQueueConsumers(
 	ctx context.Context,
-	rabbitMQ Service,
 	queue string,
 	count int,
 ) error {
@@ -66,7 +65,7 @@ func queueConsumers(
 	request, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
-		rabbitMQ.URL("/api/queues/"+url.PathEscape(rabbitMQVhost)+"/"+queue),
+		rabbitMQ.URL("/api/queues/"+url.PathEscape("/")+"/"+queue),
 		nil,
 	)
 

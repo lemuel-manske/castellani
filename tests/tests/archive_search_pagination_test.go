@@ -59,7 +59,6 @@ func TestArchiveSearch_PaginatesPublishedResults(t *testing.T) {
 	firstStatus := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(firstAccepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -86,7 +85,6 @@ func TestArchiveSearch_PaginatesPublishedResults(t *testing.T) {
 	secondStatus := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(secondAccepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -104,7 +102,6 @@ func TestArchiveSearch_PaginatesPublishedResults(t *testing.T) {
 			phrase,
 			url.QueryEscape(collectionID),
 		)),
-		ArchiveTimeout,
 		2,
 	)
 
@@ -121,7 +118,6 @@ func TestArchiveSearch_PaginatesPublishedResults(t *testing.T) {
 			phrase,
 			url.QueryEscape(collectionID),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.Len(
@@ -141,7 +137,6 @@ func TestArchiveSearch_PaginatesPublishedResults(t *testing.T) {
 	second := testutil.WaitForArchiveSearchResults(
 		t,
 		secondURL,
-		ArchiveTimeout,
 	)
 
 	require.Len(
@@ -168,7 +163,6 @@ func TestArchiveSearch_PaginatesPublishedResults(t *testing.T) {
 	secondAgain := testutil.WaitForArchiveSearchResults(
 		t,
 		secondURL,
-		ArchiveTimeout,
 	)
 
 	require.Equal(

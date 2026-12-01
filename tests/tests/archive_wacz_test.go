@@ -49,7 +49,6 @@ func TestArchive_Wacz_ContainsPublishedRecords(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -143,7 +142,6 @@ func TestArchive_Wacz_DeliveryMetadataIsStable(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(

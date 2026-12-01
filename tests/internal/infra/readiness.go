@@ -3,10 +3,10 @@ package infra
 import (
 	"context"
 	"errors"
-	"fmt"
-	"net/http"
 	"sync"
 	"time"
+
+	"github.com/lemuel-manske/castellani/tests/internal/infra/service"
 )
 
 const (
@@ -14,7 +14,7 @@ const (
 	readinessInterval = 500 * time.Millisecond
 )
 
-func waitForAllHealthy(ctx context.Context, services ...Service) error {
+func waitForAllHealthy(ctx context.Context, services ...service.Service) error {
 	var (
 		group sync.WaitGroup
 		errs  = make(chan error, len(services))
@@ -22,7 +22,7 @@ func waitForAllHealthy(ctx context.Context, services ...Service) error {
 
 	for _, service := range services {
 		group.Go(func() {
-			if err := waitForHealthy(ctx, service); err != nil {
+			if err := service.WaitForHealthy(ctx); err != nil {
 				errs <- err
 			}
 		})
@@ -37,34 +37,4 @@ func waitForAllHealthy(ctx context.Context, services ...Service) error {
 	}
 
 	return errors.Join(failures...)
-}
-
-func waitForHealthy(ctx context.Context, service Service) error {
-	ticker := time.NewTicker(readinessInterval)
-	defer ticker.Stop()
-
-	var (
-		status  int
-		lastErr error
-	)
-
-	for {
-		status, lastErr = service.HealthStatus(ctx)
-
-		if lastErr == nil && status == http.StatusOK {
-			return nil
-		}
-
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf(
-				"%s did not become healthy: %w (last status: %d, last error: %v)",
-				service.name,
-				ctx.Err(),
-				status,
-				lastErr,
-			)
-		case <-ticker.C:
-		}
-	}
 }

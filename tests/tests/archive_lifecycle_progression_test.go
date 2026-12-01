@@ -51,7 +51,6 @@ func TestArchive_Polling_ShowsLifecycleProgression(t *testing.T) {
 	progression := testutil.WaitForArchiveStatusProgression(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.True(

@@ -47,14 +47,17 @@ func TestArchive_GatewayRestart_PreservesRun(t *testing.T) {
 
 	accepted := testutil.Decode[contracts.ArchiveAccepted](t, response)
 
-	require.Equal(t, "ACCEPTED", accepted.Status)
+	require.Equal(
+		t,
+		"ACCEPTED",
+		accepted.Status,
+	)
 
 	services.RestartService(t, services.Gateway)
 
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -70,7 +73,6 @@ func TestArchive_GatewayRestart_PreservesRun(t *testing.T) {
 			url.QueryEscape("deterministic"),
 			url.QueryEscape(accepted.ArchiveID),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.NotEmpty(t, results.Results)

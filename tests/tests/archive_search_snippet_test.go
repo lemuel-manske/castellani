@@ -50,7 +50,6 @@ func TestArchiveSearch_SnippetIsSafeHtml(t *testing.T) {
 	status := testutil.WaitForArchiveTerminalState(
 		t,
 		services.Gateway.URL(accepted.StatusURL),
-		ArchiveTimeout,
 	)
 
 	require.Equal(
@@ -66,7 +65,6 @@ func TestArchiveSearch_SnippetIsSafeHtml(t *testing.T) {
 			url.QueryEscape("unsafe-marker-phrase"),
 			url.QueryEscape(accepted.ArchiveID),
 		)),
-		ArchiveTimeout,
 	)
 
 	require.NotEmpty(t, search.Results)
