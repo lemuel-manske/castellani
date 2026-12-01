@@ -28,6 +28,48 @@ func (e TestEnv) RestartService(t *testing.T, service Service) {
 	)
 }
 
+// WithContainerStopped stops one container, runs during, and restores it afterwards.
+func (TestEnv) WithContainerStopped(
+	t *testing.T,
+	container Container,
+	during func(),
+) {
+	t.Helper()
+
+	restartMu.Lock()
+	defer restartMu.Unlock()
+
+	stopCtx, stopCancel := context.WithTimeout(context.Background(), restartTimeout)
+	defer stopCancel()
+
+	require.NoError(
+		t,
+		container.Stop(stopCtx, serviceStopTimeout),
+		"stop %s container",
+		container.service,
+	)
+
+	defer func() {
+		startCtx, startCancel := context.WithTimeout(context.Background(), restartTimeout)
+		defer startCancel()
+
+		require.NoError(
+			t,
+			container.Start(startCtx),
+			"start %s container",
+			container.service,
+		)
+		require.NoError(
+			t,
+			waitForContainerHealthy(startCtx, container),
+			"wait for %s container",
+			container.service,
+		)
+	}()
+
+	during()
+}
+
 // WithServiceStopped stops a service, runs during, and restores the service afterwards.
 func (TestEnv) WithServiceStopped(
 	t *testing.T,
@@ -62,6 +104,36 @@ func (TestEnv) WithServiceStopped(
 	}()
 
 	during()
+}
+
+func waitForContainerHealthy(ctx context.Context, container Container) error {
+	ticker := time.NewTicker(readinessInterval)
+	defer ticker.Stop()
+
+	var lastErr error
+
+	for {
+		status, err := container.HealthStatus(ctx)
+		if err == nil && status == containerHealthy {
+			return nil
+		}
+
+		lastErr = err
+		if err == nil {
+			lastErr = fmt.Errorf("container is %s", status)
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf(
+				"wait for %s container: %w; last error: %v",
+				container.service,
+				ctx.Err(),
+				lastErr,
+			)
+		case <-ticker.C:
+		}
+	}
 }
 
 func stopService(ctx context.Context, service Service) error {
