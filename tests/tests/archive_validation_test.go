@@ -21,8 +21,6 @@ import (
 //
 // Then the request is rejected with an invalid key problem
 func TestArchiveSubmission_RejectsMissingIdempotencyKey(t *testing.T) {
-	t.Parallel()
-
 	services := infra.Start(t)
 
 	response := testutil.Post(
@@ -60,8 +58,6 @@ func TestArchiveSubmission_RejectsMissingIdempotencyKey(t *testing.T) {
 //
 // Then the request is rejected with an invalid key problem
 func TestArchiveSubmission_RejectsShortIdempotencyKey(t *testing.T) {
-	t.Parallel()
-
 	services := infra.Start(t)
 
 	headers := fmt.Sprintf(
@@ -104,8 +100,6 @@ func TestArchiveSubmission_RejectsShortIdempotencyKey(t *testing.T) {
 //
 // Then the request is rejected with an invalid content type problem
 func TestArchiveSubmission_RejectsUnsupportedContentType(t *testing.T) {
-	t.Parallel()
-
 	services := infra.Start(t)
 
 	headers := fmt.Sprintf(
@@ -148,8 +142,6 @@ func TestArchiveSubmission_RejectsUnsupportedContentType(t *testing.T) {
 //
 // Then the request is rejected with an invalid JSON problem
 func TestArchiveSubmission_RejectsMalformedJSON(t *testing.T) {
-	t.Parallel()
-
 	services := infra.Start(t)
 
 	headers := fmt.Sprintf(
@@ -192,8 +184,6 @@ func TestArchiveSubmission_RejectsMalformedJSON(t *testing.T) {
 //
 // Then the request is rejected with an invalid archive problem
 func TestArchiveSubmission_RejectsInvalidRequest(t *testing.T) {
-	t.Parallel()
-
 	services := infra.Start(t)
 
 	headers := fmt.Sprintf(
@@ -236,8 +226,6 @@ func TestArchiveSubmission_RejectsInvalidRequest(t *testing.T) {
 //
 // Then the request is rejected with an invalid archive problem
 func TestArchiveSubmission_RejectsUnsupportedNormalizerVersion(t *testing.T) {
-	t.Parallel()
-
 	services := infra.Start(t)
 
 	headers := fmt.Sprintf(

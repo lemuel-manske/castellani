@@ -70,16 +70,6 @@ func WaitForArchiveTerminalState(
 			case "COMPLETED", "COMPLETED_WITH_ERRORS", "FAILED":
 				return true
 			default:
-				if pollCount%20 == 0 {
-					t.Logf(
-						"archive still %s after %d polls: %+v; last response: %s",
-						status.Status,
-						pollCount,
-						status,
-						archiveResponseDiagnostic(lastResponse, lastResponseError),
-					)
-				}
-
 				return false
 			}
 		},
