@@ -29,6 +29,13 @@ func Prepare(root string) (string, error) {
 		return "", err
 	}
 
+	prepared := false
+	defer func() {
+		if !prepared {
+			_ = os.RemoveAll(target)
+		}
+	}()
+
 	source := filepath.Join(
 		root,
 		"infra",
@@ -73,6 +80,8 @@ func Prepare(root string) (string, error) {
 			)
 		}
 	}
+
+	prepared = true
 
 	return target, nil
 }

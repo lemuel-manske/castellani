@@ -1,7 +1,5 @@
 package infra
 
-import "time"
-
 const (
 	e2eProjectName = "castellani-e2e"
 
@@ -9,6 +7,4 @@ const (
 
 	rabbitMQUsername = "castellani"
 	rabbitMQPassword = "castellani"
-
-	cleanupRequestTimeout = 30 * time.Second
 )

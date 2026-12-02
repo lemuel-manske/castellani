@@ -160,10 +160,10 @@ func (c Container) Logs(ctx context.Context) (string, error) {
 		ctx,
 		c.id,
 		dockertypes.LogsOptions{
-		ShowStdout: true,
-		ShowStderr: true,
-		Timestamps: true,
-	},
+			ShowStdout: true,
+			ShowStderr: true,
+			Timestamps: true,
+		},
 	)
 
 	if err != nil {
