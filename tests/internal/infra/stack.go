@@ -3,11 +3,12 @@ package infra
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
+	"time"
 
 	infraCompose "github.com/lemuel-manske/castellani/tests/internal/infra/compose"
 	infraDocker "github.com/lemuel-manske/castellani/tests/internal/infra/docker"
@@ -17,129 +18,78 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/compose"
 )
 
-var (
-	stackMu      sync.Mutex
-	shared       Dependencies
-	stack        *compose.DockerCompose
-	terraformDir string
+const (
+	stackStartupTimeout  = 5 * time.Minute
+	stackShutdownTimeout = 60 * time.Second
 )
+
+type testStack struct {
+	composeStack *compose.DockerCompose
+	terraformDir string
+}
 
 // Start returns a test-scoped environment backed by a fresh Compose stack.
 func Start(t *testing.T) TestEnv {
 	t.Helper()
 
-	// Register teardown first so a partially started stack is also removed if
-	// startup fails. TestEnv registers its data cleanup afterwards, so that
-	// cleanup runs before the stack is torn down.
-	t.Cleanup(Stop)
+	stack := &testStack{}
+	t.Cleanup(func() {
+		if err := stack.stop(); err != nil {
+			t.Errorf("stop e2e services: %v", err)
+		}
+	})
 
-	stackMu.Lock()
-	err := start()
-	stackMu.Unlock()
+	dependencies, err := stack.start()
+	require.NoError(t, err, "start e2e services")
 
-	require.NoError(
-		t,
-		err,
-		"start e2e services",
-	)
-
-	return newTestEnv(t, shared)
+	return newTestEnv(t, dependencies)
 }
 
-// Stop tears down the current test's stack and removes its volumes.
-func Stop() {
-	stackMu.Lock()
-	defer stackMu.Unlock()
-
-	if stack != nil {
-		if err := stack.Down(context.Background(), compose.RemoveVolumes(true)); err != nil {
-			fmt.Fprintf(
-				os.Stderr,
-				"stop e2e services: %v\n",
-				err,
-			)
-		}
-	}
-
-	if terraformDir != "" {
-		if err := os.RemoveAll(terraformDir); err != nil {
-			fmt.Fprintf(
-				os.Stderr,
-				"remove e2e terraform directory: %v\n",
-				err,
-			)
-		}
-	}
-
-	stack = nil
-	terraformDir = ""
-	shared = Dependencies{}
-}
-
-func start() error {
-	ctx := context.Background()
+func (s *testStack) start() (Dependencies, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), stackStartupTimeout)
+	defer cancel()
 
 	root, err := infraTerraform.RepositoryRoot()
-
 	if err != nil {
-		return err
+		return Dependencies{}, err
 	}
 
-	terraformDir, err = infraTerraform.Prepare(root)
-
+	s.terraformDir, err = infraTerraform.Prepare(root)
 	if err != nil {
-		return fmt.Errorf("prepare terraform: %w", err)
+		return Dependencies{}, fmt.Errorf("prepare terraform: %w", err)
 	}
 
 	currentStack, err := infraCompose.New(
 		e2eProjectName,
 		filepath.Join(root, "docker-compose.yaml"),
-		filepath.Join(
-			root,
-			"tests",
-			"compose.yaml",
-		),
+		filepath.Join(root, "tests", "compose.yaml"),
 	)
-
 	if err != nil {
-		return err
+		return Dependencies{}, err
 	}
 
-	stack = currentStack
+	// Keep the handle before configuring or starting Compose so cleanup also
+	// handles failures partway through startup.
+	s.composeStack = currentStack
 
-	stackEnv, err := infraTerraform.Environment(terraformDir)
-
+	stackEnv, err := infraTerraform.Environment(s.terraformDir)
 	if err != nil {
-		return fmt.Errorf("configure e2e ports: %w", err)
+		return Dependencies{}, fmt.Errorf("configure e2e ports: %w", err)
 	}
 
-	stack.WithEnv(stackEnv)
+	currentStack.WithEnv(stackEnv)
 
-	cleanupCtx, cleanupCancel := context.WithTimeout(ctx, readinessTimeout)
-	defer cleanupCancel()
-
-	if downErr := stack.Down(
-		cleanupCtx,
-		compose.RemoveVolumes(true),
-	); downErr != nil {
-		fmt.Fprintf(
-			os.Stderr,
-			"clear stale e2e stack: %v\n",
-			downErr,
-		)
+	if err := currentStack.Down(ctx, compose.RemoveVolumes(true)); err != nil {
+		fmt.Fprintf(os.Stderr, "clear stale e2e stack: %v\n", err)
 	}
 
-	if err = stack.Up(ctx); err != nil {
-		return fmt.Errorf(
-			"start e2e services: %w",
-			err,
-		)
+	if err := currentStack.Up(ctx); err != nil {
+		return Dependencies{}, fmt.Errorf("start e2e services: %w", err)
 	}
 
-	services, err := resolveServices(ctx, stack)
-
+	services, err := resolveServices(ctx, currentStack)
 	if err != nil {
-		return err
+		return Dependencies{}, err
 	}
 
 	captureWorkers, err := infraDocker.ListServiceContainers(
@@ -147,15 +97,13 @@ func start() error {
 		e2eProjectName,
 		captureWorkerService,
 	)
-
 	if err != nil {
-		return err
+		return Dependencies{}, err
 	}
-
 	services.CaptureWorkers = captureWorkers
 
-	readinessCtx, cancel := context.WithTimeout(ctx, readinessTimeout)
-	defer cancel()
+	readinessCtx, readinessCancel := context.WithTimeout(ctx, readinessTimeout)
+	defer readinessCancel()
 
 	if err := waitForAllHealthy(
 		readinessCtx,
@@ -167,7 +115,7 @@ func start() error {
 		services.Capture,
 		services.Search,
 	); err != nil {
-		return fmt.Errorf("wait for e2e services to become healthy: %w", err)
+		return Dependencies{}, fmt.Errorf("wait for e2e services to become healthy: %w", err)
 	}
 
 	if err := infraDocker.WaitForHealthy(
@@ -177,7 +125,7 @@ func start() error {
 		captureWorkerReplicaCount,
 		readinessInterval,
 	); err != nil {
-		return fmt.Errorf("wait for capture worker replicas: %w", err)
+		return Dependencies{}, fmt.Errorf("wait for capture worker replicas: %w", err)
 	}
 
 	if err := services.RabbitMQ.WaitForQueueConsumers(
@@ -185,12 +133,33 @@ func start() error {
 		capturePageQueue,
 		captureWorkerReplicaCount,
 	); err != nil {
-		return fmt.Errorf("wait for capture page consumers: %w", err)
+		return Dependencies{}, fmt.Errorf("wait for capture page consumers: %w", err)
 	}
 
-	shared = services
+	return services, nil
+}
 
-	return nil
+func (s *testStack) stop() error {
+	ctx, cancel := context.WithTimeout(context.Background(), stackShutdownTimeout)
+	defer cancel()
+
+	var errs []error
+
+	if s.composeStack != nil {
+		if err := s.composeStack.Down(ctx, compose.RemoveVolumes(true)); err != nil {
+			errs = append(errs, fmt.Errorf("remove Compose stack: %w", err))
+		}
+		s.composeStack = nil
+	}
+
+	if s.terraformDir != "" {
+		if err := os.RemoveAll(s.terraformDir); err != nil {
+			errs = append(errs, fmt.Errorf("remove Terraform directory: %w", err))
+		}
+		s.terraformDir = ""
+	}
+
+	return errors.Join(errs...)
 }
 
 func resolveServices(ctx context.Context, currentStack compose.ComposeStack) (Dependencies, error) {
@@ -253,11 +222,9 @@ func resolveServices(ctx context.Context, currentStack compose.ComposeStack) (De
 			currentStack,
 			entry.definition,
 		)
-
 		if err != nil {
 			return Dependencies{}, err
 		}
-
 		*entry.target = resolved
 	}
 
