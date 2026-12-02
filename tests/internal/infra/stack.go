@@ -18,50 +18,61 @@ import (
 )
 
 var (
-	startOnce    sync.Once
+	stackMu      sync.Mutex
 	shared       Dependencies
-	startErr     error
 	stack        *compose.DockerCompose
 	terraformDir string
 )
 
-// Start returns a test-scoped environment backed by the shared stack, starting it on first use.
+// Start returns a test-scoped environment backed by a fresh Compose stack.
 func Start(t *testing.T) TestEnv {
 	t.Helper()
 
-	startOnce.Do(func() {
-		startErr = start()
-	})
+	stackMu.Lock()
+	err := start()
+	stackMu.Unlock()
 
 	require.NoError(
 		t,
-		startErr,
+		err,
 		"start e2e services",
 	)
+
+	// Register stack teardown before the TestEnv cleanup so test-owned data is
+	// cleaned while its dependencies are still available.
+	t.Cleanup(Stop)
 
 	return newTestEnv(t, shared)
 }
 
-// Stop tears down the shared stack. Call it from TestMain after the suite completes.
+// Stop tears down the current test's stack and removes its volumes.
 func Stop() {
-	if stack == nil {
-		return
-	}
+	stackMu.Lock()
+	defer stackMu.Unlock()
 
-	if err := stack.Down(context.Background(), compose.RemoveVolumes(true)); err != nil {
-		fmt.Fprintf(
-			os.Stderr,
-			"stop e2e services: %v\n",
-			err,
-		)
+	if stack != nil {
+		if err := stack.Down(context.Background(), compose.RemoveVolumes(true)); err != nil {
+			fmt.Fprintf(
+				os.Stderr,
+				"stop e2e services: %v\n",
+				err,
+			)
+		}
 	}
 
 	if terraformDir != "" {
-		os.RemoveAll(terraformDir)
+		if err := os.RemoveAll(terraformDir); err != nil {
+			fmt.Fprintf(
+				os.Stderr,
+				"remove e2e terraform directory: %v\n",
+				err,
+			)
+		}
 	}
 
 	stack = nil
 	terraformDir = ""
+	shared = Dependencies{}
 }
 
 func start() error {
@@ -142,8 +153,6 @@ func start() error {
 
 	services.CaptureWorkers = captureWorkers
 
-	shared = services
-
 	readinessCtx, cancel := context.WithTimeout(ctx, readinessTimeout)
 	defer cancel()
 
@@ -177,6 +186,8 @@ func start() error {
 	); err != nil {
 		return fmt.Errorf("wait for capture page consumers: %w", err)
 	}
+
+	shared = services
 
 	return nil
 }
