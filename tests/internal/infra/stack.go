@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -89,11 +90,11 @@ func (s *testStack) start() (Dependencies, error) {
 	s.composeStack = currentStack
 	currentStack.WithEnv(stackEnv)
 
-	if err := currentStack.Down(ctx, compose.RemoveVolumes(true)); err != nil {
+	if err = currentStack.Down(ctx, compose.RemoveVolumes(true)); err != nil {
 		return Dependencies{}, fmt.Errorf("clear stale e2e stack: %w", err)
 	}
 
-	if err := currentStack.Up(ctx); err != nil {
+	if err = currentStack.Up(ctx); err != nil {
 		return Dependencies{}, fmt.Errorf("start e2e services: %w", err)
 	}
 
