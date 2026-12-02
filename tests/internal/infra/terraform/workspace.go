@@ -82,6 +82,7 @@ func Prepare(root string) (string, error) {
 	}
 
 	prepared = true
+
 	return target, nil
 }
 

@@ -39,7 +39,11 @@ func Start(t *testing.T) TestEnv {
 	})
 
 	dependencies, err := stack.start()
-	require.NoError(t, err, "start e2e services")
+	require.NoError(
+		t,
+		err,
+		"start e2e services",
+	)
 
 	return newTestEnv(t, dependencies)
 }
@@ -49,16 +53,19 @@ func (s *testStack) start() (Dependencies, error) {
 	defer cancel()
 
 	root, err := infraTerraform.RepositoryRoot()
+
 	if err != nil {
 		return Dependencies{}, err
 	}
 
 	s.terraformDir, err = infraTerraform.Prepare(root)
+
 	if err != nil {
 		return Dependencies{}, fmt.Errorf("prepare terraform: %w", err)
 	}
 
 	stackEnv, err := infraTerraform.Environment(s.terraformDir)
+
 	if err != nil {
 		return Dependencies{}, fmt.Errorf("configure e2e ports: %w", err)
 	}
@@ -66,8 +73,13 @@ func (s *testStack) start() (Dependencies, error) {
 	currentStack, err := infraCompose.New(
 		e2eProjectName,
 		filepath.Join(root, "docker-compose.yaml"),
-		filepath.Join(root, "tests", "compose.yaml"),
+		filepath.Join(
+			root,
+			"tests",
+			"compose.yaml",
+		),
 	)
+
 	if err != nil {
 		return Dependencies{}, err
 	}
@@ -86,6 +98,7 @@ func (s *testStack) start() (Dependencies, error) {
 	}
 
 	services, err := resolveServices(ctx, currentStack)
+
 	if err != nil {
 		return Dependencies{}, err
 	}
@@ -95,6 +108,7 @@ func (s *testStack) start() (Dependencies, error) {
 		e2eProjectName,
 		captureWorkerService,
 	)
+
 	if err != nil {
 		return Dependencies{}, err
 	}
@@ -220,6 +234,7 @@ func resolveServices(ctx context.Context, currentStack compose.ComposeStack) (De
 			currentStack,
 			entry.definition,
 		)
+
 		if err != nil {
 			return Dependencies{}, err
 		}
