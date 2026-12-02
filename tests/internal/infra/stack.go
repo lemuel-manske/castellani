@@ -28,6 +28,11 @@ var (
 func Start(t *testing.T) TestEnv {
 	t.Helper()
 
+	// Register teardown first so a partially started stack is also removed if
+	// startup fails. TestEnv registers its data cleanup afterwards, so that
+	// cleanup runs before the stack is torn down.
+	t.Cleanup(Stop)
+
 	stackMu.Lock()
 	err := start()
 	stackMu.Unlock()
@@ -37,10 +42,6 @@ func Start(t *testing.T) TestEnv {
 		err,
 		"start e2e services",
 	)
-
-	// Register stack teardown before the TestEnv cleanup so test-owned data is
-	// cleaned while its dependencies are still available.
-	t.Cleanup(Stop)
 
 	return newTestEnv(t, shared)
 }
