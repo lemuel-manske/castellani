@@ -10,10 +10,8 @@ from ports.clock import Clock
 def outbox_repository(
     dynamodb: DynamoDBClient,
     clock: Clock,
-    deterministic_lease_tokens: None,
 ) -> OutboxRepository:
     return outbox.DynamoDBOutbox(
         dynamodb,
         clock=clock,
-        lease_token_factory=outbox.new_lease_token,
     )

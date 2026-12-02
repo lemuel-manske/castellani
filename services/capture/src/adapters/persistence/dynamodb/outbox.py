@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, cast
 
@@ -44,13 +43,10 @@ class DynamoDBOutbox(OutboxRepository):
         self,
         client: DynamoDBClient,
         clock: Clock = time.time,
-        lease_token_factory: Callable[[], str] = new_lease_token,
     ) -> None:
         self.client = client
 
         self.clock = clock
-
-        self.lease_token_factory = lease_token_factory
 
     async def claim(self, lease_duration: float) -> OutboxMessage | None:
         if lease_duration <= 0:
@@ -67,7 +63,7 @@ class DynamoDBOutbox(OutboxRepository):
             if not message_id or due_at is None:
                 raise RuntimeError("DynamoDB returned an invalid outbox record")
 
-            lease_token = self.lease_token_factory()
+            lease_token = new_lease_token()
             lease_until = now + lease_duration
 
             try:

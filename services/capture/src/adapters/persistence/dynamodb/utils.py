@@ -24,10 +24,6 @@ def new_lease_token() -> str:
     return str(uuid4())
 
 
-def exponential_backoff(attempt: int) -> None:
-    time.sleep(EXPONENTIAL_BACKOFF_DELAY * (2**attempt))
-
-
 def transaction_request(
     items: list[dict[str, Any]],
     request_token: str | None,
@@ -38,6 +34,10 @@ def transaction_request(
         request["ClientRequestToken"] = request_token
 
     return request
+
+
+def exponential_backoff(attempt: int) -> None:
+    time.sleep(EXPONENTIAL_BACKOFF_DELAY * (2**attempt))
 
 
 def exponential_backoff_transact(

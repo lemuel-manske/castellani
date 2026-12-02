@@ -1,4 +1,7 @@
-from typing import Protocol
+from typing import Awaitable, Callable, Protocol
+
+
+type Sleeper = Callable[[float], Awaitable[None]]
 
 
 class Clock(Protocol):

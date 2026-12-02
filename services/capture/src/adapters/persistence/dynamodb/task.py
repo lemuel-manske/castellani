@@ -86,6 +86,23 @@ MAX_NEW_PAGES_PER_BATCH = 30
 MAX_DEPTH_UPDATES_PER_BATCH = 18
 
 
+def scoped_links(discovered_urls: tuple[str, ...], scope: CrawlScope) -> tuple[str, ...]:
+    links: list[str] = []
+
+    for url in discovered_urls:
+        if not scope.contains(url):
+            continue
+
+        try:
+            identify_url(url)
+        except ValueError:
+            continue
+
+        links.append(url)
+
+    return tuple(dict.fromkeys(links))
+
+
 class DynamoDBTaskRepository(TaskRepository):
     """Acquires and renews fenced page-task claims against the Capture frontier."""
 
@@ -759,20 +776,3 @@ class DynamoDBTaskRepository(TaskRepository):
                     raise RuntimeError("CapturePage outbox message identity collision") from error
 
         await asyncio.to_thread(do_release)
-
-
-def scoped_links(discovered_urls: tuple[str, ...], scope: CrawlScope) -> tuple[str, ...]:
-    links: list[str] = []
-
-    for url in discovered_urls:
-        if not scope.contains(url):
-            continue
-
-        try:
-            identify_url(url)
-        except ValueError:
-            continue
-
-        links.append(url)
-
-    return tuple(dict.fromkeys(links))
