@@ -58,6 +58,11 @@ func (s *testStack) start() (Dependencies, error) {
 		return Dependencies{}, fmt.Errorf("prepare terraform: %w", err)
 	}
 
+	stackEnv, err := infraTerraform.Environment(s.terraformDir)
+	if err != nil {
+		return Dependencies{}, fmt.Errorf("configure e2e ports: %w", err)
+	}
+
 	currentStack, err := infraCompose.New(
 		e2eProjectName,
 		filepath.Join(root, "docker-compose.yaml"),
@@ -67,15 +72,9 @@ func (s *testStack) start() (Dependencies, error) {
 		return Dependencies{}, err
 	}
 
-	// Keep the handle before configuring or starting Compose so cleanup also
-	// handles failures partway through startup.
+	// Keep the handle before starting Compose so cleanup also handles
+	// failures partway through startup.
 	s.composeStack = currentStack
-
-	stackEnv, err := infraTerraform.Environment(s.terraformDir)
-	if err != nil {
-		return Dependencies{}, fmt.Errorf("configure e2e ports: %w", err)
-	}
-
 	currentStack.WithEnv(stackEnv)
 
 	if err := currentStack.Down(ctx, compose.RemoveVolumes(true)); err != nil {
