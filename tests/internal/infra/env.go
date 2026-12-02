@@ -1,7 +1,6 @@
 package infra
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"strings"
@@ -18,38 +17,14 @@ type TestEnv struct {
 func newTestEnv(t *testing.T, dependencies Dependencies) TestEnv {
 	t.Helper()
 
-	env := TestEnv{
+	return TestEnv{
 		Dependencies: dependencies,
 		runID:        newRunID(t),
 	}
-
-	t.Cleanup(func() {
-		env.cleanup(t)
-	})
-
-	return env
 }
 
 func (e TestEnv) IdempotencyKey(name string) string {
 	return e.runID + "-" + name
-}
-
-func (e TestEnv) cleanup(t *testing.T) {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupRequestTimeout)
-	defer cancel()
-
-	require.NoError(
-		t,
-		cleanupTestArchives(
-			ctx,
-			e.Dependencies,
-			e.runID,
-		),
-		"clean up test %s",
-		e.runID,
-	)
 }
 
 func newRunID(t *testing.T) string {
