@@ -43,6 +43,7 @@ from ports.login import AuthProfileCipher
 from topology.tables import CAPTURE_TABLES
 
 from .settings import CaptureSettings
+from .supervisor import ConsumerSupervisor
 from .worker import new_worker
 
 if TYPE_CHECKING:
@@ -76,6 +77,8 @@ class CaptureRuntime:
         self.decisions_task: asyncio.Task[None] | None = None
         self.dispatcher_task: asyncio.Task[None] | None = None
         self.manifest_finalization_task: asyncio.Task[None] | None = None
+
+        self.consumer_supervisors: list[ConsumerSupervisor] = []
 
         self._archive_retrieval: ArchiveRetrieval | None = None
         self._auth_wait: AuthWaitService | None = None
@@ -225,9 +228,15 @@ class CaptureRuntime:
 
             processor = PageTaskProcessor(consumer=self.page_consumer, worker=worker)
 
-            self.consumer_task = asyncio.create_task(
-                processor.run(ready=consumer_ready),
+            page_supervisor = ConsumerSupervisor(
                 name="capture-rabbitmq-consumer",
+                consume=processor.run,
+            )
+            self.consumer_supervisors.append(page_supervisor)
+
+            self.consumer_task = asyncio.create_task(
+                page_supervisor.run(ready=consumer_ready),
+                name="capture-rabbitmq-consumer-supervisor",
             )
 
             await asyncio.wait_for(
@@ -247,9 +256,15 @@ class CaptureRuntime:
                 starter=DynamoDBRunStarter(client=self.dynamodb_client),
             )
 
-            self.start_consumer_task = asyncio.create_task(
-                start_processor.run(ready=start_ready),
+            start_supervisor = ConsumerSupervisor(
                 name="capture-start-crawl-consumer",
+                consume=start_processor.run,
+            )
+            self.consumer_supervisors.append(start_supervisor)
+
+            self.start_consumer_task = asyncio.create_task(
+                start_supervisor.run(ready=start_ready),
+                name="capture-start-crawl-consumer-supervisor",
             )
 
             await asyncio.wait_for(
@@ -275,9 +290,15 @@ class CaptureRuntime:
                 compensation_consumer=self.compensation_consumer,
             )
 
-            self.decisions_task = asyncio.create_task(
-                decision_processor.run(ready=decisions_ready),
+            decisions_supervisor = ConsumerSupervisor(
                 name="capture-archive-decisions",
+                consume=decision_processor.run,
+            )
+            self.consumer_supervisors.append(decisions_supervisor)
+
+            self.decisions_task = asyncio.create_task(
+                decisions_supervisor.run(ready=decisions_ready),
+                name="capture-archive-decisions-supervisor",
             )
 
             await asyncio.wait_for(
@@ -332,6 +353,9 @@ class CaptureRuntime:
         if self.compensation_consumer is not None:
             self.compensation_consumer.stop()
 
+        for supervisor in self.consumer_supervisors:
+            supervisor.stop()
+
         for task in (
             self.packaging_task,
             self.decisions_task,
@@ -374,6 +398,8 @@ class CaptureRuntime:
         self.decisions_task = None
         self.dispatcher_task = None
         self.manifest_finalization_task = None
+
+        self.consumer_supervisors = []
 
         try:
             if self.publisher is not None:

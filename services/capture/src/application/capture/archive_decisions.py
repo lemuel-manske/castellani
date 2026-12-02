@@ -36,27 +36,23 @@ class ArchiveDecisionProcessor:
         publication_ready = asyncio.Event()
         compensation_ready = asyncio.Event()
 
-        tasks = [
-            asyncio.create_task(
+        async def signal_ready(event: asyncio.Event) -> None:
+            await publication_ready.wait()
+            await compensation_ready.wait()
+            event.set()
+
+        async with asyncio.TaskGroup() as group:
+            group.create_task(
                 self._consume_publications(publication_ready),
                 name="capture-publication-decisions",
-            ),
-            asyncio.create_task(
+            )
+            group.create_task(
                 self._consume_compensations(compensation_ready),
                 name="capture-compensation-decisions",
-            ),
-        ]
+            )
 
-        if ready is not None:
-
-            async def signal_ready() -> None:
-                await publication_ready.wait()
-                await compensation_ready.wait()
-                ready.set()
-
-            tasks.append(asyncio.create_task(signal_ready(), name="capture-decisions-ready"))
-
-        await asyncio.gather(*tasks)
+            if ready is not None:
+                group.create_task(signal_ready(ready), name="capture-decisions-ready")
 
     async def process_publication(self, message: ArchivePublicationMessage) -> None:
         if message.retry_exhausted or message.correlation_id != message.archive_id:
