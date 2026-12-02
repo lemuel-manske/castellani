@@ -1,11 +1,11 @@
 # Rules
 
 - Start a fresh Compose stack for every E2E test; tear it down, including volumes, before the next test starts.
-- Keep E2E tests serial. A per-test stack uses fixed host ports and cannot safely run concurrently.
+- Keep E2E tests serial. A per-test stack uses a shared Compose project name and suite-owned host ports, so it cannot safely run concurrently.
+- Let per-test stack teardown discard service state. Add explicit cleanup only for resources outside the Compose stack lifecycle.
 - Write Gherkin headers as behavior proposals: `Given a valid website ...`.
 - Describe observable domain outcomes: admitted archive, captured pages, published WACZ, searchable snapshot.
 - Isolate mutable state with generated, test-specific idempotency keys and IDs.
-- Clean up only the data owned by the test before the stack is torn down.
 - Never use loops or branching (`if`, `switch`) in tests; put that work in `internal/testutil` helpers.
 - Assert through documented APIs and message contracts; do not import service internals.
 - Keep each scenario readable and focused on one behavior.
