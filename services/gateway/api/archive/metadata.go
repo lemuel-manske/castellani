@@ -1,223 +1,168 @@
 package archiveapi
 
 import (
+	"context"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/lemuel-manske/castellani/libs/httpx"
 	"github.com/lemuel-manske/castellani/services/gateway/api/params"
 	"github.com/lemuel-manske/castellani/services/gateway/api/response"
+	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
 
-type MetadataHandler struct {
-	app application.Application
+func (h handler) registerMetadata(api *transport.API) {
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.ArchiveAuthPath,
+		ID: "getArchiveAuthWait", Tag: "Archives",
+		Status:   http.StatusOK,
+		Success:  "Current authentication wait and available client choices",
+		Problems: []int{400, 502, 503},
+	}, h.getAuthWait)
+
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodPost, Path: common.ArchiveAuthContinuePath,
+		ID: "continueArchiveWithoutAuthRenewal", Tag: "Archives",
+		Status:   http.StatusNoContent,
+		Success:  "Authentication wait closed without renewal",
+		Problems: []int{400, 502, 503},
+	}, h.continueAuthWait)
+
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.PagesPath,
+		ID: "listArchivePages", Tag: "Archives",
+		Status:   http.StatusOK,
+		Success:  "Page capture outcomes and snapshot metadata",
+		Problems: []int{400, 404, 502, 503},
+	}, h.pages)
+
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.SnapshotPath,
+		ID: "getSnapshot", Tag: "Archives",
+		Status:   http.StatusOK,
+		Success:  "Committed snapshot reference, without the raw captured HTTP body",
+		Problems: []int{400, 404, 502, 503},
+	}, h.snapshot)
 }
 
-func NewMetadataHandler(app application.Application) MetadataHandler {
-	return MetadataHandler{
-		app: app,
-	}
-}
+func (h handler) getAuthWait(ctx context.Context, input *params.ArchivePath) (*transport.JSON[application.AuthWait], error) {
+	r := transport.Request(ctx)
 
-func (h MetadataHandler) GetAuthWait(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, common.ArchiveIDParameter)
-
-	if !httpx.ValidPathSegment(id) {
-		httpx.WriteProblem(w, httpx.NewProblem(
-			r,
-			http.StatusBadRequest,
-			"invalid-archive-id",
-			"Invalid Archive ID",
-			"Invalid archive ID.",
-		))
-
-		return
+	if err := input.Validate(r); err != nil {
+		return nil, err
 	}
 
-	result, err := h.app.GetAuthWait(r.Context(), id)
+	result, err := h.app.GetAuthWait(ctx, input.ArchiveID)
 
 	if err != nil {
-		response.WriteDependencyError(
-			w,
+		return nil, response.DependencyError(
 			r,
 			err,
 			"Capture",
 			"Capture could not report the authentication wait.",
 		)
-
-		return
 	}
 
-	httpx.JSON(
-		w,
-		http.StatusOK,
-		result,
-	)
+	return transport.OK(result)
 }
 
-func (h MetadataHandler) ContinueAuthWait(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, common.ArchiveIDParameter)
+func (h handler) continueAuthWait(ctx context.Context, input *params.ArchivePath) (*struct{}, error) {
+	r := transport.Request(ctx)
 
-	if !httpx.ValidPathSegment(id) {
-		httpx.WriteProblem(w, httpx.NewProblem(
-			r,
-			http.StatusBadRequest,
-			"invalid-archive-id",
-			"Invalid Archive ID",
-			"Invalid archive ID.",
-		))
-
-		return
+	if err := input.Validate(r); err != nil {
+		return nil, err
 	}
 
-	if err := h.app.ContinueAuthWait(r.Context(), id); err != nil {
-		response.WriteDependencyError(
-			w,
+	if err := h.app.ContinueAuthWait(ctx, input.ArchiveID); err != nil {
+		return nil, response.DependencyError(
 			r,
 			err,
 			"Capture",
 			"Capture could not close the authentication wait.",
 		)
-
-		return
 	}
 
-	w.WriteHeader(http.StatusNoContent)
+	return nil, nil
 }
 
-func (h MetadataHandler) Pages(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, common.ArchiveIDParameter)
+type pagesInput struct {
+	params.ArchivePath
+	params.Pagination
+}
 
-	if !httpx.ValidPathSegment(id) {
-		httpx.WriteProblem(w, httpx.NewProblem(
-			r,
-			http.StatusBadRequest,
-			"invalid-archive-id",
-			"Invalid Archive ID",
-			"Invalid archive ID.",
-		))
+func (h handler) pages(ctx context.Context, input *pagesInput) (*transport.JSON[application.Pages], error) {
+	r := transport.Request(ctx)
 
-		return
+	if err := input.Validate(r); err != nil {
+		return nil, err
 	}
 
-	if err := h.app.RequirePublishedArchive(r.Context(), id); err != nil {
-		if response.WritePublicationError(
-			w,
-			r,
-			err,
-		) {
-			return
-		}
-
-		response.WriteDependencyError(
-			w,
-			r,
-			err,
-			"Coordinator",
-			"Coordinator returned invalid archive status.",
-		)
-
-		return
+	if err := h.app.RequirePublishedArchive(ctx, input.ArchiveID); err != nil {
+		return nil, response.PublicationError(r, err)
 	}
 
-	pagination, err := params.Pagination(r.URL.Query())
+	pagination, err := input.Parse(ctx)
 
 	if err != nil {
-		httpx.WriteProblem(w, httpx.NewProblem(
+		return nil, response.Problem(
 			r,
 			http.StatusBadRequest,
 			"invalid-pagination",
 			"Invalid Pagination",
 			err.Error(),
-		))
-
-		return
+		)
 	}
 
 	result, err := h.app.ListPages(
-		r.Context(),
-		id,
+		ctx,
+		input.ArchiveID,
 		pagination,
 	)
 
 	if err != nil {
-		response.WriteDependencyError(
-			w,
+		return nil, response.DependencyError(
 			r,
 			err,
 			"Capture",
 			"Capture returned invalid page metadata.",
 		)
-
-		return
 	}
 
-	httpx.JSON(
-		w,
-		http.StatusOK,
-		result,
-	)
+	return transport.OK(result)
 }
 
-func (h MetadataHandler) Snapshot(w http.ResponseWriter, r *http.Request) {
-	archiveID := chi.URLParam(r, common.ArchiveIDParameter)
-	snapshotID := chi.URLParam(r, common.SnapshotIDParameter)
+func (h handler) snapshot(ctx context.Context, input *params.SnapshotPath) (*transport.JSON[application.Snapshot], error) {
+	r := transport.Request(ctx)
 
-	if !httpx.ValidPathSegment(archiveID) || !httpx.ValidPathSegment(snapshotID) {
-		httpx.WriteProblem(w, httpx.NewProblem(
+	if !httpx.ValidPathSegment(input.ArchiveID) || !httpx.ValidPathSegment(input.SnapshotID) {
+		return nil, response.Problem(
 			r,
 			http.StatusBadRequest,
 			"invalid-snapshot-id",
 			"Invalid Snapshot ID",
-			"Invalid archive or snapshot ID.",
-		))
-
-		return
+			"Invalid snapshot ID.",
+		)
 	}
 
-	if err := h.app.RequirePublishedArchive(r.Context(), archiveID); err != nil {
-		if response.WritePublicationError(
-			w,
-			r,
-			err,
-		) {
-			return
-		}
-
-		response.WriteDependencyError(
-			w,
-			r,
-			err,
-			"Coordinator",
-			"Coordinator returned invalid archive status.",
-		)
-
-		return
+	if err := h.app.RequirePublishedArchive(ctx, input.ArchiveID); err != nil {
+		return nil, response.PublicationError(r, err)
 	}
 
 	result, err := h.app.GetSnapshot(
-		r.Context(),
-		archiveID,
-		snapshotID,
+		ctx,
+		input.ArchiveID,
+		input.SnapshotID,
 	)
 
 	if err != nil {
-		response.WriteDependencyError(
-			w,
+		return nil, response.DependencyError(
 			r,
 			err,
 			"Capture",
 			"Capture returned invalid snapshot metadata.",
 		)
-
-		return
 	}
 
-	httpx.JSON(
-		w,
-		http.StatusOK,
-		result,
-	)
+	return transport.OK(result)
 }

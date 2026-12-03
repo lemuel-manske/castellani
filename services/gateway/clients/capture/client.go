@@ -61,7 +61,7 @@ func (c *Client) ListPages(
 	ctx context.Context,
 	archiveID string,
 	page Pagination,
-) (Pages, error) {
+) ([]byte, error) {
 	query := url.Values{}
 
 	if page.Limit != nil {
@@ -85,22 +85,10 @@ func (c *Client) ListPages(
 	)
 
 	if err != nil {
-		return Pages{}, err
+		return nil, err
 	}
 
-	data, err := c.execute(request, http.StatusOK)
-
-	if err != nil {
-		return Pages{}, err
-	}
-
-	var result Pages
-
-	if err := json.Unmarshal(data, &result); err != nil {
-		return Pages{}, ErrInvalidResponse
-	}
-
-	return result, nil
+	return c.execute(request, http.StatusOK)
 }
 
 func (c *Client) GetAuthWait(

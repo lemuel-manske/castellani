@@ -5,46 +5,49 @@ import (
 	"net/http/httputil"
 	"net/url"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/lemuel-manske/castellani/libs/httpx"
+	"github.com/lemuel-manske/castellani/services/gateway/api/params"
 	"github.com/lemuel-manske/castellani/services/gateway/api/response"
+	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
 
-var closedSessionStatuses = map[string]struct{}{
-	"COMPLETED": {},
-	"CANCELLED": {},
-	"FAILED":    {},
-	"EXPIRED":   {},
-}
-
-type BrowserHandler struct {
+type browserHandler struct {
 	app   application.Application
 	proxy *httputil.ReverseProxy
 }
 
-func NewBrowserHandler(app application.Application, loginOrigin url.URL) BrowserHandler {
-	proxy := httputil.NewSingleHostReverseProxy(&loginOrigin)
-
-	proxy.Director = nil
-
-	proxy.FlushInterval = -1
-
-	proxy.Rewrite = func(request *httputil.ProxyRequest) {
-		request.SetURL(&loginOrigin)
-
-		request.Out.Host = loginOrigin.Host
+func registerBrowser(api *transport.API, app application.Application, loginOrigin url.URL) {
+	proxy := &httputil.ReverseProxy{
+		FlushInterval: -1,
+		Rewrite: func(request *httputil.ProxyRequest) {
+			request.SetURL(&loginOrigin)
+		},
 	}
 
-	return BrowserHandler{
+	h := browserHandler{
 		app:   app,
 		proxy: proxy,
 	}
+
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.SessionBrowserPath,
+		ID: "getSessionBrowser", Tag: "Sessions",
+		Status: http.StatusOK,
+		Responses: map[int]transport.Response{
+			http.StatusOK: {Description: "Interactive browser UI for a live session", MediaType: "text/html"},
+		},
+		Problems: []int{400, 404, 409, 502, 503},
+	}, transport.HTTP(h.serve))
+
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.SessionVNCPath,
+	}, transport.HTTP(h.serve))
 }
 
-func (h BrowserHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, common.SessionIDParameter)
+func (h browserHandler) serve(w http.ResponseWriter, r *http.Request, input *params.SessionPath) {
+	id := input.SessionID
 
 	if !httpx.ValidPathSegment(id) {
 		httpx.WriteProblem(w, httpx.NewProblem(
@@ -72,7 +75,12 @@ func (h BrowserHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, closed := closedSessionStatuses[session.Status]; closed {
+	closed := (session.Status == application.SessionStatusCompleted ||
+		session.Status == application.SessionStatusCancelled ||
+		session.Status == application.SessionStatusFailed ||
+		session.Status == application.SessionStatusExpired)
+
+	if closed {
 		httpx.WriteProblem(w, httpx.NewProblem(
 			r,
 			http.StatusConflict,

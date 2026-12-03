@@ -45,14 +45,20 @@ func (a coordinatorAdapter) AbortArchive(ctx context.Context, id string) error {
 	return nil
 }
 
-func (a coordinatorAdapter) GetArchive(ctx context.Context, id string) (json.RawMessage, error) {
-	result, err := a.client.GetArchive(ctx, id)
+func (a coordinatorAdapter) GetArchive(ctx context.Context, id string) (application.ArchiveStatus, error) {
+	raw, err := a.client.GetArchive(ctx, id)
 
 	if err != nil {
-		return nil, coordinatorError(err)
+		return application.ArchiveStatus{}, coordinatorError(err)
 	}
 
-	return json.RawMessage(result), nil
+	var status application.ArchiveStatus
+
+	if err := json.Unmarshal(raw, &status); err != nil {
+		return application.ArchiveStatus{}, application.ErrInvalidUpstream
+	}
+
+	return status, nil
 }
 
 func coordinatorError(err error) error {

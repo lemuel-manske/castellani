@@ -12,7 +12,8 @@ Requires Go 1.25.4. From `services/gateway`:
 - `make run`: start the Gateway.
 - `make fmt`: format Go code.
 - `make test`: run service-local tests.
-- `make check`: run static analysis and race-enabled tests.
+- `make check`: verify the OpenAPI artifact, run static analysis, and build the Gateway.
+- `make openapi`: regenerate [`contracts/openapi/api.yaml`](../../contracts/openapi/api.yaml) from the Gateway's route registrations.
 
 ## Configuration
 

@@ -2,56 +2,83 @@
 package searchapi
 
 import (
-	"net/http"
-
-	"github.com/lemuel-manske/castellani/libs/httpx"
+	"context"
 	"github.com/lemuel-manske/castellani/services/gateway/api/params"
 	"github.com/lemuel-manske/castellani/services/gateway/api/response"
+	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
+	"github.com/lemuel-manske/castellani/services/gateway/common"
+	"net/http"
 )
 
-type Handler struct {
+func Register(api *transport.API, app application.Application) {
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.SearchPath,
+		ID: "searchSnapshots", Tag: "Search",
+		Status:   http.StatusOK,
+		Success:  "Matching published historical snapshots only",
+		Problems: []int{400, 502, 503},
+	}, handler{app: app}.search)
+}
+
+type handler struct {
 	app application.Application
 }
 
-func NewHandler(app application.Application) Handler {
-	return Handler{
-		app: app,
-	}
+type searchInput struct {
+	Text         string `query:"q" required:"true" minLength:"1" maxLength:"500"`
+	CollectionID string `query:"collectionId"`
+	ArchiveID    string `query:"archiveId"`
+	SnapshotID   string `query:"snapshotId"`
+	CapturedFrom string `query:"capturedFrom" format:"date-time"`
+	CapturedTo   string `query:"capturedTo" format:"date-time"`
+	params.Pagination
 }
 
-func (h Handler) Search(w http.ResponseWriter, r *http.Request) {
-	query, err := params.Search(r.URL.Query())
+func (h handler) search(ctx context.Context, input *searchInput) (*transport.JSON[application.SearchResults], error) {
+	r := transport.Request(ctx)
+	for name, values := range transport.Query(ctx) {
+		if len(values) != 1 || !transport.HasQueryParameter(ctx, name) {
+			return nil, response.Problem(
+				r,
+				http.StatusBadRequest,
+				"invalid-search",
+				"Invalid Search",
+				"unknown or repeated search parameter",
+			)
+		}
+	}
+
+	pagination, err := input.Parse(ctx)
 
 	if err != nil {
-		httpx.WriteProblem(w, httpx.NewProblem(
+		return nil, response.Problem(
 			r,
 			http.StatusBadRequest,
 			"invalid-search",
 			"Invalid Search",
 			err.Error(),
-		))
-
-		return
+		)
 	}
 
-	result, err := h.app.Search(r.Context(), query)
+	result, err := h.app.Search(ctx, application.SearchQuery{
+		Text:         input.Text,
+		CollectionID: input.CollectionID,
+		ArchiveID:    input.ArchiveID,
+		SnapshotID:   input.SnapshotID,
+		CapturedFrom: input.CapturedFrom,
+		CapturedTo:   input.CapturedTo,
+		Pagination:   pagination,
+	})
 
 	if err != nil {
-		response.WriteDependencyError(
-			w,
+		return nil, response.DependencyError(
 			r,
 			err,
 			"Search",
 			"Search returned invalid results.",
 		)
-
-		return
 	}
 
-	httpx.JSON(
-		w,
-		http.StatusOK,
-		result,
-	)
+	return transport.OK(result)
 }

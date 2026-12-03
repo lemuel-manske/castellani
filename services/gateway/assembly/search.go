@@ -2,6 +2,7 @@ package assembly
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/lemuel-manske/castellani/services/gateway/application"
@@ -13,7 +14,7 @@ type searchAdapter struct {
 }
 
 func (a searchAdapter) Search(ctx context.Context, query application.SearchQuery) (application.SearchResults, error) {
-	result, err := a.client.Search(ctx, search.Query{
+	raw, err := a.client.Search(ctx, search.Query{
 		Text:         query.Text,
 		CollectionID: query.CollectionID,
 		ArchiveID:    query.ArchiveID,
@@ -30,10 +31,13 @@ func (a searchAdapter) Search(ctx context.Context, query application.SearchQuery
 		return application.SearchResults{}, searchError(err)
 	}
 
-	return application.SearchResults{
-		Results:    result.Results,
-		NextCursor: result.NextCursor,
-	}, nil
+	var results application.SearchResults
+
+	if err := json.Unmarshal(raw, &results); err != nil {
+		return application.SearchResults{}, application.ErrInvalidUpstream
+	}
+
+	return results, nil
 }
 
 func searchError(err error) error {

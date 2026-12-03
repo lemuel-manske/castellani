@@ -10,10 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/lemuel-manske/castellani/libs/httpx"
-	archiveapi "github.com/lemuel-manske/castellani/services/gateway/api/archive"
-	replayapi "github.com/lemuel-manske/castellani/services/gateway/api/replay"
-	searchapi "github.com/lemuel-manske/castellani/services/gateway/api/search"
-	sessionapi "github.com/lemuel-manske/castellani/services/gateway/api/session"
+	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
@@ -40,14 +37,26 @@ func NewRouter(
 	router.Use(requestID)
 	router.Use(recoverPanics(logger))
 
-	router.Get(common.HealthLivePath, func(w http.ResponseWriter, _ *http.Request) {
+	_, ok := proxies[LoginProxyKey]
+
+	if !ok {
+		panic("login proxy not configured")
+	}
+
+	gateway := registerPublicRoutes(router, app, proxies)
+
+	transport.Register(gateway, transport.Endpoint{
+		Method: http.MethodGet, Path: common.HealthLivePath,
+	}, transport.Native(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", healthMediaType)
 		w.WriteHeader(http.StatusOK)
 
 		_, _ = w.Write([]byte(healthResponse))
-	})
+	}))
 
-	router.Get(common.HealthReadyPath, func(w http.ResponseWriter, _ *http.Request) {
+	transport.Register(gateway, transport.Endpoint{
+		Method: http.MethodGet, Path: common.HealthReadyPath,
+	}, transport.Native(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", healthMediaType)
 
 		if !ready() {
@@ -63,44 +72,7 @@ func NewRouter(
 		w.WriteHeader(http.StatusOK)
 
 		_, _ = w.Write([]byte(healthResponse))
-	})
-
-	loginOrigin, ok := proxies[LoginProxyKey]
-
-	if !ok {
-		panic("login proxy not configured")
-	}
-
-	archives := archiveapi.NewHandler(app)
-	router.Post(common.ArchivesPath, archives.Create)
-	router.Get(common.ArchivePath, archives.Status)
-	router.Post(common.ArchiveAbortPath, archives.Abort)
-
-	metadata := archiveapi.NewMetadataHandler(app)
-	wacz := archiveapi.NewWACZHandler(app)
-	replay := replayapi.NewHandler(app)
-	sessions := sessionapi.NewSessionsHandler(app)
-	browser := sessionapi.NewBrowserHandler(app, loginOrigin.Origin)
-	search := searchapi.NewHandler(app)
-
-	router.Get(common.ArchiveAuthPath, metadata.GetAuthWait)
-	router.Post(common.ArchiveAuthContinuePath, metadata.ContinueAuthWait)
-	router.Get(common.PagesPath, metadata.Pages)
-	router.Get(common.SnapshotPath, metadata.Snapshot)
-	router.Get(common.SnapshotReplayPath, replay.Snapshot)
-
-	router.Get(common.ReplayPath, replay.Page)
-	router.Get(common.ReplayAssetsPath, replay.Asset)
-
-	router.Get(common.WACZPath, wacz.Get)
-	router.Head(common.WACZPath, wacz.Head)
-
-	router.Post(common.SessionsPath, sessions.Create)
-	router.Get(common.SessionPath, sessions.Get)
-	router.Put(common.SessionPath, sessions.Update)
-	router.Get(common.SessionBrowserPath, browser.ServeHTTP)
-	router.Get(common.SessionVNCPath, browser.ServeHTTP)
-	router.Get(common.SearchPath, search.Search)
+	}))
 
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, httpx.NewProblem(

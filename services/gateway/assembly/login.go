@@ -14,7 +14,7 @@ type loginAdapter struct {
 func (a loginAdapter) CreateSession(
 	ctx context.Context,
 	key string,
-	input application.SessionRequest,
+	input application.SessionCreateRequest,
 	raw []byte,
 ) (application.Session, error) {
 	result, err := a.client.CreateSession(

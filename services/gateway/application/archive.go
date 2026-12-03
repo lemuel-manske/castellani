@@ -1,9 +1,6 @@
 package application
 
-import (
-	"context"
-	"encoding/json"
-)
+import "context"
 
 const (
 	archiveDecisionPublish = "PUBLISH"
@@ -39,28 +36,22 @@ func (a Application) AbortArchive(ctx context.Context, id string) error {
 	return a.coordinator.AbortArchive(ctx, id)
 }
 
-func (a Application) GetArchive(ctx context.Context, id string) (json.RawMessage, error) {
+func (a Application) GetArchive(ctx context.Context, id string) (ArchiveStatus, error) {
 	if a.coordinator == nil {
-		return nil, ErrDependencyUnavailable
+		return ArchiveStatus{}, ErrDependencyUnavailable
 	}
 
 	return a.coordinator.GetArchive(ctx, id)
 }
 
 func (a Application) RequirePublishedArchive(ctx context.Context, id string) error {
-	raw, err := a.GetArchive(ctx, id)
+	status, err := a.GetArchive(ctx, id)
 
 	if err != nil {
 		return err
 	}
 
-	var status ArchiveStatus
-
-	if err := json.Unmarshal(raw, &status); err != nil {
-		return ErrInvalidUpstream
-	}
-
-	isPublished := status.Decision == archiveDecisionPublish &&
+	isPublished := status.Decision != nil && *status.Decision == archiveDecisionPublish &&
 		status.Replay.Status == archiveReplayReady &&
 		publishedArchiveStatuses[status.Status]
 

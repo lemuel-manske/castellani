@@ -38,7 +38,7 @@ func NewClient(origin url.URL, timeout time.Duration) *Client {
 	}
 }
 
-func (c *Client) Search(ctx context.Context, query Query) (Results, error) {
+func (c *Client) Search(ctx context.Context, query Query) ([]byte, error) {
 	values := url.Values{}
 	values.Set("q", query.Text)
 
@@ -83,13 +83,13 @@ func (c *Client) Search(ctx context.Context, query Query) (Results, error) {
 	)
 
 	if err != nil {
-		return Results{}, err
+		return nil, err
 	}
 
 	response, err := c.http.Do(request)
 
 	if err != nil {
-		return Results{}, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"%w: search request: %v",
 			ErrUnavailable,
 			err,
@@ -101,7 +101,7 @@ func (c *Client) Search(ctx context.Context, query Query) (Results, error) {
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxJSONBytes+1))
 
 	if err != nil {
-		return Results{}, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"%w: read search: %v",
 			ErrUnavailable,
 			err,
@@ -109,12 +109,12 @@ func (c *Client) Search(ctx context.Context, query Query) (Results, error) {
 	}
 
 	if len(data) > maxJSONBytes {
-		return Results{}, ErrInvalidResponse
+		return nil, ErrInvalidResponse
 	}
 
 	if response.StatusCode != http.StatusOK {
 		if response.StatusCode < http.StatusBadRequest {
-			return Results{}, ErrInvalidResponse
+			return nil, ErrInvalidResponse
 		}
 
 		var problem httpx.Problem
@@ -123,10 +123,10 @@ func (c *Client) Search(ctx context.Context, query Query) (Results, error) {
 			problem.Status != response.StatusCode ||
 			problem.Type == "" ||
 			problem.Title == "" {
-			return Results{}, ErrInvalidResponse
+			return nil, ErrInvalidResponse
 		}
 
-		return Results{}, &Failure{
+		return nil, &Failure{
 			Status: response.StatusCode,
 			Type:   problem.Type,
 			Title:  problem.Title,
@@ -134,11 +134,5 @@ func (c *Client) Search(ctx context.Context, query Query) (Results, error) {
 		}
 	}
 
-	var result Results
-
-	if err = json.Unmarshal(data, &result); err != nil {
-		return Results{}, ErrInvalidResponse
-	}
-
-	return result, nil
+	return data, nil
 }

@@ -1,7 +1,6 @@
 package search
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -39,9 +38,4 @@ type Query struct {
 	CapturedFrom string
 	CapturedTo   string
 	Pagination   Pagination
-}
-
-type Results struct {
-	Results    []json.RawMessage `json:"results"`
-	NextCursor *string           `json:"nextCursor,omitempty"`
 }

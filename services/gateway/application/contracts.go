@@ -2,17 +2,29 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 	"io"
+)
+
+const (
+	ArchiveStatusAccepted     = "ACCEPTED"
+	ArchiveStatusCompensating = "COMPENSATING"
+	ArchiveStatusFinalizing   = "FINALIZING"
+	ArchiveStatusRunning      = "RUNNING"
+	AuthWaitStatus            = "WAITING_FOR_AUTH"
+
+	SessionStatusCompleted = "COMPLETED"
+	SessionStatusCancelled = "CANCELLED"
+	SessionStatusFailed    = "FAILED"
+	SessionStatusExpired   = "EXPIRED"
 )
 
 type AuthWait struct {
 	ArchiveID      string         `json:"archiveId"`
-	Status         string         `json:"status"`
-	AuthGeneration int            `json:"authGeneration"`
+	Status         string         `json:"status" enum:"NONE,WAITING_FOR_AUTH"`
+	AuthGeneration int            `json:"authGeneration" minimum:"0"`
 	SeedURL        string         `json:"seedUrl"`
-	Pages          []AuthWaitPage `json:"pages"`
-	Choices        []string       `json:"choices"`
+	Pages          []AuthWaitPage `json:"pages" nullable:"false"`
+	Choices        []string       `json:"choices" enum:"RENEW,CONTINUE"`
 }
 
 type AuthWaitPage struct {
@@ -35,9 +47,23 @@ type SearchQuery struct {
 	Pagination   Pagination
 }
 
-type SessionRequest struct {
+type ArchiveRequest struct {
+	SeedURL           string   `json:"seedUrl" format:"uri"`
+	CollectionID      string   `json:"collectionId,omitempty"`
+	MaxDepth          *int     `json:"maxDepth" minimum:"0" nullable:"false"`
+	MaxPages          *int     `json:"maxPages" minimum:"1" nullable:"false"`
+	AllowedOrigins    []string `json:"allowedOrigins,omitempty" uniqueItems:"true" nullable:"false" doc:"Optional additional navigation origin URIs; the seed origin is permitted by default."`
+	AuthGeneration    *int     `json:"authGeneration,omitempty" minimum:"1"`
+	NormalizerVersion *string  `json:"normalizerVersion,omitempty" enum:"v1" default:"v1"`
+}
+
+type SessionCreateRequest struct {
 	ArchiveID string `json:"archiveId"`
-	TargetURL string `json:"targetUrl"`
+	TargetURL string `json:"targetUrl" format:"uri"`
+}
+
+type SessionUpdateRequest struct {
+	Status string `json:"status" enum:"COMPLETED,CANCELLED"`
 }
 
 type WACZOptions struct {
@@ -56,8 +82,19 @@ type WACZ struct {
 }
 
 type Pages struct {
-	Items      []json.RawMessage `json:"items"`
-	NextCursor *string           `json:"nextCursor,omitempty"`
+	Items      []PageOutcome `json:"items" nullable:"false"`
+	NextCursor *string       `json:"nextCursor,omitempty"`
+}
+
+type PageOutcome struct {
+	_                struct{}  `additionalProperties:"true"`
+	URL              string    `json:"url"`
+	Status           string    `json:"status" enum:"PENDING,RUNNING,WAITING_FOR_AUTH,CAPTURED,FAILED"`
+	SnapshotID       *string   `json:"snapshotId,omitempty"`
+	ErrorCode        *string   `json:"errorCode,omitempty"`
+	CapturedAt       *string   `json:"capturedAt,omitempty" format:"date-time"`
+	OutcomeCode      *string   `json:"outcomeCode,omitempty" enum:"CAPTURED,AUTH_BLOCKED,UNSUPPORTED_CONTENT,PARTIAL_CAPTURE,CAPTURE_FAILED" doc:"Durable page outcome classification, independent of the task status."`
+	MissingResources *[]string `json:"missingResources,omitempty" nullable:"false" doc:"Resource URLs that were blocked or missing during a partial capture."`
 }
 
 type Snapshot struct {
@@ -65,37 +102,62 @@ type Snapshot struct {
 	SnapshotID  string `json:"snapshotId"`
 	URL         string `json:"url"`
 	FinalURL    string `json:"finalUrl,omitempty"`
-	CapturedAt  string `json:"capturedAt"`
+	CapturedAt  string `json:"capturedAt" format:"date-time"`
 	ContentType string `json:"contentType,omitempty"`
 }
 
 type Session struct {
 	SessionID      string `json:"sessionId"`
 	ArchiveID      string `json:"archiveId"`
-	Status         string `json:"status"`
-	ExpiresAt      string `json:"expiresAt"`
-	AuthGeneration *int   `json:"authGeneration,omitempty"`
-	BrowserURL     string `json:"browserUrl,omitempty"`
+	Status         string `json:"status" enum:"CREATED,ACTIVE,FINALIZING,COMPLETED,CANCELLED,FAILED,EXPIRED"`
+	ExpiresAt      string `json:"expiresAt" format:"date-time"`
+	AuthGeneration *int   `json:"authGeneration,omitempty" minimum:"1"`
+	BrowserURL     string `json:"browserUrl,omitempty" doc:"Opaque Gateway path serving the session's interactive browser UI."`
 }
 
 type SearchResults struct {
-	Results    []json.RawMessage `json:"results"`
-	NextCursor *string           `json:"nextCursor,omitempty"`
+	Results    []SearchResult `json:"results" nullable:"false"`
+	NextCursor *string        `json:"nextCursor,omitempty"`
+}
+
+type SearchResult struct {
+	_            struct{} `additionalProperties:"true"`
+	CollectionID *string  `json:"collectionId,omitempty"`
+	ArchiveID    string   `json:"archiveId"`
+	SnapshotID   string   `json:"snapshotId"`
+	URL          string   `json:"url"`
+	CapturedAt   string   `json:"capturedAt" format:"date-time"`
+	Title        *string  `json:"title,omitempty"`
+	Snippet      string   `json:"snippet" doc:"Plain text or escaped snippet; never trusted raw HTML."`
+	Score        *float64 `json:"score,omitempty"`
 }
 
 type ArchiveAccepted struct {
 	ArchiveID string `json:"archiveId"`
-	Status    string `json:"status"`
+	Status    string `json:"status" enum:"ACCEPTED"`
 	StatusURL string `json:"statusUrl"`
 }
 
 type ArchiveStatus struct {
-	ArchiveID string `json:"archiveId"`
-	Status    string `json:"status"`
-	Decision  string `json:"decision"`
-	Replay    struct {
-		Status string `json:"status"`
+	_         struct{} `additionalProperties:"true"`
+	ArchiveID string   `json:"archiveId"`
+	Status    string   `json:"status" enum:"ACCEPTED,RUNNING,WAITING_FOR_AUTH,FINALIZING,COMPENSATING,COMPLETED,COMPLETED_WITH_ERRORS,FAILED"`
+	Decision  *string  `json:"decision,omitempty" enum:"NONE,PUBLISH,COMPENSATE"`
+	Capture   *struct {
+		Captured int `json:"captured" minimum:"0"`
+		Failed   int `json:"failed" minimum:"0"`
+		Pending  int `json:"pending" minimum:"0"`
+	} `json:"capture,omitempty" required:"true" nullable:"false"`
+	Replay struct {
+		Status string `json:"status" enum:"NOT_READY,PREPARING,READY"`
 	} `json:"replay"`
+	Search *struct {
+		Status         string    `json:"status" enum:"PENDING,INDEXING,READY,DEGRADED"`
+		Indexed        *int      `json:"indexed,omitempty" minimum:"0"`
+		Expected       *int      `json:"expected,omitempty" minimum:"0"`
+		FailureReasons *[]string `json:"failureReasons,omitempty" uniqueItems:"true" nullable:"false" doc:"Distinct indexing reason codes, independent of capture failures and page error codes."`
+	} `json:"search,omitempty" required:"true" nullable:"false"`
+	AuthWait *AuthWait `json:"authWait,omitempty"`
 }
 
 type Capture interface {
@@ -132,7 +194,7 @@ type Login interface {
 	CreateSession(
 		context.Context,
 		string,
-		SessionRequest,
+		SessionCreateRequest,
 		[]byte,
 	) (Session, error)
 
@@ -158,5 +220,5 @@ type Coordinator interface {
 
 	AbortArchive(context.Context, string) error
 
-	GetArchive(context.Context, string) (json.RawMessage, error)
+	GetArchive(context.Context, string) (ArchiveStatus, error)
 }
