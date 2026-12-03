@@ -10,24 +10,54 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/lemuel-manske/castellani/libs/httpx"
 	"github.com/lemuel-manske/castellani/libs/replaywebpage"
+	"github.com/lemuel-manske/castellani/services/gateway/api/params"
 	"github.com/lemuel-manske/castellani/services/gateway/api/response"
+	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
 
-type Handler struct {
+type handler struct {
 	app application.Application
 }
 
-func NewHandler(app application.Application) Handler {
-	return Handler{
-		app: app,
-	}
+func Register(api *transport.API, app application.Application) {
+	h := handler{app: app}
+
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.SnapshotReplayPath,
+		ID: "replaySnapshot", Tag: "Archives",
+		Status:  http.StatusFound,
+		Summary: "Resolve a committed snapshot to the self-hosted ReplayWeb.page view",
+		Responses: map[int]transport.Response{
+			http.StatusFound: {
+				Description: "Redirect to the replay URL for the published snapshot",
+				Headers: map[string]transport.Header{
+					httpx.HeaderLocation: {Description: "Replay page URL"},
+				},
+			},
+		},
+		Problems: []int{400, 404, 502, 503},
+	}, transport.HTTP(h.snapshot))
+
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.ReplayPath,
+		ID: "getReplayPage", Tag: "Archives",
+		Status:  http.StatusOK,
+		Summary: "Serve the self-hosted ReplayWeb.page embed",
+		Responses: map[int]transport.Response{
+			http.StatusOK: {Description: "ReplayWeb.page embed page", MediaType: "text/html"},
+		},
+		Problems: []int{400, 500},
+	}, transport.HTTP(h.page))
+
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.ReplayAssetsPath,
+	}, transport.Native(h.asset))
 }
 
-func (h Handler) Snapshot(w http.ResponseWriter, r *http.Request) {
-	archiveID := chi.URLParam(r, common.ArchiveIDParameter)
-	snapshotID := chi.URLParam(r, common.SnapshotIDParameter)
+func (h handler) snapshot(w http.ResponseWriter, r *http.Request, input *params.SnapshotPath) {
+	archiveID, snapshotID := input.ArchiveID, input.SnapshotID
 
 	if !httpx.ValidPathSegment(archiveID) {
 		httpx.WriteProblem(w, httpx.NewProblem(
@@ -103,10 +133,14 @@ func (h Handler) Snapshot(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusFound)
 }
 
-func (h Handler) Page(w http.ResponseWriter, r *http.Request) {
-	pageURL := r.URL.Query().Get("url")
-	source := r.URL.Query().Get("source")
-	ts := r.URL.Query().Get("ts")
+type pageInput struct {
+	Source    string `query:"source" required:"true"`
+	URL       string `query:"url" required:"true" format:"uri"`
+	Timestamp string `query:"ts"`
+}
+
+func (h handler) page(w http.ResponseWriter, r *http.Request, input *pageInput) {
+	pageURL, source := input.URL, input.Source
 
 	if source == "" || pageURL == "" {
 		httpx.WriteProblem(w, httpx.NewProblem(
@@ -135,7 +169,7 @@ func (h Handler) Page(w http.ResponseWriter, r *http.Request) {
 	doc, err := replaywebpage.RenderPage(
 		source,
 		pageURL,
-		ts,
+		input.Timestamp,
 	)
 
 	if err != nil {
@@ -156,7 +190,7 @@ func (h Handler) Page(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(doc)
 }
 
-func (h Handler) Asset(w http.ResponseWriter, r *http.Request) {
+func (h handler) asset(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(chi.URLParam(r, "*"), "/")
 
 	replaywebpage.ServeAsset(

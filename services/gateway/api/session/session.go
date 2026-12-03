@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/lemuel-manske/castellani/libs/httpx"
 	"github.com/lemuel-manske/castellani/services/gateway/api/params"
 	"github.com/lemuel-manske/castellani/services/gateway/api/response"
@@ -15,76 +14,38 @@ import (
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
 
-func Register(api huma.API, app application.Application) {
-	h := handler{
-		app: app,
-	}
+func Register(api *transport.API, app application.Application, loginOrigin url.URL) {
+	h := handler{app: app}
 
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodPost,
-				Path:        common.SessionsPath,
-				OperationID: "createSession",
-				Tags:        []string{"Sessions"},
-				Summary:     "Start short-lived target-site interactive authentication",
-				Middlewares: huma.Middlewares{
-					transport.JSONRequest[application.SessionCreateRequest](invalidSessionBody, invalidSessionKey),
-				},
-			},
-			http.StatusCreated,
-			"Session created or replay of the prior session-creation response",
-			400,
-			409,
-			502,
-			503,
-		),
-		h.create,
-	)
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodPost, Path: common.SessionsPath,
+		ID: "createSession", Tag: "Sessions",
+		Summary:   "Start short-lived target-site interactive authentication",
+		Status:    http.StatusCreated,
+		Success:   "Session created or replay of the prior session-creation response",
+		Problems:  []int{400, 409, 502, 503},
+		BodyCheck: transport.JSONRequest[application.SessionCreateRequest](invalidSessionBody, invalidSessionKey),
+	}, h.create)
 
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodGet,
-				Path:        common.SessionPath,
-				OperationID: "getSession",
-				Tags:        []string{"Sessions"},
-			},
-			http.StatusOK,
-			"Session lifecycle status",
-			400,
-			404,
-			502,
-			503,
-		),
-		h.get,
-	)
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.SessionPath,
+		ID: "getSession", Tag: "Sessions",
+		Status:   http.StatusOK,
+		Success:  "Session lifecycle status",
+		Problems: []int{400, 404, 502, 503},
+	}, h.get)
 
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodPut,
-				Path:        common.SessionPath,
-				OperationID: "updateSession",
-				Tags:        []string{"Sessions"},
-				Summary:     "Idempotently transition an interactive session to a terminal desired state",
-				Middlewares: huma.Middlewares{
-					transport.JSONRequest[application.SessionUpdateRequest](invalidSessionBody, nil),
-				},
-			},
-			http.StatusOK,
-			"Existing or newly finalized session; repeated completion returns the same auth generation",
-			400,
-			404,
-			409,
-			502,
-			503,
-		),
-		h.update,
-	)
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodPut, Path: common.SessionPath,
+		ID: "updateSession", Tag: "Sessions",
+		Summary:   "Idempotently transition an interactive session to a terminal desired state",
+		Status:    http.StatusOK,
+		Success:   "Existing or newly finalized session; repeated completion returns the same auth generation",
+		Problems:  []int{400, 404, 409, 502, 503},
+		BodyCheck: transport.JSONRequest[application.SessionUpdateRequest](invalidSessionBody, nil),
+	}, h.update)
+
+	registerBrowser(api, app, loginOrigin)
 }
 
 type handler struct {

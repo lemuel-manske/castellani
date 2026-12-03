@@ -26,7 +26,7 @@ const (
 
 	SessionBrowserPath = "/sessions/{sessionId}/browser"
 	SessionPath        = "/sessions/{sessionId}"
-	SessionVNCPath     = "/sessions/{sessionId}/vnc/{path:path}"
+	SessionVNCPath     = "/sessions/{sessionId}/vnc/*"
 	SessionsPath       = "/sessions"
 
 	SnapshotPathSegment = "/snapshots/"

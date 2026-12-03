@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/lemuel-manske/castellani/libs/httpx"
 	"github.com/lemuel-manske/castellani/services/gateway/api/params"
 	"github.com/lemuel-manske/castellani/services/gateway/api/response"
@@ -13,80 +12,38 @@ import (
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
 
-func (h handler) registerMetadata(api huma.API) {
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodGet,
-				Path:        common.ArchiveAuthPath,
-				OperationID: "getArchiveAuthWait",
-				Tags:        []string{"Archives"},
-			},
-			http.StatusOK,
-			"Current authentication wait and available client choices",
-			400,
-			502,
-			503,
-		),
-		h.getAuthWait,
-	)
+func (h handler) registerMetadata(api *transport.API) {
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.ArchiveAuthPath,
+		ID: "getArchiveAuthWait", Tag: "Archives",
+		Status:   http.StatusOK,
+		Success:  "Current authentication wait and available client choices",
+		Problems: []int{400, 502, 503},
+	}, h.getAuthWait)
 
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodPost,
-				Path:        common.ArchiveAuthContinuePath,
-				OperationID: "continueArchiveWithoutAuthRenewal",
-				Tags:        []string{"Archives"},
-			},
-			http.StatusNoContent,
-			"Authentication wait closed without renewal",
-			400,
-			502,
-			503,
-		),
-		h.continueAuthWait,
-	)
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodPost, Path: common.ArchiveAuthContinuePath,
+		ID: "continueArchiveWithoutAuthRenewal", Tag: "Archives",
+		Status:   http.StatusNoContent,
+		Success:  "Authentication wait closed without renewal",
+		Problems: []int{400, 502, 503},
+	}, h.continueAuthWait)
 
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodGet,
-				Path:        common.PagesPath,
-				OperationID: "listArchivePages",
-				Tags:        []string{"Archives"},
-			},
-			http.StatusOK,
-			"Page capture outcomes and snapshot metadata",
-			400,
-			404,
-			502,
-			503,
-		),
-		h.pages,
-	)
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.PagesPath,
+		ID: "listArchivePages", Tag: "Archives",
+		Status:   http.StatusOK,
+		Success:  "Page capture outcomes and snapshot metadata",
+		Problems: []int{400, 404, 502, 503},
+	}, h.pages)
 
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodGet,
-				Path:        common.SnapshotPath,
-				OperationID: "getSnapshot",
-				Tags:        []string{"Archives"},
-			},
-			http.StatusOK,
-			"Committed snapshot reference, without the raw captured HTTP body",
-			400,
-			404,
-			502,
-			503,
-		),
-		h.snapshot,
-	)
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.SnapshotPath,
+		ID: "getSnapshot", Tag: "Archives",
+		Status:   http.StatusOK,
+		Success:  "Committed snapshot reference, without the raw captured HTTP body",
+		Problems: []int{400, 404, 502, 503},
+	}, h.snapshot)
 }
 
 func (h handler) getAuthWait(ctx context.Context, input *params.ArchivePath) (*transport.JSON[application.AuthWait], error) {

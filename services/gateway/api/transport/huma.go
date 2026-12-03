@@ -1,4 +1,4 @@
-// Package transport defines the huma adapters for HTTP transport.
+// Package transport registers Gateway handlers and generates their OpenAPI contract.
 package transport
 
 import (
@@ -7,15 +7,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	"github.com/lemuel-manske/castellani/libs/httpx"
 )
-
-const ProblemRef = "#/components/responses/Problem"
 
 type IdempotencyKey string
 
@@ -27,6 +25,13 @@ func (IdempotencyKey) Schema(huma.Registry) *huma.Schema {
 		MinLength: &minimum,
 		MaxLength: &maximum,
 	}
+}
+
+type PageLimit string
+
+func (PageLimit) Schema(huma.Registry) *huma.Schema {
+	minimum, maximum := 1.0, 100.0
+	return &huma.Schema{Type: "integer", Minimum: &minimum, Maximum: &maximum, Default: 25}
 }
 
 type JSON[T any] struct {
@@ -69,7 +74,7 @@ func (c requestContext) Header(name string) string {
 	return c.humaContext.Header(name)
 }
 
-func BindRequest(ctx huma.Context, next func(huma.Context)) {
+func bindRequest(ctx huma.Context, next func(huma.Context)) {
 	r, _ := humachi.Unwrap(ctx)
 	request := requestContext{
 		humaContext: ctx,
@@ -92,19 +97,27 @@ func Query(ctx context.Context) url.Values {
 	return ctx.Value(requestKey{}).(requestContext).query
 }
 
-func QueryParameters(ctx context.Context) []*huma.Param {
-	return ctx.Value(requestKey{}).(requestContext).Operation().Parameters
+func HasQueryParameter(ctx context.Context, name string) bool {
+	parameters := ctx.Value(requestKey{}).(requestContext).Operation().Parameters
+
+	return slices.ContainsFunc(parameters, func(param *huma.Param) bool {
+		return param.In == "query" && param.Name == name
+	})
 }
 
 func RawBody(ctx context.Context) []byte {
 	return ctx.Value(rawBodyKey{}).([]byte)
 }
 
+type BodyCheck struct {
+	check func(huma.Context, func(huma.Context))
+}
+
 func JSONRequest[T any](
 	invalidBody func(*http.Request, error) httpx.Problem,
 	invalidKey func(*http.Request) httpx.Problem,
-) func(huma.Context, func(huma.Context)) {
-	return func(ctx huma.Context, next func(huma.Context)) {
+) BodyCheck {
+	return BodyCheck{check: func(ctx huma.Context, next func(huma.Context)) {
 		r, w := humachi.Unwrap(ctx)
 
 		if invalidKey != nil && !httpx.ValidIdempotencyKey(r.Header.Get(httpx.HeaderIdempotencyKey)) {
@@ -134,30 +147,25 @@ func JSONRequest[T any](
 			rawBodyKey{},
 			raw,
 		))
+	}}
+}
+
+type nativeResponse struct {
+	Body func(huma.Context)
+}
+
+// HTTP adapts handlers that need direct access to the HTTP response writer.
+func HTTP[I any](handler func(http.ResponseWriter, *http.Request, *I)) func(context.Context, *I) (*nativeResponse, error) {
+	return func(ctx context.Context, input *I) (*nativeResponse, error) {
+		return &nativeResponse{Body: func(ctx huma.Context) {
+			r, w := humachi.Unwrap(ctx)
+			handler(w, r, input)
+		}}, nil
 	}
 }
 
-func Operation(
-	op huma.Operation,
-	status int,
-	description string,
-	problems ...int,
-) huma.Operation {
-	op.DefaultStatus = status
-	op.Responses = map[string]*huma.Response{
-		strconv.Itoa(status): {
-			Description: description,
-		},
-	}
-
-	for _, problem := range problems {
-		op.Responses[strconv.Itoa(problem)] = &huma.Response{
-			Ref: ProblemRef,
-		}
-	}
-
-	op.SkipValidateParams = true
-	op.SkipValidateBody = true
-
-	return op
+func Native(handler http.HandlerFunc) func(context.Context, *struct{}) (*nativeResponse, error) {
+	return HTTP(func(w http.ResponseWriter, r *http.Request, _ *struct{}) {
+		handler(w, r)
+	})
 }

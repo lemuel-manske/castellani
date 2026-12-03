@@ -5,35 +5,76 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/lemuel-manske/castellani/libs/httpx"
+	"github.com/lemuel-manske/castellani/services/gateway/api/params"
 	"github.com/lemuel-manske/castellani/services/gateway/api/response"
+	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
 
 const maxRangeHeaderBytes = 256
 
-type WACZHandler struct {
+type waczHandler struct {
 	app application.Application
 }
 
-func NewWACZHandler(app application.Application) WACZHandler {
-	return WACZHandler{
-		app: app,
+func registerWACZ(api *transport.API, app application.Application) {
+	h := waczHandler{app: app}
+
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.WACZPath,
+		ID: "getArchiveWacz", Tag: "Archives",
+		Status:  http.StatusOK,
+		Summary: "Stream an immutable published WACZ with range support",
+		Responses: map[int]transport.Response{
+			http.StatusOK:             waczResponse("Entire published WACZ", httpx.WACZMediaType, false),
+			http.StatusPartialContent: waczResponse("Requested byte range", httpx.WACZMediaType, true),
+			http.StatusRequestedRangeNotSatisfiable: {
+				Description: "The requested range is outside the published WACZ",
+				MediaType:   httpx.MediaTypeProblem,
+				Headers:     map[string]transport.Header{"Content-Range": {}},
+			},
+		},
+		Problems: []int{400, 404, 502, 503},
+	}, transport.HTTP(h.deliver))
+
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodHead, Path: common.WACZPath,
+		ID: "headArchiveWacz", Tag: "Archives",
+		Status:  http.StatusOK,
+		Summary: "Read published WACZ metadata without bytes",
+		Responses: map[int]transport.Response{
+			http.StatusOK:             waczResponse("Metadata for entire published WACZ", "", false),
+			http.StatusPartialContent: waczResponse("Metadata for requested byte range", "", true),
+		},
+		Problems: []int{400, 404, 502, 503},
+	}, transport.HTTP(h.deliver))
+}
+
+type waczInput struct {
+	params.ArchivePath
+	Range   string `header:"Range" doc:"Standard HTTP bytes range; only one range is supported."`
+	IfRange string `header:"If-Range"`
+}
+
+func waczResponse(description, mediaType string, partial bool) transport.Response {
+	headers := map[string]transport.Header{
+		"Accept-Ranges":  {Value: "bytes"},
+		"Content-Length": {Integer: true},
+		"ETag":           {},
+		"Last-Modified":  {},
 	}
+
+	if partial {
+		headers["Content-Range"] = transport.Header{}
+	}
+
+	return transport.Response{Description: description, MediaType: mediaType, Headers: headers}
 }
 
-func (h WACZHandler) Get(w http.ResponseWriter, r *http.Request) {
-	h.deliver(w, r)
-}
-
-func (h WACZHandler) Head(w http.ResponseWriter, r *http.Request) {
-	h.deliver(w, r)
-}
-
-func (h WACZHandler) deliver(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, common.ArchiveIDParameter)
+func (h waczHandler) deliver(w http.ResponseWriter, r *http.Request, input *waczInput) {
+	id := input.ArchiveID
 
 	if !httpx.ValidPathSegment(id) {
 		httpx.WriteProblem(w, httpx.NewProblem(
@@ -67,8 +108,7 @@ func (h WACZHandler) deliver(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rangeHeader := r.Header.Get("Range")
-	ifRange := r.Header.Get("If-Range")
+	rangeHeader, ifRange := input.Range, input.IfRange
 
 	if len(rangeHeader) > maxRangeHeaderBytes ||
 		strings.ContainsAny(rangeHeader, "\r\n,") ||

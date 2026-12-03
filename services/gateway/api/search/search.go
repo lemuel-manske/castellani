@@ -3,37 +3,22 @@ package searchapi
 
 import (
 	"context"
-	"net/http"
-	"slices"
-
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/lemuel-manske/castellani/services/gateway/api/params"
 	"github.com/lemuel-manske/castellani/services/gateway/api/response"
 	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
+	"net/http"
 )
 
-func Register(api huma.API, app application.Application) {
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodGet,
-				Path:        common.SearchPath,
-				OperationID: "searchSnapshots",
-				Tags:        []string{"Search"},
-			},
-			http.StatusOK,
-			"Matching published historical snapshots only",
-			400,
-			502,
-			503,
-		),
-		handler{
-			app: app,
-		}.search,
-	)
+func Register(api *transport.API, app application.Application) {
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.SearchPath,
+		ID: "searchSnapshots", Tag: "Search",
+		Status:   http.StatusOK,
+		Success:  "Matching published historical snapshots only",
+		Problems: []int{400, 502, 503},
+	}, handler{app: app}.search)
 }
 
 type handler struct {
@@ -52,14 +37,8 @@ type searchInput struct {
 
 func (h handler) search(ctx context.Context, input *searchInput) (*transport.JSON[application.SearchResults], error) {
 	r := transport.Request(ctx)
-	parameters := transport.QueryParameters(ctx)
-
 	for name, values := range transport.Query(ctx) {
-		known := slices.ContainsFunc(parameters, func(param *huma.Param) bool {
-			return param.In == "query" && param.Name == name
-		})
-
-		if !known || len(values) != 1 {
+		if len(values) != 1 || !transport.HasQueryParameter(ctx, name) {
 			return nil, response.Problem(
 				r,
 				http.StatusBadRequest,

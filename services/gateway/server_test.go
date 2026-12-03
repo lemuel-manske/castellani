@@ -1,7 +1,9 @@
 package main
 
 import (
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -1009,6 +1011,48 @@ func TestGateway_BrowserProxiesActiveSessionToLogin(t *testing.T) {
 		"/sessions/session-1/browser",
 		requests[1].Path,
 	)
+}
+
+func TestGateway_BrowserProxiesVNCUpgrade(t *testing.T) {
+	login := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/sessions/session-1":
+			_, _ = io.WriteString(w, `{"sessionId":"session-1","archiveId":"archive-1","status":"ACTIVE"}`)
+		case "/sessions/session-1/vnc/websockify":
+			conn, buffer, err := http.NewResponseController(w).Hijack()
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			defer conn.Close()
+
+			_, _ = buffer.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nready")
+			_ = buffer.Flush()
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(login.Close)
+
+	upstreams := testutil.StartUpstreams(t)
+	upstreams.Login.URL = login.URL
+	gateway := startGateway(t, upstreams)
+
+	request, err := http.NewRequest(http.MethodGet, gateway+"/sessions/session-1/vnc/websockify", nil)
+	require.NoError(t, err)
+	request.Header.Set("Connection", "Upgrade")
+	request.Header.Set("Upgrade", "websocket")
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	response, err := client.Do(request)
+	require.NoError(t, err)
+	defer response.Body.Close()
+
+	require.Equal(t, http.StatusSwitchingProtocols, response.StatusCode)
+	var payload [5]byte
+	_, err = io.ReadFull(response.Body, payload[:])
+	require.NoError(t, err)
+	assert.Equal(t, "ready", string(payload[:]))
 }
 
 func TestGateway_BrowserRejectsClosedSession(t *testing.T) {

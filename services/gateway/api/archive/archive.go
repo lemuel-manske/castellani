@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/lemuel-manske/castellani/libs/httpx"
 	"github.com/lemuel-manske/castellani/services/gateway/api/params"
 	"github.com/lemuel-manske/castellani/services/gateway/api/response"
@@ -16,77 +15,39 @@ import (
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
 
-func Register(api huma.API, app application.Application) {
-	h := handler{
-		app: app,
-	}
+func Register(api *transport.API, app application.Application) {
+	h := handler{app: app}
 
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodPost,
-				Path:        common.ArchivesPath,
-				OperationID: "createArchive",
-				Tags:        []string{"Archives"},
-				Summary:     "Durably admit an asynchronous archive run",
-				Middlewares: huma.Middlewares{
-					transport.JSONRequest[application.ArchiveRequest](invalidArchiveBody, invalidArchiveKey),
-				},
-			},
-			http.StatusAccepted,
-			"Admitted or idempotent replay of prior admission",
-			400,
-			409,
-			422,
-			502,
-			503,
-		),
-		h.create,
-	)
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodPost, Path: common.ArchivesPath,
+		ID: "createArchive", Tag: "Archives",
+		Summary:   "Durably admit an asynchronous archive run",
+		Status:    http.StatusAccepted,
+		Success:   "Admitted or idempotent replay of prior admission",
+		Problems:  []int{400, 409, 422, 502, 503},
+		BodyCheck: transport.JSONRequest[application.ArchiveRequest](invalidArchiveBody, invalidArchiveKey),
+	}, h.create)
 
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodGet,
-				Path:        common.ArchivePath,
-				OperationID: "getArchive",
-				Tags:        []string{"Archives"},
-			},
-			http.StatusOK,
-			"Durable archive state; search progress is independent",
-			400,
-			404,
-			502,
-			503,
-		),
-		h.status,
-	)
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodGet, Path: common.ArchivePath,
+		ID: "getArchive", Tag: "Archives",
+		Status:   http.StatusOK,
+		Success:  "Durable archive state; search progress is independent",
+		Problems: []int{400, 404, 502, 503},
+	}, h.status)
 
-	huma.Register(
-		api,
-		transport.Operation(
-			huma.Operation{
-				Method:      http.MethodPost,
-				Path:        common.ArchiveAbortPath,
-				OperationID: "abortArchive",
-				Tags:        []string{"Archives"},
-				Summary:     "Abort an archive before the publication decision",
-				Description: "Repeating an abort for an already compensating archive is idempotent.",
-			},
-			http.StatusNoContent,
-			"Abort committed; archive is compensating",
-			400,
-			404,
-			409,
-			502,
-			503,
-		),
-		h.abort,
-	)
+	transport.Register(api, transport.Endpoint{
+		Method: http.MethodPost, Path: common.ArchiveAbortPath,
+		ID: "abortArchive", Tag: "Archives",
+		Summary:     "Abort an archive before the publication decision",
+		Description: "Repeating an abort for an already compensating archive is idempotent.",
+		Status:      http.StatusNoContent,
+		Success:     "Abort committed; archive is compensating",
+		Problems:    []int{400, 404, 409, 502, 503},
+	}, h.abort)
 
 	h.registerMetadata(api)
+	registerWACZ(api, app)
 }
 
 type handler struct {

@@ -23,7 +23,7 @@ func main() {
 }
 
 func generate(path string, check bool) error {
-	document, err := api.OpenAPI().YAML()
+	document, err := api.OpenAPI()
 
 	if err != nil {
 		return err

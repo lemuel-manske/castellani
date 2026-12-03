@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/lemuel-manske/castellani/libs/httpx"
+	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
@@ -36,14 +37,26 @@ func NewRouter(
 	router.Use(requestID)
 	router.Use(recoverPanics(logger))
 
-	router.Get(common.HealthLivePath, func(w http.ResponseWriter, _ *http.Request) {
+	_, ok := proxies[LoginProxyKey]
+
+	if !ok {
+		panic("login proxy not configured")
+	}
+
+	gateway := registerPublicRoutes(router, app, proxies)
+
+	transport.Register(gateway, transport.Endpoint{
+		Method: http.MethodGet, Path: common.HealthLivePath,
+	}, transport.Native(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", healthMediaType)
 		w.WriteHeader(http.StatusOK)
 
 		_, _ = w.Write([]byte(healthResponse))
-	})
+	}))
 
-	router.Get(common.HealthReadyPath, func(w http.ResponseWriter, _ *http.Request) {
+	transport.Register(gateway, transport.Endpoint{
+		Method: http.MethodGet, Path: common.HealthReadyPath,
+	}, transport.Native(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", healthMediaType)
 
 		if !ready() {
@@ -59,19 +72,7 @@ func NewRouter(
 		w.WriteHeader(http.StatusOK)
 
 		_, _ = w.Write([]byte(healthResponse))
-	})
-
-	registerPublicRoutes(
-		router,
-		app,
-		proxies,
-	)
-
-	_, ok := proxies[LoginProxyKey]
-
-	if !ok {
-		panic("login proxy not configured")
-	}
+	}))
 
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, httpx.NewProblem(

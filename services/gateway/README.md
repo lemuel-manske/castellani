@@ -15,6 +15,8 @@ Requires Go 1.25.4. From `services/gateway`:
 - `make check`: verify the OpenAPI artifact, run static analysis, and build the Gateway.
 - `make openapi`: regenerate [`contracts/openapi/api.yaml`](../../contracts/openapi/api.yaml) from the Gateway's route registrations.
 
+Register endpoints beside their handlers with `transport.Register`. Use typed inputs and outputs for generated schemas, and `transport.HTTP` when a handler needs the native response writer.
+
 Commit the regenerated spec with public API changes. CI checks that it matches the Gateway source.
 Health probes, replay assets, and the browser's VNC transport are outside the public API contract.
 

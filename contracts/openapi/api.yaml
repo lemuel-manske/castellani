@@ -649,18 +649,19 @@ paths:
     get:
       operationId: getArchiveWacz
       parameters:
+        - in: path
+          name: archiveId
+          required: true
+          schema:
+            type: string
         - description: Standard HTTP bytes range; only one range is supported.
           in: header
           name: Range
           schema:
+            description: Standard HTTP bytes range; only one range is supported.
             type: string
         - in: header
           name: If-Range
-          schema:
-            type: string
-        - in: path
-          name: archiveId
-          required: true
           schema:
             type: string
       responses:
@@ -739,23 +740,24 @@ paths:
     head:
       operationId: headArchiveWacz
       parameters:
-        - description: Standard HTTP bytes range; only one range is supported.
-          in: header
-          name: Range
-          schema:
-            type: string
-        - in: header
-          name: If-Range
-          schema:
-            type: string
         - in: path
           name: archiveId
           required: true
           schema:
             type: string
+        - description: Standard HTTP bytes range; only one range is supported.
+          in: header
+          name: Range
+          schema:
+            description: Standard HTTP bytes range; only one range is supported.
+            type: string
+        - in: header
+          name: If-Range
+          schema:
+            type: string
       responses:
         "200":
-          description: Metadata for entire published wacz
+          description: Metadata for entire published WACZ
           headers:
             Accept-Ranges:
               schema:
@@ -808,18 +810,21 @@ paths:
     get:
       operationId: getReplayPage
       parameters:
-        - in: query
+        - explode: false
+          in: query
           name: source
           required: true
           schema:
             type: string
-        - in: query
+        - explode: false
+          in: query
           name: url
           required: true
           schema:
             format: uri
             type: string
-        - in: query
+        - explode: false
+          in: query
           name: ts
           schema:
             type: string

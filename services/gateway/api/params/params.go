@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/lemuel-manske/castellani/libs/httpx"
 	"github.com/lemuel-manske/castellani/services/gateway/api/response"
 	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
@@ -74,22 +73,8 @@ func (p SessionPath) Validate(r *http.Request) error {
 }
 
 type Pagination struct {
-	Limit  pageLimit `query:"limit"`
-	Cursor string    `query:"cursor" doc:"Opaque pagination cursor; never an access token."`
-}
-
-// Keep the limit as text until the handler can validate it in the existing order.
-type pageLimit string
-
-func (pageLimit) Schema(huma.Registry) *huma.Schema {
-	minimum, maximum := 1.0, 100.0
-
-	return &huma.Schema{
-		Type:    "integer",
-		Minimum: &minimum,
-		Maximum: &maximum,
-		Default: 25,
-	}
+	Limit  transport.PageLimit `query:"limit"`
+	Cursor string              `query:"cursor" doc:"Opaque pagination cursor; never an access token."`
 }
 
 func (p Pagination) Parse(ctx context.Context) (application.Pagination, error) {
