@@ -68,7 +68,11 @@ func TestGateway_GetArchiveMergesAuthWaitIntoActiveStatus(t *testing.T) {
 		"/archives/archive-1",
 	)
 
-	assert.Equal(t, http.StatusOK, response.Status)
+	assert.Equal(
+		t,
+		http.StatusOK,
+		response.Status,
+	)
 	assert.JSONEq(
 		t,
 		`{
@@ -89,9 +93,21 @@ func TestGateway_GetArchiveMergesAuthWaitIntoActiveStatus(t *testing.T) {
 		}`,
 		response.Body,
 	)
-	require.Len(t, upstreams.Capture.Requests(), 1)
-	assert.Equal(t, http.MethodGet, upstreams.Capture.Requests()[0].Method)
-	assert.Equal(t, "/archives/archive-1/auth", upstreams.Capture.Requests()[0].Path)
+	require.Len(
+		t,
+		upstreams.Capture.Requests(),
+		1,
+	)
+	assert.Equal(
+		t,
+		http.MethodGet,
+		upstreams.Capture.Requests()[0].Method,
+	)
+	assert.Equal(
+		t,
+		"/archives/archive-1/auth",
+		upstreams.Capture.Requests()[0].Path,
+	)
 }
 
 func TestGateway_GetArchiveAuthWaitReturnsCapturePayload(t *testing.T) {
@@ -110,13 +126,37 @@ func TestGateway_GetArchiveAuthWaitReturnsCapturePayload(t *testing.T) {
 	)
 	gateway := startGateway(t, upstreams)
 
-	response := testutil.Get(t, gateway, "/archives/archive-1/auth")
+	response := testutil.Get(
+		t,
+		gateway,
+		"/archives/archive-1/auth",
+	)
 
-	assert.Equal(t, http.StatusOK, response.Status)
-	assert.JSONEq(t, authWait, response.Body)
-	require.Len(t, upstreams.Capture.Requests(), 1)
-	assert.Equal(t, http.MethodGet, upstreams.Capture.Requests()[0].Method)
-	assert.Equal(t, "/archives/archive-1/auth", upstreams.Capture.Requests()[0].Path)
+	assert.Equal(
+		t,
+		http.StatusOK,
+		response.Status,
+	)
+	assert.JSONEq(
+		t,
+		authWait,
+		response.Body,
+	)
+	require.Len(
+		t,
+		upstreams.Capture.Requests(),
+		1,
+	)
+	assert.Equal(
+		t,
+		http.MethodGet,
+		upstreams.Capture.Requests()[0].Method,
+	)
+	assert.Equal(
+		t,
+		"/archives/archive-1/auth",
+		upstreams.Capture.Requests()[0].Path,
+	)
 }
 
 func TestGateway_GetArchiveLeavesCompletedStatusUnchanged(t *testing.T) {
@@ -139,14 +179,20 @@ func TestGateway_GetArchiveLeavesCompletedStatusUnchanged(t *testing.T) {
 		"/archives/archive-1",
 	)
 
-	assert.JSONEq(t, status, response.Body)
+	assert.JSONEq(
+		t,
+		status,
+		response.Body,
+	)
 	assert.Empty(t, upstreams.Capture.Requests())
 }
 
 func TestGateway_ContinueAuthWaitCallsCapture(t *testing.T) {
 	upstreams := testutil.StartUpstreams(
 		t,
-		testutil.Capture(testutil.Response{Status: http.StatusNoContent}),
+		testutil.Capture(testutil.Response{
+			Status: http.StatusNoContent,
+		}),
 	)
 	gateway := startGateway(t, upstreams)
 
@@ -158,10 +204,26 @@ func TestGateway_ContinueAuthWaitCallsCapture(t *testing.T) {
 		nil,
 	)
 
-	assert.Equal(t, http.StatusNoContent, response.Status)
-	require.Len(t, upstreams.Capture.Requests(), 1)
-	assert.Equal(t, http.MethodPost, upstreams.Capture.Requests()[0].Method)
-	assert.Equal(t, "/archives/archive-1/auth/continue", upstreams.Capture.Requests()[0].Path)
+	assert.Equal(
+		t,
+		http.StatusNoContent,
+		response.Status,
+	)
+	require.Len(
+		t,
+		upstreams.Capture.Requests(),
+		1,
+	)
+	assert.Equal(
+		t,
+		http.MethodPost,
+		upstreams.Capture.Requests()[0].Method,
+	)
+	assert.Equal(
+		t,
+		"/archives/archive-1/auth/continue",
+		upstreams.Capture.Requests()[0].Path,
+	)
 }
 
 func TestGateway_GetArchiveRejectsInvalidUpstreamResponse(t *testing.T) {
@@ -225,7 +287,17 @@ func TestGateway_PagesReturnsCapturePages(t *testing.T) {
 		"decision": "PUBLISH",
 		"replay": {"status": "READY"}
 	}`
-	pages := `{"items":[]}`
+	pages := `{
+		"items": [{
+			"url": "https://example.org/",
+			"status": "CAPTURED",
+			"snapshotId": "snapshot-1",
+			"capturedAt": "2026-12-02T10:00:00Z",
+			"outcomeCode": "PARTIAL_CAPTURE",
+			"missingResources": ["https://example.org/missing.css"]
+		}],
+		"nextCursor": "cursor-2"
+	}`
 
 	upstreams := testutil.StartUpstreams(
 		t,
@@ -249,7 +321,15 @@ func TestGateway_PagesReturnsCapturePages(t *testing.T) {
 
 func TestGateway_SearchReturnsResults(t *testing.T) {
 	results := `{
-		"results": [{"snapshotId": "snapshot-1"}],
+		"results": [{
+			"archiveId": "archive-1",
+			"snapshotId": "snapshot-1",
+			"url": "https://example.org/",
+			"capturedAt": "2026-12-02T10:00:00Z",
+			"title": "",
+			"snippet": "",
+			"score": 0
+		}],
 		"nextCursor": "cursor-2"
 	}`
 
@@ -427,7 +507,7 @@ func TestGateway_CreateSessionReturnsSession(t *testing.T) {
 	)
 }
 
-func TestGateway_CreateArchiveForwardsIdempotencyKey(t *testing.T) {
+func TestGateway_CreateArchiveForwardsIdempotencyKeyAndOriginalBody(t *testing.T) {
 	accepted := `{
 		"archiveId": "archive-1",
 		"status": "ACCEPTED",
@@ -444,14 +524,15 @@ func TestGateway_CreateArchiveForwardsIdempotencyKey(t *testing.T) {
 		),
 	)
 	gateway := startGateway(t, upstreams)
+	body := "{\n  \"seedUrl\": \"https://example.com\"\n}\n"
 
 	response := testutil.Post(
 		t,
 		gateway,
 		"/archives",
-		`{"seedUrl":"https://example.com"}`,
+		body,
 		map[string]string{
-			"Content-Type":    "application/json",
+			"Content-Type":    "Application/JSON; charset=utf-8",
 			"Idempotency-Key": "archive-key-1",
 		},
 	)
@@ -466,13 +547,20 @@ func TestGateway_CreateArchiveForwardsIdempotencyKey(t *testing.T) {
 		"archive-key-1",
 		upstreams.Coordinator.Requests()[0].Headers.Get("Idempotency-Key"),
 	)
+	assert.Equal(
+		t,
+		body,
+		upstreams.Coordinator.Requests()[0].Body,
+	)
 }
 
 func TestGateway_AbortArchiveForwardsToCoordinator(t *testing.T) {
 	upstreams := testutil.StartUpstreams(
 		t,
 		testutil.Coordinator(
-			testutil.Response{Status: http.StatusNoContent},
+			testutil.Response{
+				Status: http.StatusNoContent,
+			},
 		),
 	)
 	gateway := startGateway(t, upstreams)
@@ -485,10 +573,26 @@ func TestGateway_AbortArchiveForwardsToCoordinator(t *testing.T) {
 		nil,
 	)
 
-	assert.Equal(t, http.StatusNoContent, response.Status)
-	require.Len(t, upstreams.Coordinator.Requests(), 1)
-	assert.Equal(t, http.MethodPost, upstreams.Coordinator.Requests()[0].Method)
-	assert.Equal(t, "/archives/archive-1/abort", upstreams.Coordinator.Requests()[0].Path)
+	assert.Equal(
+		t,
+		http.StatusNoContent,
+		response.Status,
+	)
+	require.Len(
+		t,
+		upstreams.Coordinator.Requests(),
+		1,
+	)
+	assert.Equal(
+		t,
+		http.MethodPost,
+		upstreams.Coordinator.Requests()[0].Method,
+	)
+	assert.Equal(
+		t,
+		"/archives/archive-1/abort",
+		upstreams.Coordinator.Requests()[0].Path,
+	)
 }
 
 func TestGateway_AbortArchiveForwardsCoordinatorProblem(t *testing.T) {
@@ -519,8 +623,16 @@ func TestGateway_AbortArchiveForwardsCoordinatorProblem(t *testing.T) {
 		nil,
 	)
 
-	assert.Equal(t, http.StatusConflict, response.Status)
-	assert.JSONEq(t, problem, response.Body)
+	assert.Equal(
+		t,
+		http.StatusConflict,
+		response.Status,
+	)
+	assert.JSONEq(
+		t,
+		problem,
+		response.Body,
+	)
 }
 
 func TestGateway_GetArchiveReportsUpstreamTimeout(t *testing.T) {
@@ -798,12 +910,13 @@ func TestGateway_UpdateSessionReturnsUpdatedSession(t *testing.T) {
 		testutil.Login(testutil.OK(session)),
 	)
 	gateway := startGateway(t, upstreams)
+	body := "{\n  \"status\": \"ACTIVE\"\n}\n"
 
 	response := testutil.Put(
 		t,
 		gateway,
 		"/sessions/session-1",
-		`{"status":"ACTIVE"}`,
+		body,
 		map[string]string{
 			"Content-Type": "application/json",
 		},
@@ -837,9 +950,9 @@ func TestGateway_UpdateSessionReturnsUpdatedSession(t *testing.T) {
 		"/sessions/session-1",
 		requests[0].Path,
 	)
-	assert.JSONEq(
+	assert.Equal(
 		t,
-		`{"status":"ACTIVE"}`,
+		body,
 		requests[0].Body,
 	)
 }

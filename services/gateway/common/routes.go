@@ -11,7 +11,7 @@ const (
 
 	PagesPath = "/archives/{archiveId}/pages"
 
-	SnapshotPath = "/archives/{archiveId}/snapshots/{snapshotId}"
+	SnapshotPath       = "/archives/{archiveId}/snapshots/{snapshotId}"
 	SnapshotReplayPath = "/archives/{archiveId}/snapshots/{snapshotId}/replay"
 
 	WACZPath = "/archives/{archiveId}/wacz"

@@ -2,6 +2,7 @@ package assembly
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/lemuel-manske/castellani/services/gateway/application"
@@ -22,7 +23,11 @@ func (a captureAdapter) GetAuthWait(
 		return application.AuthWait{}, captureError(err)
 	}
 
-	pages := make([]application.AuthWaitPage, 0, len(result.Pages))
+	pages := make(
+		[]application.AuthWaitPage,
+		0,
+		len(result.Pages),
+	)
 
 	for _, page := range result.Pages {
 		pages = append(
@@ -57,7 +62,7 @@ func (a captureAdapter) ListPages(
 	archiveID string,
 	page application.Pagination,
 ) (application.Pages, error) {
-	result, err := a.client.ListPages(
+	raw, err := a.client.ListPages(
 		ctx,
 		archiveID,
 		capture.Pagination{
@@ -70,10 +75,13 @@ func (a captureAdapter) ListPages(
 		return application.Pages{}, captureError(err)
 	}
 
-	return application.Pages{
-		Items:      result.Items,
-		NextCursor: result.NextCursor,
-	}, nil
+	var pages application.Pages
+
+	if err := json.Unmarshal(raw, &pages); err != nil {
+		return application.Pages{}, application.ErrInvalidUpstream
+	}
+
+	return pages, nil
 }
 
 func (a captureAdapter) GetSnapshot(ctx context.Context, archiveID, snapshotID string) (application.Snapshot, error) {

@@ -5,7 +5,7 @@ import "context"
 func (a Application) CreateSession(
 	ctx context.Context,
 	key string,
-	input SessionRequest,
+	input SessionCreateRequest,
 	raw []byte,
 ) (Session, error) {
 	if a.login == nil {

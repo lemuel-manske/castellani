@@ -1,7 +1,6 @@
 package capture
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -45,11 +44,6 @@ type AuthWaitPage struct {
 type Pagination struct {
 	Limit  *int
 	Cursor string
-}
-
-type Pages struct {
-	Items      []json.RawMessage `json:"items"`
-	NextCursor *string           `json:"nextCursor,omitempty"`
 }
 
 type Snapshot struct {

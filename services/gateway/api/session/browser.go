@@ -12,29 +12,17 @@ import (
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
 
-var closedSessionStatuses = map[string]struct{}{
-	"COMPLETED": {},
-	"CANCELLED": {},
-	"FAILED":    {},
-	"EXPIRED":   {},
-}
-
 type BrowserHandler struct {
 	app   application.Application
 	proxy *httputil.ReverseProxy
 }
 
 func NewBrowserHandler(app application.Application, loginOrigin url.URL) BrowserHandler {
-	proxy := httputil.NewSingleHostReverseProxy(&loginOrigin)
-
-	proxy.Director = nil
-
-	proxy.FlushInterval = -1
-
-	proxy.Rewrite = func(request *httputil.ProxyRequest) {
-		request.SetURL(&loginOrigin)
-
-		request.Out.Host = loginOrigin.Host
+	proxy := &httputil.ReverseProxy{
+		FlushInterval: -1,
+		Rewrite: func(request *httputil.ProxyRequest) {
+			request.SetURL(&loginOrigin)
+		},
 	}
 
 	return BrowserHandler{
@@ -72,7 +60,12 @@ func (h BrowserHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, closed := closedSessionStatuses[session.Status]; closed {
+	closed := (session.Status == application.SessionStatusCompleted ||
+		session.Status == application.SessionStatusCancelled ||
+		session.Status == application.SessionStatusFailed ||
+		session.Status == application.SessionStatusExpired)
+
+	if closed {
 		httpx.WriteProblem(w, httpx.NewProblem(
 			r,
 			http.StatusConflict,

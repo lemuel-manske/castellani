@@ -1,287 +1,274 @@
-// Package archiveapi provides HTTP handlers for the Archiving API
+// Package archiveapi provides HTTP handlers for the Archiving API.
 package archiveapi
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
 
-	"github.com/go-chi/chi/v5"
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/lemuel-manske/castellani/libs/httpx"
+	"github.com/lemuel-manske/castellani/services/gateway/api/params"
+	"github.com/lemuel-manske/castellani/services/gateway/api/response"
+	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
 
-const (
-	archiveStatusAccepted     = "ACCEPTED"
-	archiveStatusCompensating = "COMPENSATING"
-	archiveStatusFinalizing   = "FINALIZING"
-	archiveStatusRunning      = "RUNNING"
-	authWaitStatus            = "WAITING_FOR_AUTH"
-)
+func Register(api huma.API, app application.Application) {
+	h := handler{
+		app: app,
+	}
+
+	huma.Register(
+		api,
+		transport.Operation(
+			huma.Operation{
+		Method:      http.MethodPost,
+		Path:        common.ArchivesPath,
+		OperationID: "createArchive",
+		Tags:        []string{"Archives"},
+		Summary:     "Durably admit an asynchronous archive run",
+		Middlewares: huma.Middlewares{
+			transport.JSONRequest[application.ArchiveRequest](invalidArchiveBody, invalidArchiveKey),
+		},
+	},
+			http.StatusAccepted,
+			"Admitted or idempotent replay of prior admission",
+			400,
+			409,
+			422,
+			502,
+			503,
+		),
+		h.create,
+	)
+
+	huma.Register(
+		api,
+		transport.Operation(
+			huma.Operation{
+		Method:      http.MethodGet,
+		Path:        common.ArchivePath,
+		OperationID: "getArchive",
+		Tags:        []string{"Archives"},
+	},
+			http.StatusOK,
+			"Durable archive state; search progress is independent",
+			400,
+			404,
+			502,
+			503,
+		),
+		h.status,
+	)
+
+	huma.Register(
+		api,
+		transport.Operation(
+			huma.Operation{
+		Method:      http.MethodPost,
+		Path:        common.ArchiveAbortPath,
+		OperationID: "abortArchive",
+		Tags:        []string{"Archives"},
+		Summary:     "Abort an archive before the publication decision",
+		Description: "Repeating an abort for an already compensating archive is idempotent.",
+	},
+			http.StatusNoContent,
+			"Abort committed; archive is compensating",
+			400,
+			404,
+			409,
+			502,
+			503,
+		),
+		h.abort,
+	)
+
+	h.registerMetadata(api)
+}
+
+type handler struct {
+	app application.Application
+}
+
+type createInput struct {
+	Key  transport.IdempotencyKey `header:"Idempotency-Key" required:"true" doc:"Opaque caller-supplied key; retained for at least 24 hours."`
+	Body application.ArchiveRequest
+}
+
+type createOutput struct {
+	Location string `header:"Location" doc:"Archive status resource"`
+	Body     application.ArchiveAccepted
+}
+
+func (h handler) create(ctx context.Context, input *createInput) (*createOutput, error) {
+	accepted, err := h.app.CreateArchive(
+		ctx,
+		string(input.Key),
+		transport.RawBody(ctx),
+	)
+
+	if err != nil {
+		return nil, archiveFailure(
+			transport.Request(ctx),
+			err,
+			"Admission could not be confirmed. Retry with the same Idempotency-Key.",
+		)
+	}
+
+	accepted.StatusURL = common.ArchivePathPrefix + url.PathEscape(accepted.ArchiveID)
+
+	return &createOutput{
+		Location: accepted.StatusURL,
+		Body:     accepted,
+	}, nil
+}
+
+func (h handler) abort(ctx context.Context, input *params.ArchivePath) (*struct{}, error) {
+	r := transport.Request(ctx)
+
+	if err := input.Validate(r); err != nil {
+		return nil, err
+	}
+
+	if err := h.app.AbortArchive(ctx, input.ArchiveID); err != nil {
+		return nil, archiveFailure(
+			r,
+			err,
+			"Archive abort is temporarily unavailable.",
+		)
+	}
+
+	return nil, nil
+}
+
+func (h handler) status(ctx context.Context, input *params.ArchivePath) (*transport.JSON[application.ArchiveStatus], error) {
+	r := transport.Request(ctx)
+
+	if err := input.Validate(r); err != nil {
+		return nil, err
+	}
+
+	status, err := h.app.GetArchive(ctx, input.ArchiveID)
+
+	if err != nil {
+		return nil, archiveFailure(
+			r,
+			err,
+			"Archive status is temporarily unavailable.",
+		)
+	}
+
+	if pollsAuthWait(status.Status) {
+		authWait, err := h.app.GetAuthWait(ctx, input.ArchiveID)
+
+		if err != nil {
+			return nil, archiveFailure(
+				r,
+				err,
+				"Archive status is temporarily unavailable.",
+			)
+		}
+
+		if authWait.Status == application.AuthWaitStatus {
+			status.Status = application.AuthWaitStatus
+			status.AuthWait = &authWait
+		}
+	}
+
+	return transport.OK(status)
+}
 
 func pollsAuthWait(status string) bool {
 	switch status {
-	case archiveStatusAccepted, archiveStatusRunning, archiveStatusFinalizing,
-		archiveStatusCompensating:
+	case application.ArchiveStatusAccepted, application.ArchiveStatusRunning, application.ArchiveStatusFinalizing,
+		application.ArchiveStatusCompensating:
 		return true
 	default:
 		return false
 	}
 }
 
-type Handler struct {
-	app application.Application
-}
-
-type createRequest struct {
-	SeedURL           string   `json:"seedUrl"`
-	CollectionID      string   `json:"collectionId,omitempty"`
-	MaxDepth          *int     `json:"maxDepth"`
-	MaxPages          *int     `json:"maxPages"`
-	AllowedOrigins    []string `json:"allowedOrigins,omitempty"`
-	AuthGeneration    *int     `json:"authGeneration,omitempty"`
-	NormalizerVersion *string  `json:"normalizerVersion,omitempty"`
-}
-
-func NewHandler(app application.Application) Handler {
-	return Handler{
-		app: app,
-	}
-}
-
-func (h Handler) Create(w http.ResponseWriter, r *http.Request) {
-	key := r.Header.Get(httpx.HeaderIdempotencyKey)
-
-	if !httpx.ValidIdempotencyKey(key) {
-		httpx.WriteProblem(w, httpx.NewProblem(
-			r,
-			http.StatusBadRequest,
-			"idempotency-key",
-			"Invalid Idempotency Key",
-			"Idempotency-Key must be 8 to 200 characters without surrounding whitespace.",
-		))
-
-		return
-	}
-
-	var input createRequest
-	raw, err := httpx.DecodeJSONBytes(
-		w,
+func invalidArchiveKey(r *http.Request) httpx.Problem {
+	return httpx.NewProblem(
 		r,
-		&input,
-	)
-
-	if err != nil {
-		switch {
-		case errors.Is(err, httpx.ErrContentType):
-			httpx.WriteProblem(w, httpx.NewProblem(
-				r,
-				http.StatusBadRequest,
-				"content-type",
-				"Invalid Content Type",
-				"Expected application/json.",
-			))
-		case errors.Is(err, httpx.ErrExtraJSON):
-			httpx.WriteProblem(w, httpx.NewProblem(
-				r,
-				http.StatusBadRequest,
-				"invalid-json",
-				"Invalid Request",
-				"Expected exactly one JSON object.",
-			))
-		case errors.Is(err, httpx.ErrInvalidJSON):
-			httpx.WriteProblem(w, httpx.NewProblem(
-				r,
-				http.StatusBadRequest,
-				"invalid-json",
-				"Invalid Request",
-				"Expected a valid archive JSON object.",
-			))
-		default:
-			httpx.WriteProblem(w, httpx.NewProblem(
-				r,
-				http.StatusBadRequest,
-				"invalid-json",
-				"Invalid Request",
-				"The archive request is invalid or exceeds the size limit.",
-			))
-		}
-
-		return
-	}
-
-	accepted, err := h.app.CreateArchive(
-		r.Context(),
-		key,
-		raw,
-	)
-
-	if err != nil {
-		writeFailure(
-			w,
-			r,
-			err,
-			"Admission could not be confirmed. Retry with the same Idempotency-Key.",
-		)
-
-		return
-	}
-
-	accepted.StatusURL = common.ArchivePathPrefix + url.PathEscape(accepted.ArchiveID)
-	w.Header().Set(httpx.HeaderLocation, accepted.StatusURL)
-	httpx.JSON(
-		w,
-		http.StatusAccepted,
-		accepted,
+		http.StatusBadRequest,
+		"idempotency-key",
+		"Invalid Idempotency Key",
+		"Idempotency-Key must be 8 to 200 characters without surrounding whitespace.",
 	)
 }
 
-func (h Handler) Abort(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, common.ArchiveIDParameter)
-
-	if !httpx.ValidPathSegment(id) {
-		httpx.WriteProblem(w, httpx.NewProblem(
+func invalidArchiveBody(r *http.Request, err error) httpx.Problem {
+	switch {
+	case errors.Is(err, httpx.ErrContentType):
+		return httpx.NewProblem(
 			r,
 			http.StatusBadRequest,
-			"invalid-archive-id",
-			"Invalid Archive ID",
-			"Invalid archive ID.",
-		))
-
-		return
-	}
-
-	if err := h.app.AbortArchive(r.Context(), id); err != nil {
-		writeFailure(
-			w,
-			r,
-			err,
-			"Archive abort is temporarily unavailable.",
+			"content-type",
+			"Invalid Content Type",
+			"Expected application/json.",
 		)
-
-		return
-	}
-
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h Handler) Status(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, common.ArchiveIDParameter)
-
-	if !httpx.ValidPathSegment(id) {
-		httpx.WriteProblem(w, httpx.NewProblem(
+	case errors.Is(err, httpx.ErrExtraJSON):
+		return httpx.NewProblem(
 			r,
 			http.StatusBadRequest,
-			"invalid-archive-id",
-			"Invalid Archive ID",
-			"Invalid archive ID.",
-		))
-
-		return
-	}
-
-	document, err := h.app.GetArchive(r.Context(), id)
-
-	if err != nil {
-		writeFailure(
-			w,
-			r,
-			err,
-			"Archive status is temporarily unavailable.",
+			"invalid-json",
+			"Invalid Request",
+			"Expected exactly one JSON object.",
 		)
-
-		return
+	case errors.Is(err, httpx.ErrInvalidJSON):
+		return httpx.NewProblem(
+			r,
+			http.StatusBadRequest,
+			"invalid-json",
+			"Invalid Request",
+			"Expected a valid archive JSON object.",
+		)
+	default:
+		return httpx.NewProblem(
+			r,
+			http.StatusBadRequest,
+			"invalid-json",
+			"Invalid Request",
+			"The archive request is invalid or exceeds the size limit.",
+		)
 	}
-
-	var status struct {
-		Status string `json:"status"`
-	}
-
-	if err := json.Unmarshal(document, &status); err == nil && pollsAuthWait(status.Status) {
-		authWait, err := h.app.GetAuthWait(r.Context(), id)
-
-		if err != nil {
-			writeFailure(
-				w,
-				r,
-				err,
-				"Archive status is temporarily unavailable.",
-			)
-
-			return
-		}
-
-		if authWait.Status == authWaitStatus {
-			document = withAuthWait(document, authWait)
-		}
-	}
-
-	httpx.JSON(
-		w,
-		http.StatusOK,
-		document,
-	)
 }
 
-func withAuthWait(document []byte, authWait application.AuthWait) []byte {
-	var fields map[string]json.RawMessage
-
-	if err := json.Unmarshal(document, &fields); err != nil {
-		return document
-	}
-
-	status, err := json.Marshal(authWait)
-
-	if err != nil {
-		return document
-	}
-
-	fields["status"] = json.RawMessage(`"WAITING_FOR_AUTH"`)
-	fields["authWait"] = status
-
-	merged, err := json.Marshal(fields)
-
-	if err != nil {
-		return document
-	}
-
-	return merged
-}
-
-func writeFailure(
-	w http.ResponseWriter,
+func archiveFailure(
 	r *http.Request,
 	err error,
 	unavailableDetail string,
-) {
-	var dependencyFailure *application.DependencyFailure
+) error {
+	var failure *application.DependencyFailure
 
 	switch {
-	case errors.As(err, &dependencyFailure):
-		httpx.WriteProblem(w, httpx.Problem{
-			Type:     dependencyFailure.Type,
-			Title:    dependencyFailure.Title,
-			Status:   dependencyFailure.Status,
-			Detail:   dependencyFailure.Detail,
+	case errors.As(err, &failure):
+		return response.WithProblem(httpx.Problem{
+			Type:     failure.Type,
+			Title:    failure.Title,
+			Status:   failure.Status,
+			Detail:   failure.Detail,
 			Instance: r.URL.Path,
 		})
 	case errors.Is(err, application.ErrInvalidUpstream):
-		httpx.WriteProblem(w, httpx.NewProblem(
+		return response.Problem(
 			r,
 			http.StatusBadGateway,
 			"invalid-upstream",
 			"Invalid Upstream Response",
 			"Coordinator returned an unexpected response.",
-		))
+		)
 	default:
-		httpx.WriteProblem(w, httpx.NewProblem(
+		return response.Problem(
 			r,
 			http.StatusServiceUnavailable,
 			"coordinator-unavailable",
 			"Coordinator Unavailable",
 			unavailableDetail,
-		))
+		)
 	}
 }

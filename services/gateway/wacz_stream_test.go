@@ -42,16 +42,46 @@ func TestGateway_GetWACZPreservesRangeContentLengthAndBytes(t *testing.T) {
 		gateway,
 		"/archives/archive-1/wacz",
 		"",
-		map[string]string{"Range": "bytes=0-3"},
+		map[string]string{
+			"Range": "bytes=0-3",
+		},
 	)
 
-	require.Equal(t, http.StatusPartialContent, response.Status)
-	require.Equal(t, "4", response.Header.Get("Content-Length"))
-	require.Equal(t, "bytes 0-3/128", response.Header.Get("Content-Range"))
-	require.Equal(t, "application/wacz", response.Header.Get("Content-Type"))
-	require.Equal(t, body, response.Body)
+	require.Equal(
+		t,
+		http.StatusPartialContent,
+		response.Status,
+	)
+	require.Equal(
+		t,
+		"4",
+		response.Header.Get("Content-Length"),
+	)
+	require.Equal(
+		t,
+		"bytes 0-3/128",
+		response.Header.Get("Content-Range"),
+	)
+	require.Equal(
+		t,
+		"application/wacz",
+		response.Header.Get("Content-Type"),
+	)
+	require.Equal(
+		t,
+		body,
+		response.Body,
+	)
 
 	requests := upstreams.Capture.Requests()
-	require.Len(t, requests, 1)
-	require.Equal(t, "bytes=0-3", requests[0].Headers.Get("Range"))
+	require.Len(
+		t,
+		requests,
+		1,
+	)
+	require.Equal(
+		t,
+		"bytes=0-3",
+		requests[0].Headers.Get("Range"),
+	)
 }

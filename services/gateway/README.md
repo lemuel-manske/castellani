@@ -12,7 +12,11 @@ Requires Go 1.25.4. From `services/gateway`:
 - `make run`: start the Gateway.
 - `make fmt`: format Go code.
 - `make test`: run service-local tests.
-- `make check`: run static analysis and race-enabled tests.
+- `make check`: verify the OpenAPI artifact, run static analysis, and build the Gateway.
+- `make openapi`: regenerate [`contracts/openapi/api.yaml`](../../contracts/openapi/api.yaml) from the Gateway's route registrations. Huma derives JSON request and response schemas from the types used by the handlers.
+
+Commit the regenerated spec with public API changes. CI checks that it matches the Gateway source.
+Health probes, replay assets, and the browser's VNC transport are outside the public API contract.
 
 ## Configuration
 

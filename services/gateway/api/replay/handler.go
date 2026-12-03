@@ -20,7 +20,9 @@ type Handler struct {
 }
 
 func NewHandler(app application.Application) Handler {
-	return Handler{app: app}
+	return Handler{
+		app: app,
+	}
 }
 
 func (h Handler) Snapshot(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +35,8 @@ func (h Handler) Snapshot(w http.ResponseWriter, r *http.Request) {
 			http.StatusBadRequest,
 			"invalid-archive-id",
 			"Invalid Archive ID",
-			"Invalid archive ID."),
+			"Invalid archive ID.",
+		),
 		)
 
 		return
@@ -45,31 +48,56 @@ func (h Handler) Snapshot(w http.ResponseWriter, r *http.Request) {
 			http.StatusBadRequest,
 			"invalid-snapshot-id",
 			"Invalid Snapshot ID",
-			"Invalid snapshot ID."),
+			"Invalid snapshot ID.",
+		),
 		)
 
 		return
 	}
 
 	if err := h.app.RequirePublishedArchive(r.Context(), archiveID); err != nil {
-		if response.WritePublicationError(w, r, err) {
+		if response.WritePublicationError(
+			w,
+			r,
+			err,
+		) {
 			return
 		}
 
-		response.WriteDependencyError(w, r, err, "Coordinator", "Coordinator returned invalid archive status.")
+		response.WriteDependencyError(
+			w,
+			r,
+			err,
+			"Coordinator",
+			"Coordinator returned invalid archive status.",
+		)
 
 		return
 	}
 
-	snapshot, err := h.app.GetSnapshot(r.Context(), archiveID, snapshotID)
+	snapshot, err := h.app.GetSnapshot(
+		r.Context(),
+		archiveID,
+		snapshotID,
+	)
 
 	if err != nil {
-		response.WriteDependencyError(w, r, err, "Capture", "Capture returned invalid snapshot metadata.")
+		response.WriteDependencyError(
+			w,
+			r,
+			err,
+			"Capture",
+			"Capture returned invalid snapshot metadata.",
+		)
 
 		return
 	}
 
-	w.Header().Set(httpx.HeaderLocation, replayPageURL(archiveID, snapshot.URL, snapshot.CapturedAt))
+	w.Header().Set(httpx.HeaderLocation, replayPageURL(
+		archiveID,
+		snapshot.URL,
+		snapshot.CapturedAt,
+	))
 	w.Header().Set(httpx.HeaderCacheControl, httpx.CacheNoStore)
 
 	w.WriteHeader(http.StatusFound)
@@ -104,7 +132,11 @@ func (h Handler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	doc, err := replaywebpage.RenderPage(source, pageURL, ts)
+	doc, err := replaywebpage.RenderPage(
+		source,
+		pageURL,
+		ts,
+	)
 
 	if err != nil {
 		httpx.WriteProblem(w, httpx.NewProblem(
@@ -127,7 +159,11 @@ func (h Handler) Page(w http.ResponseWriter, r *http.Request) {
 func (h Handler) Asset(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(chi.URLParam(r, "*"), "/")
 
-	replaywebpage.ServeAsset(w, r, name)
+	replaywebpage.ServeAsset(
+		w,
+		r,
+		name,
+	)
 }
 
 func replayPageURL(archiveID, pageURL, capturedAt string) string {
