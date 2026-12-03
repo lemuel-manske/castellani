@@ -186,6 +186,7 @@ async def test_replay_serves_authenticated_capture_offline(
     authenticated_local_site.stop()
 
     from crawler.results import BrowserCaptureResult
+
     assert isinstance(capture, BrowserCaptureResult)
 
     replay = await replay_page(

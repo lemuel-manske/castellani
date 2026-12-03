@@ -1,12 +1,14 @@
 import asyncio
 import json
+import os
+import sys
 from pathlib import Path
 
+from .consts import HOST
+from .egress import ScopedEgress
 from .fn import available_port, stop_process, template, wait_for_http_response, wait_for_process
 
 COLLECTION_NAME = "capture"
-
-HOST = "127.0.0.1"
 
 RECORD_CONFIG_TEMPLATE = """
 collections_root: {{ROOT}}
@@ -33,7 +35,7 @@ framed_replay: false
 
 
 class PyWBRecorder:
-    def __init__(self, output_dir: Path) -> None:
+    def __init__(self, output_dir: Path, cookie_scope: str | None = None) -> None:
         self.output_dir = output_dir
         self.collections_dir = output_dir / "collections"
         self.ca_certificate_path = output_dir / "proxy-certs" / "pywb-ca.pem"
@@ -43,6 +45,8 @@ class PyWBRecorder:
         self.port = available_port()
 
         self.process: asyncio.subprocess.Process | None = None
+
+        self.egress = ScopedEgress(cookie_scope) if cookie_scope is not None else None
 
     @property
     def proxy_url(self) -> str:
@@ -62,16 +66,32 @@ class PyWBRecorder:
         self._write_config()
         await self._initialize_collection()
 
-        self.process = await asyncio.create_subprocess_exec(
-            "wayback",
-            "--proxy",
-            COLLECTION_NAME,
-            "-p",
-            str(self.port),
-            cwd=self.output_dir,
-        )
-
         try:
+            env = os.environ.copy()
+            command = ["wayback"]
+
+            if self.egress is not None:
+                if self.egress.host is None:
+                    raise ValueError("Authenticated recording requires a host")
+
+                command = [sys.executable, "-m", "crawler.cmd.private_recording"]
+                env["SOCKS_HOST"] = HOST
+                env["SOCKS_PORT"] = await self.egress.start()
+                env.pop("SOCKS_DISABLE", None)
+                env["CASTELLANI_RECORDING_HOST"] = self.egress.host
+
+            self.process = await asyncio.create_subprocess_exec(
+                *command,
+                "--proxy",
+                COLLECTION_NAME,
+                "--bind",
+                HOST,
+                "-p",
+                str(self.port),
+                cwd=self.output_dir,
+                env=env,
+            )
+
             await self._wait_until_ready()
         except BaseException:
             await self.stop()
@@ -80,10 +100,12 @@ class PyWBRecorder:
         return self
 
     async def stop(self) -> None:
-        if self.process is None:
-            return
-
-        await stop_process(self.process)
+        try:
+            if self.process is not None:
+                await stop_process(self.process)
+        finally:
+            if self.egress is not None:
+                await self.egress.stop()
 
     def _write_config(self) -> None:
         config = (
@@ -93,7 +115,11 @@ class PyWBRecorder:
             .r("CA_FILE_CACHE", json.dumps(str(self.ca_certificate_path)))
         )
 
-        self.config_path.write_text(str(config), encoding="utf-8")
+        text = str(config)
+        if self.egress is not None:
+            text += "live_url_filter: crawler.egress:allow_recording_url\n"
+
+        self.config_path.write_text(text, encoding="utf-8")
 
     async def _initialize_collection(self) -> None:
         process = await asyncio.create_subprocess_exec(

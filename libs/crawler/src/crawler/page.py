@@ -25,6 +25,7 @@ from .fn import (
     is_pdf_content_type,
     is_safe_url,
     is_valid_url,
+    origin,
 )
 from .links import extract_links
 from .recording import PyWBRecorder
@@ -58,8 +59,9 @@ def raise_if_auth_rejected(status_code: int | None) -> None:
 
 
 class RequestGuard:
-    def __init__(self, limits: CaptureLimits) -> None:
+    def __init__(self, limits: CaptureLimits, cookie_scope: str | None = None) -> None:
         self.limits = limits
+        self.cookie_origin = origin(cookie_scope) if cookie_scope is not None else None
 
         self.request_count = 0
 
@@ -76,9 +78,15 @@ class RequestGuard:
             await route.abort()
             return
 
-        if not await is_safe_url(
+        outside_cookie_scope = self.cookie_origin is not None and (
+            origin(request.url) != self.cookie_origin or request.method not in {"GET", "HEAD"}
+        )
+
+        if outside_cookie_scope or not await is_safe_url(
             request.url,
-            allow_private_networks=self.limits.allow_private_networks,
+            allow_private_networks=(
+                self.cookie_origin is None and self.limits.allow_private_networks
+            ),
         ):
             self.blocked_urls.append(request.url)
 
@@ -154,13 +162,14 @@ async def capture_page(
     output_dir: Path,
     limits: CaptureLimits = DEFAULT_LIMITS,
     storage_state: dict[str, Any] | None = None,
+    cookie_scope: str | None = None,
 ) -> BrowserCaptureResult:
     if not is_valid_url(url):
         raise InvalidCaptureURL(
             "capture URL must be an absolute HTTP or HTTPS URL without credentials"
         )
 
-    recorder = PyWBRecorder(output_dir)
+    recorder = PyWBRecorder(output_dir, cookie_scope)
 
     await recorder.start()
 
@@ -175,16 +184,25 @@ async def capture_page(
                 headless=True,
                 user_data_dir=browser_profile,
                 proxy={"server": recorder.proxy_url},
+                args=["--proxy-bypass-list=<-loopback>", "--disable-quic"]
+                if cookie_scope is not None
+                else [],
                 env={**os.environ, "HOME": str(browser_home)},
                 viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT},
                 service_workers="block",
             )
 
-            if storage_state is not None:
-                await apply_storage_state(context, storage_state)
-
             try:
-                request_guard = RequestGuard(limits)
+                if storage_state is not None:
+                    try:
+                        await apply_storage_state(context, storage_state)
+                    except PlaywrightError:
+                        if cookie_scope is None:
+                            raise
+
+                        raise AuthRejected(None) from None
+
+                request_guard = RequestGuard(limits, cookie_scope)
                 await context.route("**/*", request_guard.handle)
 
                 page = context.pages[0] if context.pages else await context.new_page()
@@ -335,6 +353,13 @@ async def capture_page(
                             final_url,
                             max_links=limits.max_discovered_links,
                         )
+
+                        if request_guard.cookie_origin is not None:
+                            discovered_urls = tuple(
+                                link
+                                for link in discovered_urls
+                                if origin(link) == request_guard.cookie_origin
+                            )
                     else:
                         title = ""
 

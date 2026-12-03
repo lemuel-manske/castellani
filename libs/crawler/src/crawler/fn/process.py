@@ -4,9 +4,9 @@ import socket
 from collections.abc import Awaitable
 from typing import TypeVar
 
-T = TypeVar("T")
+from crawler.consts import HOST
 
-HOST = "127.0.0.1"
+T = TypeVar("T")
 
 PROCESS_SHUTDOWN_TIMEOUT_SECONDS = 10
 

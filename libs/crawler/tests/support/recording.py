@@ -346,8 +346,7 @@ async def replay_page(
                 )
                 if expected_state is not None:
                     await page.wait_for_function(
-                        "document.querySelector('#state')?.textContent === "
-                        + repr(expected_state)
+                        "document.querySelector('#state')?.textContent === " + repr(expected_state)
                     )
 
                 image_width = 0

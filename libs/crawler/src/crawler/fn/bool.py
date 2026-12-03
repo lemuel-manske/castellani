@@ -3,17 +3,7 @@ import ipaddress
 import socket
 from urllib.parse import urlsplit
 
-HTTP_SCHEMES = {"http", "https"}
-
-MAX_PORT = 65_535
-
-HTTPS_PORT = 443
-HTTP_PORT = 80
-
-SCHEME_TO_PORT = {
-    "http": HTTP_PORT,
-    "https": HTTPS_PORT,
-}
+from crawler.consts import HTTP_SCHEMES, MAX_PORT, SCHEME_TO_PORT
 
 
 def is_valid_url(url: str) -> bool:
