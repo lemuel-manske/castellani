@@ -5,7 +5,7 @@ import pytest
 from adapters.persistence.dynamodb import outbox
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def deterministic_lease_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
     tokens = count(1)
 
