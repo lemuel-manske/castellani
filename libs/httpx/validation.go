@@ -6,12 +6,12 @@ import (
 )
 
 const (
-	minIdempotencyKeyLength = 8
-	maxIdempotencyKeyLength = 200
+	MinIdempotencyKeyLength = 8
+	MaxIdempotencyKeyLength = 200
 )
 
 func ValidIdempotencyKey(key string) bool {
-	validLength := len(key) >= minIdempotencyKeyLength && len(key) <= maxIdempotencyKeyLength
+	validLength := len(key) >= MinIdempotencyKeyLength && len(key) <= MaxIdempotencyKeyLength
 	cleanWhitespace := strings.TrimSpace(key) == key
 	noControlCharacters := !strings.ContainsAny(key, "\r\n\x00")
 
