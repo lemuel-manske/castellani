@@ -45,10 +45,8 @@ components:
             type: string
           type: array
           uniqueItems: true
-        authGeneration:
-          format: int64
-          minimum: 1
-          type: integer
+        browserSession:
+          $ref: "#/components/schemas/BrowserSession"
         collectionId:
           type: string
         maxDepth:
@@ -168,39 +166,6 @@ components:
       required:
         - status
       type: object
-    AuthSession:
-      additionalProperties: false
-      properties:
-        archiveId:
-          type: string
-        authGeneration:
-          format: int64
-          minimum: 1
-          type: integer
-        browserUrl:
-          description: Opaque Gateway path serving the session's interactive browser UI.
-          type: string
-        expiresAt:
-          format: date-time
-          type: string
-        sessionId:
-          type: string
-        status:
-          enum:
-            - CREATED
-            - ACTIVE
-            - FINALIZING
-            - COMPLETED
-            - CANCELLED
-            - FAILED
-            - EXPIRED
-          type: string
-      required:
-        - sessionId
-        - archiveId
-        - status
-        - expiresAt
-      type: object
     AuthWait:
       additionalProperties: false
       properties:
@@ -248,6 +213,75 @@ components:
       required:
         - url
         - reasonCode
+      type: object
+    BrowserAuthRefresh:
+      additionalProperties: false
+      properties:
+        authGeneration:
+          format: int64
+          minimum: 0
+          type: integer
+        cookies:
+          items:
+            $ref: "#/components/schemas/BrowserCookie"
+          maxItems: 32
+          minItems: 1
+          type: array
+      required:
+        - authGeneration
+        - cookies
+      type: object
+    BrowserCookie:
+      additionalProperties: false
+      properties:
+        domain:
+          maxLength: 253
+          minLength: 1
+          type: string
+        expirationDate:
+          format: double
+          type: number
+        httpOnly:
+          type: boolean
+        name:
+          maxLength: 4096
+          type: string
+        path:
+          maxLength: 1024
+          minLength: 1
+          type: string
+        sameSite:
+          enum:
+            - unspecified
+            - no_restriction
+            - lax
+            - strict
+          type: string
+        secure:
+          type: boolean
+        value:
+          maxLength: 4096
+          type: string
+      required:
+        - name
+        - value
+        - domain
+        - path
+        - secure
+        - httpOnly
+        - sameSite
+      type: object
+    BrowserSession:
+      additionalProperties: false
+      properties:
+        cookies:
+          items:
+            $ref: "#/components/schemas/BrowserCookie"
+          maxItems: 32
+          minItems: 1
+          type: array
+      required:
+        - cookies
       type: object
     PageOutcome:
       additionalProperties: true
@@ -349,29 +383,6 @@ components:
       required:
         - results
       type: object
-    SessionCreateRequest:
-      additionalProperties: false
-      properties:
-        archiveId:
-          type: string
-        targetUrl:
-          format: uri
-          type: string
-      required:
-        - archiveId
-        - targetUrl
-      type: object
-    SessionUpdateRequest:
-      additionalProperties: false
-      properties:
-        status:
-          enum:
-            - COMPLETED
-            - CANCELLED
-          type: string
-      required:
-        - status
-      type: object
     Snapshot:
       additionalProperties: false
       properties:
@@ -433,7 +444,13 @@ paths:
                 type: string
         "400":
           $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        "413":
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
@@ -513,6 +530,41 @@ paths:
                 $ref: "#/components/schemas/AuthWait"
           description: Current authentication wait and available client choices
         "400":
+          $ref: "#/components/responses/Problem"
+        "502":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+      tags:
+        - Archives
+    put:
+      operationId: refreshArchiveBrowserAuth
+      parameters:
+        - in: path
+          name: archiveId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrowserAuthRefresh"
+        required: true
+      responses:
+        "204":
+          description: Browser cookies activated for the existing archive
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "422":
           $ref: "#/components/responses/Problem"
         "502":
           $ref: "#/components/responses/Problem"
@@ -911,136 +963,6 @@ paths:
           $ref: "#/components/responses/Problem"
       tags:
         - Search
-  /sessions:
-    post:
-      operationId: createSession
-      parameters:
-        - description: Repeated requests with the same key and body return the same session during the retention period.
-          in: header
-          name: Idempotency-Key
-          required: true
-          schema:
-            description: Repeated requests with the same key and body return the same session during the retention period.
-            maxLength: 200
-            minLength: 8
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SessionCreateRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthSession"
-          description: Session created or replay of the prior session-creation response
-          headers:
-            Location:
-              schema:
-                description: Session status resource
-                type: string
-        "400":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "502":
-          $ref: "#/components/responses/Problem"
-        "503":
-          $ref: "#/components/responses/Problem"
-      summary: Start short-lived target-site interactive authentication
-      tags:
-        - Sessions
-  /sessions/{sessionId}:
-    get:
-      operationId: getSession
-      parameters:
-        - in: path
-          name: sessionId
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthSession"
-          description: Session lifecycle status
-        "400":
-          $ref: "#/components/responses/Problem"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "502":
-          $ref: "#/components/responses/Problem"
-        "503":
-          $ref: "#/components/responses/Problem"
-      tags:
-        - Sessions
-    put:
-      operationId: updateSession
-      parameters:
-        - in: path
-          name: sessionId
-          required: true
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SessionUpdateRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthSession"
-          description: Existing or newly finalized session; repeated completion returns the same auth generation
-        "400":
-          $ref: "#/components/responses/Problem"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "502":
-          $ref: "#/components/responses/Problem"
-        "503":
-          $ref: "#/components/responses/Problem"
-      summary: Idempotently transition an interactive session to a terminal desired state
-      tags:
-        - Sessions
-  /sessions/{sessionId}/browser:
-    get:
-      operationId: getSessionBrowser
-      parameters:
-        - in: path
-          name: sessionId
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          content:
-            text/html:
-              schema:
-                type: string
-          description: Interactive browser UI for a live session
-        "400":
-          $ref: "#/components/responses/Problem"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "502":
-          $ref: "#/components/responses/Problem"
-        "503":
-          $ref: "#/components/responses/Problem"
-      tags:
-        - Sessions
 servers:
   - url: /
 tags:

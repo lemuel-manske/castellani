@@ -72,6 +72,10 @@
           "type": "integer",
           "minimum": 1
         },
+        "authImportId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
         "normalizerVersion": {
           "type": "string",
           "minLength": 1

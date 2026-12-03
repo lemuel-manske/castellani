@@ -42,9 +42,6 @@ services:
       fixture-offsite:
         condition: service_healthy
 
-  capture-login:
-    pull_policy: build
-
   search:
     pull_policy: build
 
