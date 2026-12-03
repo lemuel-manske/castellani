@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from os import getenv
 from pathlib import Path
 
 from config.environment import (
@@ -7,6 +8,7 @@ from config.environment import (
     CAPTURE_AWS_ACCESS_KEY_ID,
     CAPTURE_AWS_REGION,
     CAPTURE_AWS_SECRET_ACCESS_KEY,
+    CAPTURE_BROWSER_AUTH_TOKEN,
     CAPTURE_BROWSER_SLOT_COUNT,
     CAPTURE_DYNAMODB_ENDPOINT_URL,
     CAPTURE_HOST_REQUEST_INTERVAL_SECONDS,
@@ -17,8 +19,8 @@ from config.environment import (
     CAPTURE_RABBITMQ_URL,
     CAPTURE_S3_ENDPOINT_URL,
     a_path,
-    auth_profile_key,
     boolean,
+    browser_auth_key,
     nonnegative_float,
     positive_float,
     positive_int,
@@ -48,7 +50,7 @@ class CaptureSettings:
     rabbitmq_url: str
     s3_endpoint_url: str
 
-    auth_profile_key: bytes
+    browser_auth_key: bytes
 
     browser_slot_count: int = DEFAULT_BROWSER_SLOT_COUNT
     host_request_interval: float = DEFAULT_HOST_REQUEST_INTERVAL
@@ -63,6 +65,7 @@ class CaptureSettings:
     packages_directory: Path = Path(DEFAULT_PACKAGES_DIRECTORY)
 
     allow_private_networks: bool = DEFAULT_ALLOW_PRIVATE_NETWORKS
+    browser_auth_token: str = ""
 
     @classmethod
     def from_environment(cls) -> "CaptureSettings":
@@ -78,7 +81,7 @@ class CaptureSettings:
             dynamodb_endpoint_url=required(CAPTURE_DYNAMODB_ENDPOINT_URL),
             rabbitmq_url=required(CAPTURE_RABBITMQ_URL),
             s3_endpoint_url=required(CAPTURE_S3_ENDPOINT_URL),
-            auth_profile_key=auth_profile_key(),
+            browser_auth_key=browser_auth_key(),
             browser_slot_count=positive_int(
                 CAPTURE_BROWSER_SLOT_COUNT,
                 DEFAULT_BROWSER_SLOT_COUNT,
@@ -106,4 +109,5 @@ class CaptureSettings:
             artifact_directory=artifact_dir,
             packages_directory=Path(artifact_dir) / "packages",
             allow_private_networks=boolean(CAPTURE_ALLOW_PRIVATE_NETWORKS),
+            browser_auth_token=getenv(CAPTURE_BROWSER_AUTH_TOKEN, ""),
         )

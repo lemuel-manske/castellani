@@ -16,12 +16,8 @@ from domain.capture import (
     TaskClaim,
     new_snapshot_id,
 )
-from ports.capture import (
-    AuthContextStore,
-    CaptureAllocator,
-    HostRateLimiter,
-    TaskRepository,
-)
+from ports.browser_auth import BrowserAuthStore
+from ports.capture import CaptureAllocator, HostRateLimiter, TaskRepository
 from ports.worker import ArtifactStore, CaptureArtifact, CaptureRunner, LeaseLostError
 from utils.fn import awaitable, noop
 
@@ -43,6 +39,7 @@ class CaptureExecutor:
             output_dir,
             limits=self.limits,
             storage_state=auth_context.storage_state,
+            cookie_scope=auth_context.cookie_scope,
         )
 
         return CaptureArtifact(
@@ -70,7 +67,7 @@ class ConcreteCaptureWorker(CaptureRunner):
         capture_allocator: CaptureAllocator,
         host_rate_limiter: HostRateLimiter,
         artifacts: ArtifactStore,
-        auth_contexts: AuthContextStore,
+        auth_contexts: BrowserAuthStore,
         limits: CaptureLimits | None = None,
         on_error: Callable[[Exception], Awaitable[None]] | None = None,
     ) -> None:
@@ -257,6 +254,9 @@ class ConcreteCaptureWorker(CaptureRunner):
         auth_context = await self.auth_contexts.load(claim_state[0].task.archive_id)
 
         auth_generation_state[0] = auth_context.generation
+
+        if auth_context.cookie_scope is not None and auth_context.storage_state is None:
+            raise AuthRejected(None)
 
         artifact: CaptureArtifact = await self.executor.execute(
             claim_state[0].task.url,

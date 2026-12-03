@@ -16,7 +16,12 @@ from .archive import (
     WACZObject,
     WACZRangeNotSatisfiable,
 )
-from .auth import DEFAULT_AUTH_GENERATION, AuthContext, AuthGenerationChanged
+from .auth import (
+    DEFAULT_AUTH_GENERATION,
+    AuthContext,
+    AuthGenerationChanged,
+    BrowserAuthConflict,
+)
 from .auth_wait import (
     AUTH_CHOICE_CONTINUE,
     AUTH_CHOICE_RENEW,
@@ -117,6 +122,7 @@ __all__ = [
     "AuthContext",
     "AuthGenerationChanged",
     "AuthWait",
+    "BrowserAuthConflict",
     "AuthWaitPage",
     "CaptureOutcome",
     "CaptureReservation",

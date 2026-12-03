@@ -21,3 +21,4 @@ class StartCrawl:
     allowed_origins: tuple[str, ...] = ()
     auth_generation: int | None = None
     normalizer_version: str | None = None
+    auth_import_id: str | None = None

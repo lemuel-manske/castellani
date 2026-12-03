@@ -12,6 +12,7 @@ def seed_run_transaction(
     start: StartCrawl,
     message_id: str,
     now: float,
+    cookie_generation: int | None = None,
 ) -> list[dict[str, Any]]:
     identity = identify_url(start.seed_url)
     occurred_at = datetime.fromtimestamp(now, UTC).isoformat().replace("+00:00", "Z")
@@ -38,6 +39,10 @@ def seed_run_transaction(
 
     if start.auth_generation is not None:
         run_item["authGeneration"] = {"N": str(start.auth_generation)}
+
+    if cookie_generation is not None:
+        run_item["cookieAuth"] = {"BOOL": True}
+        run_item["authGeneration"] = {"N": str(cookie_generation)}
 
     if start.normalizer_version is not None:
         run_item["normalizerVersion"] = {"S": start.normalizer_version}

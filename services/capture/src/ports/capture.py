@@ -3,7 +3,6 @@ from abc import ABC, abstractmethod
 from domain.capture import (
     DEFAULT_AUTH_GENERATION,
     ArtifactReference,
-    AuthContext,
     AuthWait,
     CaptureOutcome,
     CaptureReservation,
@@ -74,11 +73,6 @@ class DeadLetterLedger(ABC):
 
     @abstractmethod
     async def resolve(self, message_id: str) -> None: ...
-
-
-class AuthContextStore(ABC):
-    @abstractmethod
-    async def load(self, archive_id: str) -> AuthContext: ...
 
 
 class ArchiveCatalog(ABC):

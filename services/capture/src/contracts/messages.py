@@ -28,6 +28,7 @@ class StartCrawlPayload(TypedDict):
     collectionId: NotRequired[str]
     allowedOrigins: NotRequired[list[str]]
     authGeneration: NotRequired[int]
+    authImportId: NotRequired[str]
     normalizerVersion: NotRequired[str]
 
 

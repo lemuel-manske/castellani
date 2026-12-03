@@ -9,7 +9,7 @@ import boto3
 from aio_pika.abc import AbstractRobustConnection
 from crawler.results import CaptureLimits
 
-from adapters.artifacts.s3 import S3ArtifactStore, S3AuthProfileStore
+from adapters.artifacts.s3 import S3ArtifactStore
 from adapters.messaging.rabbitmq.consumer import (
     RabbitMQCompensationDecisionConsumer,
     RabbitMQPageTaskConsumer,
@@ -19,15 +19,15 @@ from adapters.messaging.rabbitmq.consumer import (
 from adapters.messaging.rabbitmq.publisher import RabbitMQMessagePublisher
 from adapters.persistence.dynamodb.alloc import DynamoDBCaptureAllocator
 from adapters.persistence.dynamodb.archive import DynamoDBArchiveCatalog
+from adapters.persistence.dynamodb.browser_auth import DynamoDBBrowserAuthStore
 from adapters.persistence.dynamodb.dead_letters import DynamoDBDeadLetterLedger
 from adapters.persistence.dynamodb.finalize import DynamoDBArchiveFinalizationRepository
 from adapters.persistence.dynamodb.host_limiter import DynamoDBHostRateLimiter
 from adapters.persistence.dynamodb.outbox import DynamoDBOutbox
 from adapters.persistence.dynamodb.publication import DynamoDBArchivePublicationRepository
 from adapters.persistence.dynamodb.run import DynamoDBRunStarter
-from adapters.persistence.dynamodb.session import DynamoDBSessionStore
 from adapters.persistence.dynamodb.task import DynamoDBTaskRepository
-from application.capture import OutboxDispatcher, StoredAuthContexts
+from application.capture import OutboxDispatcher
 from application.capture.archive_decisions import ArchiveDecisionProcessor
 from application.capture.archive_finalization import (
     ArchiveManifestFinalizer,
@@ -39,7 +39,7 @@ from application.capture.auth_wait import AuthWaitService
 from application.capture.dead_letters import DeadLetterAccounting
 from application.capture.page_tasks import PageTaskProcessor
 from application.capture.start_crawls import StartCrawlProcessor
-from ports.login import AuthProfileCipher
+from ports.browser_auth import BrowserAuthStore
 from topology.tables import CAPTURE_TABLES
 
 from .settings import CaptureSettings
@@ -77,11 +77,14 @@ class CaptureRuntime:
         self.decisions_task: asyncio.Task[None] | None = None
         self.dispatcher_task: asyncio.Task[None] | None = None
         self.manifest_finalization_task: asyncio.Task[None] | None = None
+        self.browser_auth_task: asyncio.Task[None] | None = None
 
         self.consumer_supervisors: list[ConsumerSupervisor] = []
 
         self._archive_retrieval: ArchiveRetrieval | None = None
         self._auth_wait: AuthWaitService | None = None
+        self.browser_auth: BrowserAuthStore
+        self.browser_auth_tasks: DynamoDBTaskRepository
 
         self._ready = False
 
@@ -155,6 +158,11 @@ class CaptureRuntime:
                 finalize=finalizer,
             )
 
+            self.browser_auth = DynamoDBBrowserAuthStore(
+                self.dynamodb_client, self.settings.browser_auth_key
+            )
+            self.browser_auth_tasks = task_repository
+
             dead_letter_accounting = DeadLetterAccounting(
                 ledger=DynamoDBDeadLetterLedger(client=self.dynamodb_client),
                 tasks=task_repository,
@@ -176,20 +184,12 @@ class CaptureRuntime:
                 interval_seconds=self.settings.host_request_interval,
             )
 
-            auth_contexts = StoredAuthContexts(
-                sessions=DynamoDBSessionStore(client=self.dynamodb_client),
-                profiles=S3AuthProfileStore(
-                    s3_client=self.s3_client,
-                    cipher=AuthProfileCipher(self.settings.auth_profile_key),
-                ),
-            )
-
             worker = new_worker(
                 task_repository=task_repository,
                 capture_allocator=allocator,
                 host_rate_limiter=host_rate_limiter,
                 artifacts=artifacts,
-                auth_contexts=auth_contexts,
+                auth_contexts=self.browser_auth,
                 limits=CaptureLimits(
                     allow_private_networks=self.settings.allow_private_networks,
                 ),
@@ -253,7 +253,9 @@ class CaptureRuntime:
 
             start_processor = StartCrawlProcessor(
                 consumer=self.start_consumer,
-                starter=DynamoDBRunStarter(client=self.dynamodb_client),
+                starter=DynamoDBRunStarter(
+                    client=self.dynamodb_client, browser_auth=self.browser_auth
+                ),
             )
 
             start_supervisor = ConsumerSupervisor(
@@ -330,6 +332,12 @@ class CaptureRuntime:
                 name="capture-pending-manifest-finalizer",
             )
 
+            if self.settings.browser_auth_token:
+                self.browser_auth_task = asyncio.create_task(
+                    self.browser_auth.reconcile(task_repository.reactivate_waiting),
+                    name="capture-browser-auth-reconciler",
+                )
+
             self._ready = True
         except Exception:
             await self.stop()
@@ -361,6 +369,7 @@ class CaptureRuntime:
             self.decisions_task,
             self.dispatcher_task,
             self.manifest_finalization_task,
+            self.browser_auth_task,
         ):
             if task is not None and not task.done():
                 task.cancel()
@@ -374,6 +383,7 @@ class CaptureRuntime:
                 self.decisions_task,
                 self.dispatcher_task,
                 self.manifest_finalization_task,
+                self.browser_auth_task,
             )
             if task is not None and not task.done()
         ]
@@ -398,6 +408,7 @@ class CaptureRuntime:
         self.decisions_task = None
         self.dispatcher_task = None
         self.manifest_finalization_task = None
+        self.browser_auth_task = None
 
         self.consumer_supervisors = []
 

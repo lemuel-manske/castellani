@@ -1,11 +1,7 @@
 from crawler.results import CaptureLimits
 
-from ports.capture import (
-    AuthContextStore,
-    CaptureAllocator,
-    HostRateLimiter,
-    TaskRepository,
-)
+from ports.browser_auth import BrowserAuthStore
+from ports.capture import CaptureAllocator, HostRateLimiter, TaskRepository
 from ports.worker import ArtifactStore, CaptureArtifact, CaptureRunner, LeaseLostError
 
 from .runner import ConcreteCaptureWorker
@@ -16,7 +12,7 @@ def new_worker(
     capture_allocator: CaptureAllocator,
     host_rate_limiter: HostRateLimiter,
     artifacts: ArtifactStore,
-    auth_contexts: AuthContextStore,
+    auth_contexts: BrowserAuthStore,
     limits: CaptureLimits,
 ) -> ConcreteCaptureWorker:
     return ConcreteCaptureWorker(

@@ -64,19 +64,11 @@ TABLES: tuple[CreateTableInputTypeDef, ...] = (
         ],
     },
     {
-        "TableName": "capture_sessions",
+        "TableName": "capture_browser_auth",
         "BillingMode": "PAY_PER_REQUEST",
-        "KeySchema": [{"AttributeName": "sessionId", "KeyType": "HASH"}],
+        "KeySchema": [{"AttributeName": "authId", "KeyType": "HASH"}],
         "AttributeDefinitions": [
-            {"AttributeName": "sessionId", "AttributeType": "S"},
-        ],
-    },
-    {
-        "TableName": "capture_session_requests",
-        "BillingMode": "PAY_PER_REQUEST",
-        "KeySchema": [{"AttributeName": "idempotencyKey", "KeyType": "HASH"}],
-        "AttributeDefinitions": [
-            {"AttributeName": "idempotencyKey", "AttributeType": "S"},
+            {"AttributeName": "authId", "AttributeType": "S"},
         ],
     },
     {

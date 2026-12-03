@@ -418,7 +418,7 @@ class DynamoDBTaskRepository(TaskRepository):
         reason_code: str,
         message: str,
     ) -> None:
-        def do_wait() -> None:
+        def do_wait() -> bool:
             now = self.clock()
 
             run = read_run(self.client, claim.task.archive_id)
@@ -432,11 +432,17 @@ class DynamoDBTaskRepository(TaskRepository):
                 reason_code,
                 message,
                 now,
+                require_current_generation="cookieAuth" in run,
             )
 
             try:
                 exponential_backoff_transact(self.client, transaction, None)
             except ConditionalWriteRejected as error:
+                if "cookieAuth" in run and auth_generation_changed(
+                    self.client, claim.task.archive_id, generation
+                ):
+                    return False
+
                 existing = read_frontier(
                     self.client,
                     claim.task.archive_id,
@@ -448,11 +454,14 @@ class DynamoDBTaskRepository(TaskRepository):
                     and optional_string(existing, "state") == TASK_WAITING_FOR_AUTH
                     and optional_number(existing, "authGeneration") == generation
                 ):
-                    return
+                    return True
 
                 raise TaskClaimLostError("page-task claim is no longer waitable") from error
 
-        await asyncio.to_thread(do_wait)
+            return True
+
+        if not await asyncio.to_thread(do_wait):
+            await self.release(claim)
 
     async def reactivate_waiting(self, archive_id: str, generation: int) -> None:
         def do_reactivate() -> None:
@@ -486,7 +495,10 @@ class DynamoDBTaskRepository(TaskRepository):
                 except ConditionalWriteRejected as error:
                     existing = read_frontier(self.client, archive_id, url_key)
 
-                    if existing is not None and optional_string(existing, "state") == TASK_PENDING:
+                    if existing is not None and (
+                        optional_string(existing, "state") != TASK_WAITING_FOR_AUTH
+                        or (optional_number(existing, "authGeneration") or 0) > generation
+                    ):
                         continue
 
                     raise TaskClaimLostError(

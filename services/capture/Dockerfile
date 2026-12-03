@@ -21,7 +21,7 @@ WORKDIR /app/services/capture
 
 RUN apt-get update && \
     apt-get install --yes --no-install-recommends \
-        ca-certificates libnss3-tools novnc websockify x11vnc xvfb && \
+        ca-certificates libnss3-tools && \
     rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 10001 capture && \
@@ -34,8 +34,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN /app/.venv/bin/playwright install --with-deps chromium && \
     rm -rf /var/lib/apt/lists/* && \
     chown --recursive capture:capture /ms-playwright && \
-    install --directory --owner=capture --group=capture /tmp/castellani/capture && \
-    install --directory --mode=1777 /tmp/.X11-unix
+    install --directory --owner=capture --group=capture /tmp/castellani/capture
 
 COPY --chown=capture:capture services/capture/src ./src
 
@@ -46,4 +45,4 @@ ENV HOME=/home/capture \
 
 USER capture
 
-EXPOSE 8000 8010
+EXPOSE 8000

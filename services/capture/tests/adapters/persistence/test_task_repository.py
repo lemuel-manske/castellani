@@ -8,6 +8,7 @@ from support.clock import SimpleClock
 from support.fn import claim_outbox_message
 
 from application.capture.archive_retrieval import ArchiveRetrieval
+from application.capture.browser_cookies import BrowserCookie
 from contracts.messages import CAPTURE_PAGE_EVENT, PAGE_CAPTURED_EVENT
 from domain.capture import (
     ArchivePage,
@@ -25,8 +26,8 @@ from domain.capture import (
     URLIdentity,
     identify_url,
 )
+from ports.browser_auth import BrowserAuthStore
 from ports.capture import CrawlStarter, OutboxRepository, TaskRepository
-from ports.login import SessionStore
 
 pytestmark = pytest.mark.integration
 
@@ -359,10 +360,22 @@ async def test_complete_rejects_a_stale_claim(
 async def test_complete_rejects_a_changed_auth_generation(
     crawl_starter: CrawlStarter,
     task_repository: TaskRepository,
-    session_store: SessionStore,
+    browser_auth: BrowserAuthStore,
 ) -> None:
     seed_url = "https://example.org/"
     identity = identify_url(seed_url)
+    cookies = [
+        BrowserCookie(
+            name="session",
+            value="first",
+            domain="example.org",
+            path="/",
+            secure=True,
+            httpOnly=True,
+            sameSite="lax",
+        )
+    ]
+    reference = await browser_auth.stage(seed_url, "request-1", cookies)
 
     await crawl_starter(
         StartCrawl(
@@ -370,6 +383,7 @@ async def test_complete_rejects_a_changed_auth_generation(
             seed_url=seed_url,
             max_depth=1,
             max_pages=10,
+            auth_import_id=reference,
         )
     )
 
@@ -377,10 +391,10 @@ async def test_complete_rejects_a_changed_auth_generation(
 
     assert claim is not None
 
-    await session_store.reserve_generation("archive-1")
+    await browser_auth.refresh("archive-1", 1, cookies)
 
     with pytest.raises(AuthGenerationChanged):
-        await task_repository.complete(outcome_for(claim))
+        await task_repository.complete(outcome_for(claim, auth_generation=1))
 
 
 async def test_fail_marks_the_task_as_failed(
@@ -948,6 +962,7 @@ def outcome_for(
     discovered_urls: tuple[str, ...] = (),
     content_type: str | None = None,
     missing_resources: tuple[str, ...] = (),
+    auth_generation: int = 0,
 ) -> CaptureOutcome:
     return CaptureOutcome(
         archive_id=claim.task.archive_id,
@@ -966,5 +981,6 @@ def outcome_for(
             discovered_urls=discovered_urls,
         ),
         warc_artifacts=(WARC_ARTIFACT,),
+        auth_generation=auth_generation,
         missing_resources=missing_resources,
     )

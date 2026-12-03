@@ -10,6 +10,8 @@ ARCHIVE_AUTH_PATH = "/archives/{archive_id}/auth"
 ARCHIVE_PAGES_PATH = "/archives/{archive_id}/pages"
 ARCHIVE_SNAPSHOT_PATH = "/archives/{archive_id}/snapshots/{snapshot_id}"
 ARCHIVE_WACZ_PATH = "/archives/{archive_id}/wacz"
+BROWSER_AUTH_IMPORT_PATH = "/internal/browser-auth/imports"
+BROWSER_AUTH_REFRESH_PATH = "/internal/browser-auth/{archive_id}"
 
 router = APIRouter()
 

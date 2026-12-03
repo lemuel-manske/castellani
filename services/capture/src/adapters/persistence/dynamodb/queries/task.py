@@ -153,6 +153,7 @@ def query_waiting_tasks(
             "TableName": FRONTIER_TABLE,
             "KeyConditionExpression": "archiveId = :archive_id",
             "FilterExpression": "#state = :waiting",
+            "ConsistentRead": True,
             "ExpressionAttributeNames": {"#state": "state"},
             "ExpressionAttributeValues": {
                 ":archive_id": {"S": archive_id},
@@ -737,6 +738,7 @@ def wait_for_auth_transaction(
     reason_code: str,
     message: str,
     now: float,
+    require_current_generation: bool = False,
 ) -> list[dict[str, Any]]:
     condition, names, values = fence_condition(claim.attempt_id, claim.fence, now)
 
@@ -758,16 +760,20 @@ def wait_for_auth_transaction(
         }
     )
 
+    run_condition: dict[str, Any] = {
+        "TableName": RUNS_TABLE,
+        "Key": {"archiveId": {"S": claim.task.archive_id}},
+        "ConditionExpression": "#admission = :open",
+        "ExpressionAttributeNames": {"#admission": "admission"},
+        "ExpressionAttributeValues": {":open": {"S": ADMISSION_OPEN}},
+    }
+
+    if require_current_generation:
+        run_condition["ConditionExpression"] += " AND authGeneration = :generation"
+        run_condition["ExpressionAttributeValues"][":generation"] = values[":generation"]
+
     return [
-        {
-            "ConditionCheck": {
-                "TableName": RUNS_TABLE,
-                "Key": {"archiveId": {"S": claim.task.archive_id}},
-                "ConditionExpression": "#admission = :open",
-                "ExpressionAttributeNames": {"#admission": "admission"},
-                "ExpressionAttributeValues": {":open": {"S": ADMISSION_OPEN}},
-            }
-        },
+        {"ConditionCheck": run_condition},
         {
             "Update": {
                 "TableName": FRONTIER_TABLE,

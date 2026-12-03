@@ -43,6 +43,7 @@ class StartCrawlProcessor:
                     collection_id=message.collection_id,
                     allowed_origins=message.allowed_origins,
                     auth_generation=message.auth_generation,
+                    auth_import_id=message.auth_import_id,
                     normalizer_version=message.normalizer_version,
                 )
 
