@@ -5,7 +5,7 @@ from hashlib import sha256
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from crawler import is_valid_url
-from crawler.fn import SCHEME_TO_PORT
+from crawler.consts import SCHEME_TO_PORT
 
 URL_IDENTITY_VERSION = 1
 
