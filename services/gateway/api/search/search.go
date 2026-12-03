@@ -19,11 +19,11 @@ func Register(api huma.API, app application.Application) {
 		api,
 		transport.Operation(
 			huma.Operation{
-		Method:      http.MethodGet,
-		Path:        common.SearchPath,
-		OperationID: "searchSnapshots",
-		Tags:        []string{"Search"},
-	},
+				Method:      http.MethodGet,
+				Path:        common.SearchPath,
+				OperationID: "searchSnapshots",
+				Tags:        []string{"Search"},
+			},
 			http.StatusOK,
 			"Matching published historical snapshots only",
 			400,
@@ -31,8 +31,8 @@ func Register(api huma.API, app application.Application) {
 			503,
 		),
 		handler{
-		app: app,
-	}.search,
+			app: app,
+		}.search,
 	)
 }
 

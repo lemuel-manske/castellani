@@ -524,7 +524,7 @@ func TestGateway_CreateArchiveForwardsIdempotencyKeyAndOriginalBody(t *testing.T
 		),
 	)
 	gateway := startGateway(t, upstreams)
-	body := "{\n  \"seedUrl\": \"https://example.com\"\n}\n"
+	body := `{"seedUrl": "https://example.com"}`
 
 	response := testutil.Post(
 		t,
@@ -910,7 +910,7 @@ func TestGateway_UpdateSessionReturnsUpdatedSession(t *testing.T) {
 		testutil.Login(testutil.OK(session)),
 	)
 	gateway := startGateway(t, upstreams)
-	body := "{\n  \"status\": \"ACTIVE\"\n}\n"
+	body := `{"status": "ACTIVE"}`
 
 	response := testutil.Put(
 		t,

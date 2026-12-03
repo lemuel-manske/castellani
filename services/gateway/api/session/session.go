@@ -24,15 +24,15 @@ func Register(api huma.API, app application.Application) {
 		api,
 		transport.Operation(
 			huma.Operation{
-		Method:      http.MethodPost,
-		Path:        common.SessionsPath,
-		OperationID: "createSession",
-		Tags:        []string{"Sessions"},
-		Summary:     "Start short-lived target-site interactive authentication",
-		Middlewares: huma.Middlewares{
-			transport.JSONRequest[application.SessionCreateRequest](invalidSessionBody, invalidSessionKey),
-		},
-	},
+				Method:      http.MethodPost,
+				Path:        common.SessionsPath,
+				OperationID: "createSession",
+				Tags:        []string{"Sessions"},
+				Summary:     "Start short-lived target-site interactive authentication",
+				Middlewares: huma.Middlewares{
+					transport.JSONRequest[application.SessionCreateRequest](invalidSessionBody, invalidSessionKey),
+				},
+			},
 			http.StatusCreated,
 			"Session created or replay of the prior session-creation response",
 			400,
@@ -47,11 +47,11 @@ func Register(api huma.API, app application.Application) {
 		api,
 		transport.Operation(
 			huma.Operation{
-		Method:      http.MethodGet,
-		Path:        common.SessionPath,
-		OperationID: "getSession",
-		Tags:        []string{"Sessions"},
-	},
+				Method:      http.MethodGet,
+				Path:        common.SessionPath,
+				OperationID: "getSession",
+				Tags:        []string{"Sessions"},
+			},
 			http.StatusOK,
 			"Session lifecycle status",
 			400,
@@ -66,15 +66,15 @@ func Register(api huma.API, app application.Application) {
 		api,
 		transport.Operation(
 			huma.Operation{
-		Method:      http.MethodPut,
-		Path:        common.SessionPath,
-		OperationID: "updateSession",
-		Tags:        []string{"Sessions"},
-		Summary:     "Idempotently transition an interactive session to a terminal desired state",
-		Middlewares: huma.Middlewares{
-			transport.JSONRequest[application.SessionUpdateRequest](invalidSessionBody, nil),
-		},
-	},
+				Method:      http.MethodPut,
+				Path:        common.SessionPath,
+				OperationID: "updateSession",
+				Tags:        []string{"Sessions"},
+				Summary:     "Idempotently transition an interactive session to a terminal desired state",
+				Middlewares: huma.Middlewares{
+					transport.JSONRequest[application.SessionUpdateRequest](invalidSessionBody, nil),
+				},
+			},
 			http.StatusOK,
 			"Existing or newly finalized session; repeated completion returns the same auth generation",
 			400,

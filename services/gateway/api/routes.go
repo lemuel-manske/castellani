@@ -35,25 +35,25 @@ func registerHTTPRoutes(
 		spec,
 		replay.Snapshot,
 		huma.Operation{
-		Method:      http.MethodGet,
-		Path:        common.SnapshotReplayPath,
-		OperationID: "replaySnapshot",
-		Tags:        []string{"Archives"},
-		Summary:     "Resolve a committed snapshot to the self-hosted ReplayWeb.page view",
-		Responses: map[string]*huma.Response{
-			"302": {
-				Description: "Redirect to the replay URL for the published snapshot",
-				Headers: map[string]*huma.Header{
-					httpx.HeaderLocation: {
-						Description: "Replay page URL",
-						Schema: &huma.Schema{
-							Type: "string",
+			Method:      http.MethodGet,
+			Path:        common.SnapshotReplayPath,
+			OperationID: "replaySnapshot",
+			Tags:        []string{"Archives"},
+			Summary:     "Resolve a committed snapshot to the self-hosted ReplayWeb.page view",
+			Responses: map[string]*huma.Response{
+				"302": {
+					Description: "Redirect to the replay URL for the published snapshot",
+					Headers: map[string]*huma.Header{
+						httpx.HeaderLocation: {
+							Description: "Replay page URL",
+							Schema: &huma.Schema{
+								Type: "string",
+							},
 						},
 					},
 				},
 			},
 		},
-	},
 		400,
 		404,
 		502,
@@ -65,41 +65,41 @@ func registerHTTPRoutes(
 		spec,
 		replay.Page,
 		huma.Operation{
-		Method:      http.MethodGet,
-		Path:        common.ReplayPath,
-		OperationID: "getReplayPage",
-		Tags:        []string{"Archives"},
-		Summary:     "Serve the self-hosted ReplayWeb.page embed",
-		Parameters: []*huma.Param{
-			{
-				Name:     "source",
-				In:       "query",
-				Required: true,
-				Schema: &huma.Schema{
-					Type: "string",
+			Method:      http.MethodGet,
+			Path:        common.ReplayPath,
+			OperationID: "getReplayPage",
+			Tags:        []string{"Archives"},
+			Summary:     "Serve the self-hosted ReplayWeb.page embed",
+			Parameters: []*huma.Param{
+				{
+					Name:     "source",
+					In:       "query",
+					Required: true,
+					Schema: &huma.Schema{
+						Type: "string",
+					},
+				},
+				{
+					Name:     "url",
+					In:       "query",
+					Required: true,
+					Schema: &huma.Schema{
+						Type:   "string",
+						Format: "uri",
+					},
+				},
+				{
+					Name: "ts",
+					In:   "query",
+					Schema: &huma.Schema{
+						Type: "string",
+					},
 				},
 			},
-			{
-				Name:     "url",
-				In:       "query",
-				Required: true,
-				Schema: &huma.Schema{
-					Type:   "string",
-					Format: "uri",
-				},
-			},
-			{
-				Name: "ts",
-				In:   "query",
-				Schema: &huma.Schema{
-					Type: "string",
-				},
+			Responses: map[string]*huma.Response{
+				"200": htmlResponse("ReplayWeb.page embed page"),
 			},
 		},
-		Responses: map[string]*huma.Response{
-			"200": htmlResponse("ReplayWeb.page embed page"),
-		},
-	},
 		400,
 		500,
 	)
@@ -109,30 +109,30 @@ func registerHTTPRoutes(
 		spec,
 		wacz.Get,
 		huma.Operation{
-		Method:      http.MethodGet,
-		Path:        common.WACZPath,
-		OperationID: "getArchiveWacz",
-		Tags:        []string{"Archives"},
-		Summary:     "Stream an immutable published WACZ with range support",
-		Parameters:  rangeParameters(),
-		Responses: map[string]*huma.Response{
-			"200": waczResponse(http.StatusOK, false),
-			"206": waczResponse(http.StatusPartialContent, false),
-			"416": {
-				Description: "The requested range is outside the published WACZ",
-				Content: content(httpx.MediaTypeProblem, &huma.Schema{
-					Ref: "#/components/schemas/Problem",
-				}),
-				Headers: map[string]*huma.Header{
-					"Content-Range": {
-						Schema: &huma.Schema{
-							Type: "string",
+			Method:      http.MethodGet,
+			Path:        common.WACZPath,
+			OperationID: "getArchiveWacz",
+			Tags:        []string{"Archives"},
+			Summary:     "Stream an immutable published WACZ with range support",
+			Parameters:  rangeParameters(),
+			Responses: map[string]*huma.Response{
+				"200": waczResponse(http.StatusOK, false),
+				"206": waczResponse(http.StatusPartialContent, false),
+				"416": {
+					Description: "The requested range is outside the published WACZ",
+					Content: content(httpx.MediaTypeProblem, &huma.Schema{
+						Ref: "#/components/schemas/Problem",
+					}),
+					Headers: map[string]*huma.Header{
+						"Content-Range": {
+							Schema: &huma.Schema{
+								Type: "string",
+							},
 						},
 					},
 				},
 			},
 		},
-	},
 		400,
 		404,
 		502,
@@ -144,17 +144,17 @@ func registerHTTPRoutes(
 		spec,
 		wacz.Head,
 		huma.Operation{
-		Method:      http.MethodHead,
-		Path:        common.WACZPath,
-		OperationID: "headArchiveWacz",
-		Tags:        []string{"Archives"},
-		Summary:     "Read published WACZ metadata without bytes",
-		Parameters:  rangeParameters(),
-		Responses: map[string]*huma.Response{
-			"200": waczResponse(http.StatusOK, true),
-			"206": waczResponse(http.StatusPartialContent, true),
+			Method:      http.MethodHead,
+			Path:        common.WACZPath,
+			OperationID: "headArchiveWacz",
+			Tags:        []string{"Archives"},
+			Summary:     "Read published WACZ metadata without bytes",
+			Parameters:  rangeParameters(),
+			Responses: map[string]*huma.Response{
+				"200": waczResponse(http.StatusOK, true),
+				"206": waczResponse(http.StatusPartialContent, true),
+			},
 		},
-	},
 		400,
 		404,
 		502,
@@ -166,14 +166,14 @@ func registerHTTPRoutes(
 		spec,
 		browser.ServeHTTP,
 		huma.Operation{
-		Method:      http.MethodGet,
-		Path:        common.SessionBrowserPath,
-		OperationID: "getSessionBrowser",
-		Tags:        []string{"Sessions"},
-		Responses: map[string]*huma.Response{
-			"200": htmlResponse("Interactive browser UI for a live session"),
+			Method:      http.MethodGet,
+			Path:        common.SessionBrowserPath,
+			OperationID: "getSessionBrowser",
+			Tags:        []string{"Sessions"},
+			Responses: map[string]*huma.Response{
+				"200": htmlResponse("Interactive browser UI for a live session"),
+			},
 		},
-	},
 		400,
 		404,
 		409,
