@@ -38,7 +38,11 @@ type Header struct {
 }
 
 // Register mounts an endpoint and adds it to OpenAPI when it has an ID.
-func Register[I, O any](api *API, endpoint Endpoint, handler func(context.Context, *I) (*O, error)) {
+func Register[I, O any](
+	api *API,
+	endpoint Endpoint,
+	handler func(context.Context, *I) (*O, error),
+) {
 	op := huma.Operation{
 		Method:             endpoint.Method,
 		Path:               endpoint.Path,
@@ -61,7 +65,9 @@ func Register[I, O any](api *API, endpoint Endpoint, handler func(context.Contex
 	}
 
 	if endpoint.Success != "" {
-		op.Responses[strconv.Itoa(endpoint.Status)] = &huma.Response{Description: endpoint.Success}
+		op.Responses[strconv.Itoa(endpoint.Status)] = &huma.Response{
+			Description: endpoint.Success,
+		}
 	}
 
 	for status, response := range endpoint.Responses {
@@ -69,29 +75,43 @@ func Register[I, O any](api *API, endpoint Endpoint, handler func(context.Contex
 	}
 
 	for _, status := range endpoint.Problems {
-		response := &huma.Response{Ref: problemRef}
+		response := &huma.Response{
+			Ref: problemRef,
+		}
 
 		if endpoint.Method == http.MethodHead {
-			response = &huma.Response{Description: http.StatusText(status)}
+			response = &huma.Response{
+				Description: http.StatusText(status),
+			}
 		}
 
 		op.Responses[strconv.Itoa(status)] = response
 	}
 
-	huma.Register(api.api, op, handler)
+	huma.Register(
+		api.api,
+		op,
+		handler,
+	)
 }
 
 func describeResponse(response Response) *huma.Response {
-	result := &huma.Response{Description: response.Description}
+	result := &huma.Response{
+		Description: response.Description,
+	}
 
 	if response.MediaType != "" {
-		schema := &huma.Schema{Type: "string"}
+		schema := &huma.Schema{
+			Type: "string",
+		}
 
 		switch response.MediaType {
 		case httpx.WACZMediaType:
 			schema.Format = "binary"
 		case httpx.MediaTypeProblem:
-			schema = &huma.Schema{Ref: "#/components/schemas/Problem"}
+			schema = &huma.Schema{
+				Ref: "#/components/schemas/Problem",
+			}
 		}
 
 		result.Content = content(response.MediaType, schema)
@@ -102,17 +122,25 @@ func describeResponse(response Response) *huma.Response {
 	}
 
 	for name, header := range response.Headers {
-		schema := &huma.Schema{Type: "string"}
+		schema := &huma.Schema{
+			Type: "string",
+		}
 
 		if header.Integer {
-			schema = &huma.Schema{Type: "integer", Minimum: pointer(0.0)}
+			schema = &huma.Schema{
+				Type:    "integer",
+				Minimum: pointer(0.0),
+			}
 		}
 
 		if header.Value != "" {
 			schema.Enum = []any{header.Value}
 		}
 
-		result.Headers[name] = &huma.Header{Description: header.Description, Schema: schema}
+		result.Headers[name] = &huma.Header{
+			Description: header.Description,
+			Schema:      schema,
+		}
 	}
 
 	return result

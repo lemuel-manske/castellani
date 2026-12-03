@@ -4,20 +4,25 @@ package application
 type Application struct {
 	coordinator Coordinator
 	capture     Capture
-	login       Login
 	search      Search
+
+	browserAuthEnabled bool
+}
+
+func (a Application) EnableBrowserAuth() Application {
+	a.browserAuthEnabled = true
+
+	return a
 }
 
 func NewApplication(
 	coordinator Coordinator,
 	capture Capture,
-	login Login,
 	search Search,
 ) Application {
 	return Application{
 		coordinator: coordinator,
 		capture:     capture,
-		login:       login,
 		search:      search,
 	}
 }

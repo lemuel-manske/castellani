@@ -3,6 +3,7 @@ package archiveapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -16,38 +17,58 @@ import (
 )
 
 func Register(api *transport.API, app application.Application) {
-	h := handler{app: app}
+	h := handler{
+		app: app,
+	}
 
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodPost, Path: common.ArchivesPath,
-		ID: "createArchive", Tag: "Archives",
-		Summary:   "Durably admit an asynchronous archive run",
-		Status:    http.StatusAccepted,
-		Success:   "Admitted or idempotent replay of prior admission",
-		Problems:  []int{400, 409, 422, 502, 503},
-		BodyCheck: transport.JSONRequest[application.ArchiveRequest](invalidArchiveBody, invalidArchiveKey),
-	}, h.create)
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:    http.MethodPost,
+			Path:      common.ArchivesPath,
+			ID:        "createArchive",
+			Tag:       "Archives",
+			Summary:   "Durably admit an asynchronous archive run",
+			Status:    http.StatusAccepted,
+			Success:   "Admitted or idempotent replay of prior admission",
+			Problems:  []int{400, 401, 403, 409, 413, 422, 502, 503},
+			BodyCheck: transport.JSONRequest[application.ArchiveRequest](invalidArchiveBody, invalidArchiveKey),
+		},
+		h.create,
+	)
 
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodGet, Path: common.ArchivePath,
-		ID: "getArchive", Tag: "Archives",
-		Status:   http.StatusOK,
-		Success:  "Durable archive state; search progress is independent",
-		Problems: []int{400, 404, 502, 503},
-	}, h.status)
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:   http.MethodGet,
+			Path:     common.ArchivePath,
+			ID:       "getArchive",
+			Tag:      "Archives",
+			Status:   http.StatusOK,
+			Success:  "Durable archive state; search progress is independent",
+			Problems: []int{400, 404, 502, 503},
+		},
+		h.status,
+	)
 
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodPost, Path: common.ArchiveAbortPath,
-		ID: "abortArchive", Tag: "Archives",
-		Summary:     "Abort an archive before the publication decision",
-		Description: "Repeating an abort for an already compensating archive is idempotent.",
-		Status:      http.StatusNoContent,
-		Success:     "Abort committed; archive is compensating",
-		Problems:    []int{400, 404, 409, 502, 503},
-	}, h.abort)
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:      http.MethodPost,
+			Path:        common.ArchiveAbortPath,
+			ID:          "abortArchive",
+			Tag:         "Archives",
+			Summary:     "Abort an archive before the publication decision",
+			Description: "Repeating an abort for an already compensating archive is idempotent.",
+			Status:      http.StatusNoContent,
+			Success:     "Abort committed; archive is compensating",
+			Problems:    []int{400, 404, 409, 502, 503},
+		},
+		h.abort,
+	)
 
 	h.registerMetadata(api)
-	registerWACZ(api, app)
+	h.registerWACZ(api)
 }
 
 type handler struct {
@@ -65,10 +86,36 @@ type createOutput struct {
 }
 
 func (h handler) create(ctx context.Context, input *createInput) (*createOutput, error) {
+	request := input.Body
+
+	if request.BrowserSession == nil {
+		var supplied struct {
+			BrowserSession    json.RawMessage `json:"browserSession"`
+			NormalizerVersion *string         `json:"normalizerVersion"`
+		}
+
+		if err := json.Unmarshal(transport.RawBody(ctx), &supplied); err != nil {
+			return nil, response.WithProblem(invalidArchiveBody(transport.Request(ctx), err))
+		}
+
+		if supplied.BrowserSession != nil {
+			return nil, response.Problem(
+				transport.Request(ctx),
+				http.StatusBadRequest,
+				"invalid-browser-session",
+				"Invalid Browser Session",
+				"A browser session must contain cookies.",
+			)
+		}
+
+		// Preserve the Coordinator's fingerprint for public requests made before Gateway reserialization.
+		request.NormalizerVersion = supplied.NormalizerVersion
+	}
+
 	accepted, err := h.app.CreateArchive(
 		ctx,
 		string(input.Key),
-		transport.RawBody(ctx),
+		request,
 	)
 
 	if err != nil {

@@ -13,6 +13,41 @@ type captureAdapter struct {
 	client *capture.Client
 }
 
+func (a captureAdapter) StageBrowserAuth(
+	ctx context.Context,
+	key, seedURL string,
+	session application.BrowserSession,
+) (string, error) {
+	reference, err := a.client.StageBrowserAuth(
+		ctx,
+		key,
+		seedURL,
+		session.Cookies,
+	)
+
+	if err != nil {
+		return "", captureError(err)
+	}
+
+	return reference, nil
+}
+
+func (a captureAdapter) RefreshBrowserAuth(
+	ctx context.Context,
+	archiveID string,
+	refresh application.BrowserAuthRefresh,
+) error {
+	if err := a.client.RefreshBrowserAuth(
+		ctx,
+		archiveID,
+		refresh,
+	); err != nil {
+		return captureError(err)
+	}
+
+	return nil
+}
+
 func (a captureAdapter) GetAuthWait(
 	ctx context.Context,
 	archiveID string,

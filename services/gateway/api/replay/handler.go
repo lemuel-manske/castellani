@@ -18,45 +18,79 @@ import (
 )
 
 type handler struct {
-	app application.Application
+	app     application.Application
+	private *PrivateReplay
 }
 
-func Register(api *transport.API, app application.Application) {
-	h := handler{app: app}
+func Register(
+	api *transport.API,
+	app application.Application,
+	private *PrivateReplay,
+) {
+	h := handler{
+		app:     app,
+		private: private,
+	}
 
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodGet, Path: common.SnapshotReplayPath,
-		ID: "replaySnapshot", Tag: "Archives",
-		Status:  http.StatusFound,
-		Summary: "Resolve a committed snapshot to the self-hosted ReplayWeb.page view",
-		Responses: map[int]transport.Response{
-			http.StatusFound: {
-				Description: "Redirect to the replay URL for the published snapshot",
-				Headers: map[string]transport.Header{
-					httpx.HeaderLocation: {Description: "Replay page URL"},
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:  http.MethodGet,
+			Path:    common.SnapshotReplayPath,
+			ID:      "replaySnapshot",
+			Tag:     "Archives",
+			Status:  http.StatusFound,
+			Summary: "Resolve a committed snapshot to the self-hosted ReplayWeb.page view",
+			Responses: map[int]transport.Response{
+				http.StatusFound: {
+					Description: "Redirect to the replay URL for the published snapshot",
+					Headers: map[string]transport.Header{
+						httpx.HeaderLocation: {
+							Description: "Replay page URL",
+						},
+					},
 				},
 			},
+			Problems: []int{400, 404, 502, 503},
 		},
-		Problems: []int{400, 404, 502, 503},
-	}, transport.HTTP(h.snapshot))
+		transport.HTTP(h.snapshot),
+	)
 
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodGet, Path: common.ReplayPath,
-		ID: "getReplayPage", Tag: "Archives",
-		Status:  http.StatusOK,
-		Summary: "Serve the self-hosted ReplayWeb.page embed",
-		Responses: map[int]transport.Response{
-			http.StatusOK: {Description: "ReplayWeb.page embed page", MediaType: "text/html"},
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:  http.MethodGet,
+			Path:    common.ReplayPath,
+			ID:      "getReplayPage",
+			Tag:     "Archives",
+			Status:  http.StatusOK,
+			Summary: "Serve the self-hosted ReplayWeb.page embed",
+			Responses: map[int]transport.Response{
+				http.StatusOK: {
+					Description: "ReplayWeb.page embed page",
+					MediaType:   "text/html",
+				},
+			},
+			Problems: []int{400, 500},
 		},
-		Problems: []int{400, 500},
-	}, transport.HTTP(h.page))
+		transport.HTTP(h.page),
+	)
 
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodGet, Path: common.ReplayAssetsPath,
-	}, transport.Native(h.asset))
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method: http.MethodGet,
+			Path:   common.ReplayAssetsPath,
+		},
+		transport.Native(h.asset),
+	)
 }
 
-func (h handler) snapshot(w http.ResponseWriter, r *http.Request, input *params.SnapshotPath) {
+func (h handler) snapshot(
+	w http.ResponseWriter,
+	r *http.Request,
+	input *params.SnapshotPath,
+) {
 	archiveID, snapshotID := input.ArchiveID, input.SnapshotID
 
 	if !httpx.ValidPathSegment(archiveID) {
@@ -123,11 +157,21 @@ func (h handler) snapshot(w http.ResponseWriter, r *http.Request, input *params.
 		return
 	}
 
-	w.Header().Set(httpx.HeaderLocation, replayPageURL(
-		archiveID,
+	location := replayPageURL(
+		common.ArchivePathPrefix+url.PathEscape(archiveID)+common.WACZPathSuffix,
 		snapshot.URL,
 		snapshot.CapturedAt,
-	))
+	).String()
+
+	if h.private != nil {
+		location = h.private.pageURL(
+			archiveID,
+			snapshot.URL,
+			snapshot.CapturedAt,
+		)
+	}
+
+	w.Header().Set(httpx.HeaderLocation, location)
 	w.Header().Set(httpx.HeaderCacheControl, httpx.CacheNoStore)
 
 	w.WriteHeader(http.StatusFound)
@@ -139,7 +183,11 @@ type pageInput struct {
 	Timestamp string `query:"ts"`
 }
 
-func (h handler) page(w http.ResponseWriter, r *http.Request, input *pageInput) {
+func (h handler) page(
+	w http.ResponseWriter,
+	r *http.Request,
+	input *pageInput,
+) {
 	pageURL, source := input.URL, input.Source
 
 	if source == "" || pageURL == "" {
@@ -154,7 +202,9 @@ func (h handler) page(w http.ResponseWriter, r *http.Request, input *pageInput) 
 		return
 	}
 
-	if !validReplaySource(source) || !httpx.ValidHTTPURL(pageURL) {
+	_, grant, valid := parseReplaySource(source)
+
+	if !valid || (grant != "" && h.private == nil) || !httpx.ValidHTTPURL(pageURL) {
 		httpx.WriteProblem(w, httpx.NewProblem(
 			r,
 			http.StatusBadRequest,
@@ -200,17 +250,20 @@ func (h handler) asset(w http.ResponseWriter, r *http.Request) {
 	)
 }
 
-func replayPageURL(archiveID, pageURL, capturedAt string) string {
+func replayPageURL(source, pageURL, capturedAt string) *url.URL {
 	values := url.Values{}
 
-	values.Set("source", common.ArchivePathPrefix+url.PathEscape(archiveID)+common.WACZPathSuffix)
+	values.Set("source", source)
 	values.Set("url", pageURL)
 
 	if ts := replayTimestamp(capturedAt); ts != "" {
 		values.Set("ts", ts)
 	}
 
-	return common.ReplayPath + "?" + values.Encode()
+	return &url.URL{
+		Path:     common.ReplayPath,
+		RawQuery: values.Encode(),
+	}
 }
 
 func replayTimestamp(capturedAt string) string {
@@ -231,12 +284,25 @@ func replayTimestamp(capturedAt string) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
-func validReplaySource(source string) bool {
-	if !strings.HasPrefix(source, common.ArchivePathPrefix) || !strings.HasSuffix(source, common.WACZPathSuffix) {
-		return false
+func parseReplaySource(source string) (archiveID, grant string, valid bool) {
+	path, query, hasQuery := strings.Cut(source, "?")
+
+	if !strings.HasPrefix(path, common.ArchivePathPrefix) || !strings.HasSuffix(path, common.WACZPathSuffix) {
+		return "", "", false
 	}
 
-	archiveID := strings.TrimSuffix(strings.TrimPrefix(source, common.ArchivePathPrefix), common.WACZPathSuffix)
+	archiveID = strings.TrimSuffix(strings.TrimPrefix(path, common.ArchivePathPrefix), common.WACZPathSuffix)
 
-	return httpx.ValidPathSegment(archiveID)
+	if !httpx.ValidPathSegment(archiveID) {
+		return "", "", false
+	}
+
+	values, err := url.ParseQuery(query)
+	grant = values.Get(replayGrantParameter)
+
+	if err != nil || (hasQuery && (len(values) != 1 || len(values[replayGrantParameter]) != 1 || grant == "")) {
+		return "", "", false
+	}
+
+	return archiveID, grant, true
 }

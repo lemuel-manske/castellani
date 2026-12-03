@@ -31,7 +31,6 @@ type Option func(*upstreamConfig)
 type upstreamConfig struct {
 	coordinator []Response
 	capture     []Response
-	login       []Response
 	search      []Response
 }
 
@@ -47,12 +46,6 @@ func Capture(responses ...Response) Option {
 	}
 }
 
-func Login(responses ...Response) Option {
-	return func(config *upstreamConfig) {
-		config.login = responses
-	}
-}
-
 func Search(responses ...Response) Option {
 	return func(config *upstreamConfig) {
 		config.search = responses
@@ -62,7 +55,6 @@ func Search(responses ...Response) Option {
 type Upstreams struct {
 	Coordinator Service
 	Capture     Service
-	Login       Service
 	Search      Service
 }
 
@@ -93,7 +85,6 @@ func StartUpstreams(t *testing.T, options ...Option) Upstreams {
 	return Upstreams{
 		Coordinator: startService(t, config.coordinator),
 		Capture:     startService(t, config.capture),
-		Login:       startService(t, config.login),
 		Search:      startService(t, config.search),
 	}
 }

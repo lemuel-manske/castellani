@@ -4,6 +4,7 @@ package capture
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,8 +23,13 @@ const (
 )
 
 type Client struct {
-	origin       url.URL
-	http, stream *http.Client
+	origin           url.URL
+	http, stream     *http.Client
+	browserAuthToken string
+}
+
+func (c *Client) SetBrowserAuthToken(token string) {
+	c.browserAuthToken = token
 }
 
 func NewClient(origin url.URL, httpTimeout, streamTimeout time.Duration) *Client {
@@ -168,7 +174,7 @@ func (c *Client) ContinueAuthWait(ctx context.Context, archiveID string) error {
 	}
 
 	if response.StatusCode != http.StatusNoContent {
-		return failure(data)
+		return genericFailure(data)
 	}
 
 	return nil
@@ -295,6 +301,76 @@ func (c *Client) GetWACZ(
 	}, nil
 }
 
+func (c *Client) StageBrowserAuth(
+	ctx context.Context,
+	key, seedURL string,
+	cookies any,
+) (string, error) {
+	input := struct {
+		IdempotencyKey string `json:"idempotencyKey"`
+		SeedURL        string `json:"seedUrl"`
+		Cookies        any    `json:"cookies"`
+	}{key, seedURL, cookies}
+
+	response, err := c.browserAuth(
+		ctx,
+		http.MethodPost,
+		"/internal/browser-auth/imports",
+		input,
+	)
+
+	if err != nil {
+		return "", err
+	}
+
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		return "", browserAuthFailure(response.StatusCode)
+	}
+
+	var result struct {
+		AuthImportID string `json:"authImportId"`
+	}
+
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&result); err != nil {
+		return "", ErrInvalidResponse
+	}
+
+	decoded, err := hex.DecodeString(result.AuthImportID)
+
+	if err != nil || len(decoded) != 32 {
+		return "", ErrInvalidResponse
+	}
+
+	return result.AuthImportID, nil
+}
+
+func (c *Client) RefreshBrowserAuth(
+	ctx context.Context,
+	archiveID string,
+	refresh any,
+) error {
+	response, err := c.browserAuth(
+		ctx,
+		http.MethodPut,
+		"/internal/browser-auth/"+archiveID,
+		refresh,
+	)
+
+	if err != nil {
+		return err
+	}
+
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusNoContent {
+		return browserAuthFailure(response.StatusCode)
+	}
+
+	return nil
+}
+
 func (c *Client) execute(request *http.Request, success int) (json.RawMessage, error) {
 	response, err := c.http.Do(request)
 
@@ -323,7 +399,7 @@ func (c *Client) execute(request *http.Request, success int) (json.RawMessage, e
 	}
 
 	if response.StatusCode != success {
-		return nil, failure(data)
+		return nil, genericFailure(data)
 	}
 
 	if !json.Valid(data) || bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
@@ -333,7 +409,63 @@ func (c *Client) execute(request *http.Request, success int) (json.RawMessage, e
 	return data, nil
 }
 
-func failure(data []byte) error {
+func (c *Client) browserAuth(
+	ctx context.Context,
+	method, path string,
+	payload any,
+) (*http.Response, error) {
+	body, err := json.Marshal(payload)
+
+	if err != nil {
+		return nil, ErrInvalidResponse
+	}
+
+	target := c.origin
+	target.Path = path
+
+	request, err := http.NewRequestWithContext(
+		ctx,
+		method,
+		target.String(),
+		bytes.NewReader(body),
+	)
+
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+c.browserAuthToken)
+
+	response, err := c.http.Do(request)
+
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+
+	return response, nil
+}
+
+func browserAuthFailure(status int) error {
+	switch status {
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
+		return &Failure{
+			Status: status,
+			Title:  "Invalid Browser Session",
+			Detail: "The supplied cookies could not be imported.",
+		}
+	case http.StatusConflict:
+		return &Failure{
+			Status: status,
+			Title:  "Authentication Conflict",
+			Detail: "The archive is closed or the authentication generation has changed.",
+		}
+	default:
+		return ErrUnavailable
+	}
+}
+
+func genericFailure(data []byte) error {
 	var problem httpx.Problem
 
 	if err := json.Unmarshal(data, &problem); err != nil {

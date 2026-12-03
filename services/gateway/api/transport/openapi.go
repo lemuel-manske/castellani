@@ -33,7 +33,9 @@ func New(router chi.Router, schemaNames map[reflect.Type]string) *API {
 	})
 	api.UseMiddleware(bindRequest)
 
-	return &API{api: api}
+	return &API{
+		api: api,
+	}
 }
 
 func (a *API) OpenAPI() ([]byte, error) {
@@ -54,7 +56,11 @@ func newSpecification(schemaNames map[reflect.Type]string) *huma.OpenAPI {
 
 		return huma.DefaultSchemaNamer(t, hint)
 	})
-	problem := schemas.Schema(reflect.TypeFor[httpx.Problem](), true, "")
+	problem := schemas.Schema(
+		reflect.TypeFor[httpx.Problem](),
+		true,
+		"",
+	)
 	problemSchema := schemas.SchemaFromRef(problem.Ref)
 	problemSchema.AdditionalProperties = nil
 	problemSchema.Properties["type"].Format = "uri-reference"
@@ -68,8 +74,16 @@ func newSpecification(schemaNames map[reflect.Type]string) *huma.OpenAPI {
 			Version:     "1.0.0",
 			Description: "Public API contract. Application is single tenant; network-level access control still required.",
 		},
-		Servers: []*huma.Server{{URL: "/"}},
-		Tags:    []*huma.Tag{{Name: "Archives"}, {Name: "Search"}, {Name: "Sessions"}},
+		Servers: []*huma.Server{{
+			URL: "/",
+		}},
+		Tags: []*huma.Tag{{
+			Name: "Archives",
+		}, {
+			Name: "Search",
+		}, {
+			Name: "Sessions",
+		}},
 		Components: &huma.Components{
 			Schemas: schemas,
 			Responses: map[string]*huma.Response{
@@ -83,7 +97,11 @@ func newSpecification(schemaNames map[reflect.Type]string) *huma.OpenAPI {
 }
 
 func content(mediaType string, schema *huma.Schema) map[string]*huma.MediaType {
-	return map[string]*huma.MediaType{mediaType: {Schema: schema}}
+	return map[string]*huma.MediaType{
+		mediaType: {
+			Schema: schema,
+		},
+	}
 }
 
 func pointer[T any](value T) *T { return &value }

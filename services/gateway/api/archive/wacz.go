@@ -15,65 +15,78 @@ import (
 
 const maxRangeHeaderBytes = 256
 
-type waczHandler struct {
-	app application.Application
-}
-
-func registerWACZ(api *transport.API, app application.Application) {
-	h := waczHandler{app: app}
-
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodGet, Path: common.WACZPath,
-		ID: "getArchiveWacz", Tag: "Archives",
-		Status:  http.StatusOK,
-		Summary: "Stream an immutable published WACZ with range support",
-		Responses: map[int]transport.Response{
-			http.StatusOK:             waczResponse("Entire published WACZ", httpx.WACZMediaType, false),
-			http.StatusPartialContent: waczResponse("Requested byte range", httpx.WACZMediaType, true),
-			http.StatusRequestedRangeNotSatisfiable: {
-				Description: "The requested range is outside the published WACZ",
-				MediaType:   httpx.MediaTypeProblem,
-				Headers:     map[string]transport.Header{"Content-Range": {}},
-			},
-		},
-		Problems: []int{400, 404, 502, 503},
-	}, transport.HTTP(h.deliver))
-
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodHead, Path: common.WACZPath,
-		ID: "headArchiveWacz", Tag: "Archives",
-		Status:  http.StatusOK,
-		Summary: "Read published WACZ metadata without bytes",
-		Responses: map[int]transport.Response{
-			http.StatusOK:             waczResponse("Metadata for entire published WACZ", "", false),
-			http.StatusPartialContent: waczResponse("Metadata for requested byte range", "", true),
-		},
-		Problems: []int{400, 404, 502, 503},
-	}, transport.HTTP(h.deliver))
-}
-
 type waczInput struct {
 	params.ArchivePath
 	Range   string `header:"Range" doc:"Standard HTTP bytes range; only one range is supported."`
 	IfRange string `header:"If-Range"`
 }
 
-func waczResponse(description, mediaType string, partial bool) transport.Response {
-	headers := map[string]transport.Header{
-		"Accept-Ranges":  {Value: "bytes"},
-		"Content-Length": {Integer: true},
-		"ETag":           {},
-		"Last-Modified":  {},
-	}
+func (h handler) registerWACZ(api *transport.API) {
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:  http.MethodGet,
+			Path:    common.WACZPath,
+			ID:      "getArchiveWacz",
+			Tag:     "Archives",
+			Status:  http.StatusOK,
+			Summary: "Stream an immutable published WACZ with range support",
+			Responses: map[int]transport.Response{
+				http.StatusOK: waczResponse(
+					"Entire published WACZ",
+					httpx.WACZMediaType,
+					false,
+				),
+				http.StatusPartialContent: waczResponse(
+					"Requested byte range",
+					httpx.WACZMediaType,
+					true,
+				),
+				http.StatusRequestedRangeNotSatisfiable: {
+					Description: "The requested range is outside the published WACZ",
+					MediaType:   httpx.MediaTypeProblem,
+					Headers: map[string]transport.Header{
+						"Content-Range": {},
+					},
+				},
+			},
+			Problems: []int{400, 404, 502, 503},
+		},
+		transport.HTTP(h.deliver),
+	)
 
-	if partial {
-		headers["Content-Range"] = transport.Header{}
-	}
-
-	return transport.Response{Description: description, MediaType: mediaType, Headers: headers}
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:  http.MethodHead,
+			Path:    common.WACZPath,
+			ID:      "headArchiveWacz",
+			Tag:     "Archives",
+			Status:  http.StatusOK,
+			Summary: "Read published WACZ metadata without bytes",
+			Responses: map[int]transport.Response{
+				http.StatusOK: waczResponse(
+					"Metadata for entire published WACZ",
+					"",
+					false,
+				),
+				http.StatusPartialContent: waczResponse(
+					"Metadata for requested byte range",
+					"",
+					true,
+				),
+			},
+			Problems: []int{400, 404, 502, 503},
+		},
+		transport.HTTP(h.deliver),
+	)
 }
 
-func (h waczHandler) deliver(w http.ResponseWriter, r *http.Request, input *waczInput) {
+func (h handler) deliver(
+	w http.ResponseWriter,
+	r *http.Request,
+	input *waczInput,
+) {
 	id := input.ArchiveID
 
 	if !httpx.ValidPathSegment(id) {
@@ -180,4 +193,27 @@ func (h waczHandler) deliver(w http.ResponseWriter, r *http.Request, input *wacz
 	}
 
 	_, _ = io.Copy(w, result.Body)
+}
+
+func waczResponse(description, mediaType string, partial bool) transport.Response {
+	headers := map[string]transport.Header{
+		"Accept-Ranges": {
+			Value: "bytes",
+		},
+		"Content-Length": {
+			Integer: true,
+		},
+		"ETag":          {},
+		"Last-Modified": {},
+	}
+
+	if partial {
+		headers["Content-Range"] = transport.Header{}
+	}
+
+	return transport.Response{
+		Description: description,
+		MediaType:   mediaType,
+		Headers:     headers,
+	}
 }

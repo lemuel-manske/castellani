@@ -12,13 +12,21 @@ import (
 )
 
 func Register(api *transport.API, app application.Application) {
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodGet, Path: common.SearchPath,
-		ID: "searchSnapshots", Tag: "Search",
-		Status:   http.StatusOK,
-		Success:  "Matching published historical snapshots only",
-		Problems: []int{400, 502, 503},
-	}, handler{app: app}.search)
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:   http.MethodGet,
+			Path:     common.SearchPath,
+			ID:       "searchSnapshots",
+			Tag:      "Search",
+			Status:   http.StatusOK,
+			Success:  "Matching published historical snapshots only",
+			Problems: []int{400, 502, 503},
+		},
+		handler{
+			app: app,
+		}.search,
+	)
 }
 
 type handler struct {

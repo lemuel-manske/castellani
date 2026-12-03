@@ -31,7 +31,13 @@ type PageLimit string
 
 func (PageLimit) Schema(huma.Registry) *huma.Schema {
 	minimum, maximum := 1.0, 100.0
-	return &huma.Schema{Type: "integer", Minimum: &minimum, Maximum: &maximum, Default: 25}
+
+	return &huma.Schema{
+		Type:    "integer",
+		Minimum: &minimum,
+		Maximum: &maximum,
+		Default: 25,
+	}
 }
 
 type JSON[T any] struct {
@@ -117,37 +123,39 @@ func JSONRequest[T any](
 	invalidBody func(*http.Request, error) httpx.Problem,
 	invalidKey func(*http.Request) httpx.Problem,
 ) BodyCheck {
-	return BodyCheck{check: func(ctx huma.Context, next func(huma.Context)) {
-		r, w := humachi.Unwrap(ctx)
+	return BodyCheck{
+		check: func(ctx huma.Context, next func(huma.Context)) {
+			r, w := humachi.Unwrap(ctx)
 
-		if invalidKey != nil && !httpx.ValidIdempotencyKey(r.Header.Get(httpx.HeaderIdempotencyKey)) {
-			httpx.WriteProblem(w, invalidKey(r))
+			if invalidKey != nil && !httpx.ValidIdempotencyKey(r.Header.Get(httpx.HeaderIdempotencyKey)) {
+				httpx.WriteProblem(w, invalidKey(r))
 
-			return
-		}
+				return
+			}
 
-		var body T
-		raw, err := httpx.DecodeJSONBytes(
-			w,
-			r,
-			&body,
-		)
+			var body T
+			raw, err := httpx.DecodeJSONBytes(
+				w,
+				r,
+				&body,
+			)
 
-		if err != nil {
-			httpx.WriteProblem(w, invalidBody(r, err))
+			if err != nil {
+				httpx.WriteProblem(w, invalidBody(r, err))
 
-			return
-		}
+				return
+			}
 
-		r.Body = io.NopCloser(bytes.NewReader(raw))
+			r.Body = io.NopCloser(bytes.NewReader(raw))
 
-		r.Header.Set(httpx.HeaderContentType, httpx.MediaTypeJSON)
-		next(huma.WithValue(
-			ctx,
-			rawBodyKey{},
-			raw,
-		))
-	}}
+			r.Header.Set(httpx.HeaderContentType, httpx.MediaTypeJSON)
+			next(huma.WithValue(
+				ctx,
+				rawBodyKey{},
+				raw,
+			))
+		},
+	}
 }
 
 type nativeResponse struct {
@@ -155,17 +163,31 @@ type nativeResponse struct {
 }
 
 // HTTP adapts handlers that need direct access to the HTTP response writer.
-func HTTP[I any](handler func(http.ResponseWriter, *http.Request, *I)) func(context.Context, *I) (*nativeResponse, error) {
+func HTTP[I any](handler func(
+	http.ResponseWriter,
+	*http.Request,
+	*I,
+)) func(context.Context, *I) (*nativeResponse, error) {
 	return func(ctx context.Context, input *I) (*nativeResponse, error) {
-		return &nativeResponse{Body: func(ctx huma.Context) {
-			r, w := humachi.Unwrap(ctx)
-			handler(w, r, input)
-		}}, nil
+		return &nativeResponse{
+			Body: func(ctx huma.Context) {
+				r, w := humachi.Unwrap(ctx)
+				handler(
+					w,
+					r,
+					input,
+				)
+			},
+		}, nil
 	}
 }
 
 func Native(handler http.HandlerFunc) func(context.Context, *struct{}) (*nativeResponse, error) {
-	return HTTP(func(w http.ResponseWriter, r *http.Request, _ *struct{}) {
+	return HTTP(func(
+		w http.ResponseWriter,
+		r *http.Request,
+		_ *struct{},
+	) {
 		handler(w, r)
 	})
 }

@@ -24,16 +24,10 @@ const (
 
 	SearchPath = "/search"
 
-	SessionBrowserPath = "/sessions/{sessionId}/browser"
-	SessionPath        = "/sessions/{sessionId}"
-	SessionVNCPath     = "/sessions/{sessionId}/vnc/*"
-	SessionsPath       = "/sessions"
-
 	SnapshotPathSegment = "/snapshots/"
 	ReplayPathSegment   = "/replay"
 
 	ArchivePathPrefix = "/archives/"
-	SessionPathPrefix = "/sessions/"
 
 	ArchiveAbortSuffix        = "/abort"
 	ArchiveAuthContinueSuffix = "/auth/continue"
@@ -42,6 +36,5 @@ const (
 	WACZPathSuffix            = "/wacz"
 
 	ArchiveIDParameter  = "archiveId"
-	SessionIDParameter  = "sessionId"
 	SnapshotIDParameter = "snapshotId"
 )

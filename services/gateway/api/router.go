@@ -6,10 +6,10 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"net/http"
-	"net/url"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/lemuel-manske/castellani/libs/httpx"
+	replayapi "github.com/lemuel-manske/castellani/services/gateway/api/replay"
 	"github.com/lemuel-manske/castellani/services/gateway/api/transport"
 	"github.com/lemuel-manske/castellani/services/gateway/application"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
@@ -18,61 +18,63 @@ import (
 const (
 	healthMediaType = "text/plain; charset=utf-8"
 	healthResponse  = "ok\n"
-
-	LoginProxyKey = "login"
 )
-
-type Proxy struct {
-	Origin url.URL
-}
 
 func NewRouter(
 	ready func() bool,
 	app application.Application,
 	logger *slog.Logger,
-	proxies map[string]Proxy,
+	privateReplay *replayapi.PrivateReplay,
 ) http.Handler {
 	router := chi.NewRouter()
 
 	router.Use(requestID)
 	router.Use(recoverPanics(logger))
 
-	_, ok := proxies[LoginProxyKey]
+	gateway := registerPublicRoutes(
+		router,
+		app,
+		privateReplay,
+	)
 
-	if !ok {
-		panic("login proxy not configured")
-	}
+	transport.Register(
+		gateway,
+		transport.Endpoint{
+			Method: http.MethodGet,
+			Path:   common.HealthLivePath,
+		},
+		transport.Native(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", healthMediaType)
+			w.WriteHeader(http.StatusOK)
 
-	gateway := registerPublicRoutes(router, app, proxies)
+			_, _ = w.Write([]byte(healthResponse))
+		}),
+	)
 
-	transport.Register(gateway, transport.Endpoint{
-		Method: http.MethodGet, Path: common.HealthLivePath,
-	}, transport.Native(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", healthMediaType)
-		w.WriteHeader(http.StatusOK)
+	transport.Register(
+		gateway,
+		transport.Endpoint{
+			Method: http.MethodGet,
+			Path:   common.HealthReadyPath,
+		},
+		transport.Native(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", healthMediaType)
 
-		_, _ = w.Write([]byte(healthResponse))
-	}))
+			if !ready() {
+				http.Error(
+					w,
+					"unavailable",
+					http.StatusServiceUnavailable,
+				)
 
-	transport.Register(gateway, transport.Endpoint{
-		Method: http.MethodGet, Path: common.HealthReadyPath,
-	}, transport.Native(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", healthMediaType)
+				return
+			}
 
-		if !ready() {
-			http.Error(
-				w,
-				"unavailable",
-				http.StatusServiceUnavailable,
-			)
+			w.WriteHeader(http.StatusOK)
 
-			return
-		}
-
-		w.WriteHeader(http.StatusOK)
-
-		_, _ = w.Write([]byte(healthResponse))
-	}))
+			_, _ = w.Write([]byte(healthResponse))
+		}),
+	)
 
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, httpx.NewProblem(

@@ -1,7 +1,9 @@
 package application
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 )
 
@@ -11,11 +13,6 @@ const (
 	ArchiveStatusFinalizing   = "FINALIZING"
 	ArchiveStatusRunning      = "RUNNING"
 	AuthWaitStatus            = "WAITING_FOR_AUTH"
-
-	SessionStatusCompleted = "COMPLETED"
-	SessionStatusCancelled = "CANCELLED"
-	SessionStatusFailed    = "FAILED"
-	SessionStatusExpired   = "EXPIRED"
 )
 
 type AuthWait struct {
@@ -48,22 +45,57 @@ type SearchQuery struct {
 }
 
 type ArchiveRequest struct {
-	SeedURL           string   `json:"seedUrl" format:"uri"`
-	CollectionID      string   `json:"collectionId,omitempty"`
-	MaxDepth          *int     `json:"maxDepth" minimum:"0" nullable:"false"`
-	MaxPages          *int     `json:"maxPages" minimum:"1" nullable:"false"`
-	AllowedOrigins    []string `json:"allowedOrigins,omitempty" uniqueItems:"true" nullable:"false" doc:"Optional additional navigation origin URIs; the seed origin is permitted by default."`
-	AuthGeneration    *int     `json:"authGeneration,omitempty" minimum:"1"`
-	NormalizerVersion *string  `json:"normalizerVersion,omitempty" enum:"v1" default:"v1"`
+	SeedURL           string          `json:"seedUrl" format:"uri"`
+	CollectionID      string          `json:"collectionId,omitempty"`
+	MaxDepth          *int            `json:"maxDepth" minimum:"0" nullable:"false"`
+	MaxPages          *int            `json:"maxPages" minimum:"1" nullable:"false"`
+	AllowedOrigins    []string        `json:"allowedOrigins,omitempty" uniqueItems:"true" nullable:"false" doc:"Optional additional navigation origin URIs; the seed origin is permitted by default."`
+	NormalizerVersion *string         `json:"normalizerVersion,omitempty" enum:"v1" default:"v1"`
+	BrowserSession    *BrowserSession `json:"browserSession,omitempty" nullable:"false"`
 }
 
-type SessionCreateRequest struct {
-	ArchiveID string `json:"archiveId"`
-	TargetURL string `json:"targetUrl" format:"uri"`
+type BrowserSession struct {
+	Cookies []BrowserCookie `json:"cookies" minItems:"1" maxItems:"32" nullable:"false"`
 }
 
-type SessionUpdateRequest struct {
-	Status string `json:"status" enum:"COMPLETED,CANCELLED"`
+type BrowserCookie struct {
+	Name           string   `json:"name" maxLength:"4096"`
+	Value          string   `json:"value" maxLength:"4096"`
+	Domain         string   `json:"domain" minLength:"1" maxLength:"253"`
+	Path           string   `json:"path" minLength:"1" maxLength:"1024"`
+	Secure         bool     `json:"secure"`
+	HTTPOnly       bool     `json:"httpOnly"`
+	SameSite       string   `json:"sameSite" enum:"unspecified,no_restriction,lax,strict"`
+	ExpirationDate *float64 `json:"expirationDate,omitempty"`
+}
+
+func (c *BrowserCookie) UnmarshalJSON(raw []byte) error {
+	type cookie BrowserCookie
+
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+
+	return decoder.Decode((*cookie)(c))
+}
+
+type BrowserAuthRefresh struct {
+	BrowserSession
+	AuthGeneration *int `json:"authGeneration" minimum:"0" nullable:"false"`
+}
+
+type BrowserAuthCapture interface {
+	StageBrowserAuth(
+		context.Context,
+		string,
+		string,
+		BrowserSession,
+	) (string, error)
+
+	RefreshBrowserAuth(
+		context.Context,
+		string,
+		BrowserAuthRefresh,
+	) error
 }
 
 type WACZOptions struct {
@@ -104,15 +136,6 @@ type Snapshot struct {
 	FinalURL    string `json:"finalUrl,omitempty"`
 	CapturedAt  string `json:"capturedAt" format:"date-time"`
 	ContentType string `json:"contentType,omitempty"`
-}
-
-type Session struct {
-	SessionID      string `json:"sessionId"`
-	ArchiveID      string `json:"archiveId"`
-	Status         string `json:"status" enum:"CREATED,ACTIVE,FINALIZING,COMPLETED,CANCELLED,FAILED,EXPIRED"`
-	ExpiresAt      string `json:"expiresAt" format:"date-time"`
-	AuthGeneration *int   `json:"authGeneration,omitempty" minimum:"1"`
-	BrowserURL     string `json:"browserUrl,omitempty" doc:"Opaque Gateway path serving the session's interactive browser UI."`
 }
 
 type SearchResults struct {
@@ -188,23 +211,6 @@ type Capture interface {
 		string,
 		WACZOptions,
 	) (WACZ, error)
-}
-
-type Login interface {
-	CreateSession(
-		context.Context,
-		string,
-		SessionCreateRequest,
-		[]byte,
-	) (Session, error)
-
-	GetSession(context.Context, string) (Session, error)
-
-	UpdateSession(
-		context.Context,
-		string,
-		[]byte,
-	) (Session, error)
 }
 
 type Search interface {

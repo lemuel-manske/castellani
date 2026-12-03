@@ -2,21 +2,24 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/lemuel-manske/castellani/services/gateway/api"
+	replayapi "github.com/lemuel-manske/castellani/services/gateway/api/replay"
 	"github.com/lemuel-manske/castellani/services/gateway/assembly"
 	"github.com/lemuel-manske/castellani/services/gateway/clients/capture"
 	"github.com/lemuel-manske/castellani/services/gateway/clients/coordinator"
-	"github.com/lemuel-manske/castellani/services/gateway/clients/login"
 	"github.com/lemuel-manske/castellani/services/gateway/clients/search"
+	"github.com/lemuel-manske/castellani/services/gateway/common"
 )
 
 const (
@@ -58,18 +61,6 @@ func NewGatewayServer(cfg Config, logger *slog.Logger) *GatewayServer {
 		)
 	}
 
-	loginURL, err := url.Parse(cfg.loginURL)
-
-	if err != nil {
-		logger.Error(
-			"invalid capture login URL",
-			"url",
-			cfg.loginURL,
-			"error",
-			err,
-		)
-	}
-
 	searchURL, err := url.Parse(cfg.searchURL)
 
 	if err != nil {
@@ -88,16 +79,11 @@ func NewGatewayServer(cfg Config, logger *slog.Logger) *GatewayServer {
 		cfg.upstreamTimeout,
 		cfg.streamTimeout,
 	)
-	loginClient := login.NewClient(
-		*loginURL,
-		cfg.upstreamTimeout,
-	)
 	searchClient := search.NewClient(*searchURL, cfg.upstreamTimeout)
 
 	app := assembly.NewApplication(
 		coordinatorClient,
 		captureClient,
-		loginClient,
 		searchClient,
 	)
 
@@ -105,18 +91,29 @@ func NewGatewayServer(cfg Config, logger *slog.Logger) *GatewayServer {
 		shutdownTimeout: cfg.shutdownTimeout,
 	}
 
-	origins := map[string]api.Proxy{
-		api.LoginProxyKey: {
-			Origin: *loginURL,
-		},
+	if cfg.privatePassword != "" {
+		captureClient.SetBrowserAuthToken(cfg.privatePassword)
+		app = app.EnableBrowserAuth()
 	}
 
+	var privateReplay *replayapi.PrivateReplay
+
+	if cfg.replayOrigin != nil && cfg.privatePassword != "" {
+		privateReplay = replayapi.NewPrivateReplay(*cfg.replayOrigin, cfg.privatePassword)
+	}
+
+	router := api.NewRouter(
+		gateway.ready.Load,
+		app,
+		logger,
+		privateReplay,
+	)
+
 	gateway.http = &http.Server{
-		Handler: api.NewRouter(
-			gateway.ready.Load,
-			app,
-			logger,
-			origins,
+		Handler: privateGateway(
+			router,
+			cfg.privatePassword,
+			privateReplay,
 		),
 		ReadHeaderTimeout: serverReadHeaderTimeout,
 		ReadTimeout:       serverReadTimeout,
@@ -125,6 +122,99 @@ func NewGatewayServer(cfg Config, logger *slog.Logger) *GatewayServer {
 	}
 
 	return gateway
+}
+
+func privateGateway(
+	next http.Handler,
+	password string,
+	replay *replayapi.PrivateReplay,
+) http.Handler {
+	if password == "" {
+		return next
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if replay.MatchHost(r.Host) {
+			replay.Serve(
+				next,
+				w,
+				r,
+			)
+
+			return
+		}
+
+		switch r.URL.Path {
+		case common.HealthLivePath, common.HealthReadyPath:
+			next.ServeHTTP(w, r)
+
+			return
+		}
+
+		user, supplied, ok := r.BasicAuth()
+
+		if !ok || user != "castellani" || subtle.ConstantTimeCompare([]byte(supplied), []byte(password)) != 1 {
+			w.Header().Set("WWW-Authenticate", `Basic realm="Castellani"`)
+			http.Error(
+				w,
+				"Authentication required.",
+				http.StatusUnauthorized,
+			)
+
+			return
+		}
+
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Frame-Options", "DENY")
+
+		if !privateWriteOriginAllowed(r) {
+			http.Error(
+				w,
+				"Cross-origin write is not allowed.",
+				http.StatusForbidden,
+			)
+
+			return
+		}
+
+		if r.URL.Path == common.ReplayPath || strings.HasPrefix(r.URL.Path, common.ReplayPath+"/") {
+			http.NotFound(w, r)
+
+			return
+		}
+
+		if replay == nil && strings.HasSuffix(r.URL.Path, common.ReplayPathSegment) {
+			http.Error(
+				w,
+				"Private replay requires GATEWAY_REPLAY_ORIGIN.",
+				http.StatusServiceUnavailable,
+			)
+
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+func privateWriteOriginAllowed(r *http.Request) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+		return true
+	}
+
+	rawOrigin := r.Header.Get("Origin")
+
+	if rawOrigin == "" {
+		return r.Header.Get("Sec-Fetch-Site") != "cross-site"
+	}
+
+	origin, err := url.Parse(rawOrigin)
+
+	if err != nil || origin.Host == "" {
+		return false
+	}
+
+	return origin.Scheme == "chrome-extension" || strings.EqualFold(origin.Host, r.Host)
 }
 
 func (g *GatewayServer) Serve(ctx context.Context, listener net.Listener) error {

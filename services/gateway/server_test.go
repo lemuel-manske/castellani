@@ -1,12 +1,15 @@
 package main
 
 import (
-	"io"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/lemuel-manske/castellani/libs/replaywebpage"
 	"github.com/lemuel-manske/castellani/services/gateway/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,6 +51,7 @@ func TestGateway_GetArchiveMergesAuthWaitIntoActiveStatus(t *testing.T) {
 		"replay": {"status": "NOT_READY"},
 		"search": {"status": "PENDING", "indexed": 0, "expected": 0}
 	}`
+
 	authWait := `{
 		"archiveId": "archive-1",
 		"status": "WAITING_FOR_AUTH",
@@ -466,50 +470,7 @@ func TestGateway_GetWACZForwardsPartialContent(t *testing.T) {
 	)
 }
 
-func TestGateway_CreateSessionReturnsSession(t *testing.T) {
-	session := `{
-		"sessionId": "session-1",
-		"archiveId": "archive-1",
-		"status": "ACTIVE",
-		"expiresAt": "2026-01-01T00:00:00Z"
-	}`
-
-	upstreams := testutil.StartUpstreams(
-		t,
-		testutil.Login(
-			testutil.Response{
-				Status: http.StatusCreated,
-				Body:   session,
-			},
-		),
-	)
-	gateway := startGateway(t, upstreams)
-
-	response := testutil.Post(
-		t,
-		gateway,
-		"/sessions",
-		`{"archiveId":"archive-1","targetUrl":"https://example.com"}`,
-		map[string]string{
-			"Content-Type":    "application/json",
-			"Idempotency-Key": "session-key-1",
-		},
-	)
-
-	assert.JSONEq(
-		t,
-		`{
-			"sessionId": "session-1",
-			"archiveId": "archive-1",
-			"status": "ACTIVE",
-			"expiresAt": "2026-01-01T00:00:00Z",
-			"browserUrl": "/sessions/session-1/browser"
-		}`,
-		response.Body,
-	)
-}
-
-func TestGateway_CreateArchiveForwardsIdempotencyKeyAndOriginalBody(t *testing.T) {
+func TestGateway_CreateArchiveForwardsIdempotencyKeyAndArchiveOptions(t *testing.T) {
 	accepted := `{
 		"archiveId": "archive-1",
 		"status": "ACCEPTED",
@@ -526,7 +487,7 @@ func TestGateway_CreateArchiveForwardsIdempotencyKeyAndOriginalBody(t *testing.T
 		),
 	)
 	gateway := startGateway(t, upstreams)
-	body := `{"seedUrl": "https://example.com"}`
+	body := `{"seedUrl": "https://example.com", "maxDepth": 1, "maxPages": 10}`
 
 	response := testutil.Post(
 		t,
@@ -549,7 +510,7 @@ func TestGateway_CreateArchiveForwardsIdempotencyKeyAndOriginalBody(t *testing.T
 		"archive-key-1",
 		upstreams.Coordinator.Requests()[0].Headers.Get("Idempotency-Key"),
 	)
-	assert.Equal(
+	assert.JSONEq(
 		t,
 		body,
 		upstreams.Coordinator.Requests()[0].Body,
@@ -700,39 +661,6 @@ func TestGateway_GetSnapshotReturnsSnapshot(t *testing.T) {
 	assert.JSONEq(
 		t,
 		snapshot,
-		response.Body,
-	)
-}
-
-func TestGateway_GetSessionReturnsSession(t *testing.T) {
-	session := `{
-		"sessionId": "session-1",
-		"archiveId": "archive-1",
-		"status": "ACTIVE",
-		"expiresAt": "2026-01-01T00:00:00Z"
-	}`
-
-	upstreams := testutil.StartUpstreams(
-		t,
-		testutil.Login(testutil.OK(session)),
-	)
-	gateway := startGateway(t, upstreams)
-
-	response := testutil.Get(
-		t,
-		gateway,
-		"/sessions/session-1",
-	)
-
-	assert.JSONEq(
-		t,
-		`{
-			"sessionId": "session-1",
-			"archiveId": "archive-1",
-			"status": "ACTIVE",
-			"expiresAt": "2026-01-01T00:00:00Z",
-			"browserUrl": "/sessions/session-1/browser"
-		}`,
 		response.Body,
 	)
 }
@@ -899,205 +827,6 @@ func TestGateway_GetWACZRejectsMultipleRanges(t *testing.T) {
 	assert.Empty(t, upstreams.Capture.Requests())
 }
 
-func TestGateway_UpdateSessionReturnsUpdatedSession(t *testing.T) {
-	session := `{
-		"sessionId": "session-1",
-		"archiveId": "archive-1",
-		"status": "ACTIVE",
-		"expiresAt": "2026-01-01T00:00:00Z"
-	}`
-
-	upstreams := testutil.StartUpstreams(
-		t,
-		testutil.Login(testutil.OK(session)),
-	)
-	gateway := startGateway(t, upstreams)
-	body := `{"status": "ACTIVE"}`
-
-	response := testutil.Put(
-		t,
-		gateway,
-		"/sessions/session-1",
-		body,
-		map[string]string{
-			"Content-Type": "application/json",
-		},
-	)
-
-	assert.JSONEq(
-		t,
-		`{
-			"sessionId": "session-1",
-			"archiveId": "archive-1",
-			"status": "ACTIVE",
-			"expiresAt": "2026-01-01T00:00:00Z",
-			"browserUrl": "/sessions/session-1/browser"
-		}`,
-		response.Body,
-	)
-
-	requests := upstreams.Login.Requests()
-	require.Len(
-		t,
-		requests,
-		1,
-	)
-	assert.Equal(
-		t,
-		http.MethodPut,
-		requests[0].Method,
-	)
-	assert.Equal(
-		t,
-		"/sessions/session-1",
-		requests[0].Path,
-	)
-	assert.Equal(
-		t,
-		body,
-		requests[0].Body,
-	)
-}
-
-func TestGateway_BrowserProxiesActiveSessionToLogin(t *testing.T) {
-	session := `{
-		"sessionId": "session-1",
-		"archiveId": "archive-1",
-		"status": "ACTIVE",
-		"expiresAt": "2026-01-01T00:00:00Z"
-	}`
-	page := `<html><body>browser</body></html>`
-
-	upstreams := testutil.StartUpstreams(
-		t,
-		testutil.Login(
-			testutil.OK(session),
-			testutil.Response{
-				Status: http.StatusOK,
-				Headers: map[string]string{
-					"Content-Type": "text/html",
-				},
-				Body: page,
-			},
-		),
-	)
-	gateway := startGateway(t, upstreams)
-
-	response := testutil.Get(
-		t,
-		gateway,
-		"/sessions/session-1/browser",
-	)
-
-	assert.Equal(
-		t,
-		page,
-		response.Body,
-	)
-
-	requests := upstreams.Login.Requests()
-	require.Len(
-		t,
-		requests,
-		2,
-	)
-	assert.Equal(
-		t,
-		"/sessions/session-1",
-		requests[0].Path,
-	)
-	assert.Equal(
-		t,
-		"/sessions/session-1/browser",
-		requests[1].Path,
-	)
-}
-
-func TestGateway_BrowserProxiesVNCUpgrade(t *testing.T) {
-	login := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/sessions/session-1":
-			_, _ = io.WriteString(w, `{"sessionId":"session-1","archiveId":"archive-1","status":"ACTIVE"}`)
-		case "/sessions/session-1/vnc/websockify":
-			conn, buffer, err := http.NewResponseController(w).Hijack()
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			defer conn.Close()
-
-			_, _ = buffer.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nready")
-			_ = buffer.Flush()
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(login.Close)
-
-	upstreams := testutil.StartUpstreams(t)
-	upstreams.Login.URL = login.URL
-	gateway := startGateway(t, upstreams)
-
-	request, err := http.NewRequest(http.MethodGet, gateway+"/sessions/session-1/vnc/websockify", nil)
-	require.NoError(t, err)
-	request.Header.Set("Connection", "Upgrade")
-	request.Header.Set("Upgrade", "websocket")
-
-	client := &http.Client{Timeout: 2 * time.Second}
-	response, err := client.Do(request)
-	require.NoError(t, err)
-	defer response.Body.Close()
-
-	require.Equal(t, http.StatusSwitchingProtocols, response.StatusCode)
-	var payload [5]byte
-	_, err = io.ReadFull(response.Body, payload[:])
-	require.NoError(t, err)
-	assert.Equal(t, "ready", string(payload[:]))
-}
-
-func TestGateway_BrowserRejectsClosedSession(t *testing.T) {
-	session := `{
-		"sessionId": "session-1",
-		"archiveId": "archive-1",
-		"status": "COMPLETED",
-		"expiresAt": "2026-01-01T00:00:00Z"
-	}`
-
-	upstreams := testutil.StartUpstreams(
-		t,
-		testutil.Login(testutil.OK(session)),
-	)
-	gateway := startGateway(t, upstreams)
-
-	response := testutil.Get(
-		t,
-		gateway,
-		"/sessions/session-1/browser",
-	)
-
-	assert.Equal(
-		t,
-		http.StatusConflict,
-		response.Status,
-	)
-	assert.JSONEq(
-		t,
-		`{
-			"type": "urn:distributed-web-archive:problem:session-closed",
-			"title": "Session Closed",
-			"status": 409,
-			"detail": "The interactive session is no longer available.",
-			"instance": "/sessions/session-1/browser"
-		}`,
-		response.Body,
-	)
-	assert.Len(
-		t,
-		upstreams.Login.Requests(),
-		1,
-	)
-}
-
 func TestGateway_GetWACZForwardsUnsatisfiedRange(t *testing.T) {
 	status := `{
 		"archiveId": "archive-1",
@@ -1171,37 +900,6 @@ func TestGateway_GetWACZForwardsUnsatisfiedRange(t *testing.T) {
 		"bytes=200-300",
 		requests[0].Headers.Get("Range"),
 	)
-}
-
-func TestGateway_CreateSessionRejectsMissingIdempotencyKey(t *testing.T) {
-	upstreams := testutil.StartUpstreams(t)
-	gateway := startGateway(t, upstreams)
-
-	response := testutil.Post(
-		t,
-		gateway,
-		"/sessions",
-		`{"archiveId":"archive-1","targetUrl":"https://example.com"}`,
-		nil,
-	)
-
-	assert.Equal(
-		t,
-		http.StatusBadRequest,
-		response.Status,
-	)
-	assert.JSONEq(
-		t,
-		`{
-			"type": "urn:distributed-web-archive:problem:invalid-idempotency-key",
-			"title": "Invalid Idempotency Key",
-			"status": 400,
-			"detail": "Idempotency-Key is required and must contain 8 to 200 characters.",
-			"instance": "/sessions"
-		}`,
-		response.Body,
-	)
-	assert.Empty(t, upstreams.Login.Requests())
 }
 
 func TestGateway_CreateArchiveSetsStatusURL(t *testing.T) {
@@ -1334,4 +1032,506 @@ func TestGateway_PagesRejectsInvalidPagination(t *testing.T) {
 		response.Body,
 	)
 	assert.Empty(t, upstreams.Capture.Requests())
+}
+
+func TestGateway_RemovedTheInteractiveLoginEndpoint(t *testing.T) {
+	gateway := startGateway(t, testutil.StartUpstreams(t))
+
+	response := testutil.Post(
+		t,
+		gateway,
+		"/sessions",
+		"",
+		nil,
+	)
+
+	assert.Equal(
+		t,
+		http.StatusNotFound,
+		response.Status,
+	)
+}
+
+func TestGateway_RejectsNullBrowserSession(t *testing.T) {
+	upstreams := testutil.StartUpstreams(t)
+
+	gateway := startGatewayWithPassword(
+		t,
+		upstreams,
+		"test-private-password",
+	)
+
+	response := testutil.Post(
+		t,
+		gateway,
+		"/archives",
+		`{
+			"seedUrl": "https://example.org/private",
+			"maxDepth": 1,
+			"maxPages": 2,
+			"browserSession": null
+		}`,
+		privateHeaders(),
+	)
+
+	assert.Equal(
+		t,
+		http.StatusBadRequest,
+		response.Status,
+	)
+	assert.Empty(t, upstreams.Coordinator.Requests())
+}
+
+func TestGateway_RequiresPrivateAccessForBrowserAuthAndArchives(t *testing.T) {
+	upstreams := testutil.StartUpstreams(t)
+
+	public := startGateway(t, upstreams)
+	private := startGatewayWithPassword(
+		t,
+		upstreams,
+		"test-private-password",
+	)
+
+	response := testutil.Post(
+		t,
+		public,
+		"/archives",
+		`{
+			"seedUrl": "https://example.org/private",
+			"maxDepth": 1,
+			"maxPages": 2,
+			"browserSession": {
+				"cookies": []
+			}
+		}`,
+		privateHeaders(),
+	)
+
+	assert.Equal(
+		t,
+		http.StatusForbidden,
+		response.Status,
+	)
+	assert.Empty(t, upstreams.Capture.Requests())
+
+	for _, path := range []string{"/archives/archive-1/wacz", "/search?query=secret", "/replay"} {
+		assert.Equal(
+			t,
+			http.StatusUnauthorized,
+			testutil.Get(
+				t,
+				private,
+				path,
+			).Status,
+			path,
+		)
+	}
+}
+
+func TestGateway_RefreshesCookiesThroughCapture(t *testing.T) {
+	upstreams := testutil.StartUpstreams(
+		t,
+		testutil.Capture(testutil.Response{
+			Status: http.StatusNoContent,
+		}),
+	)
+
+	gateway := startGatewayWithPassword(
+		t,
+		upstreams,
+		"test-private-password",
+	)
+
+	body := `{
+		"authGeneration": 1,
+		"cookies": [{
+			"name": "auth",
+			"value": "replacement",
+			"domain": "example.org",
+			"path": "/",
+			"secure": true,
+			"httpOnly": true,
+			"sameSite": "lax"
+		}]
+	}`
+
+	response := testutil.Put(
+		t,
+		gateway,
+		"/archives/archive-1/auth",
+		body,
+		privateHeaders(),
+	)
+
+	assert.Equal(
+		t,
+		http.StatusNoContent,
+		response.Status,
+	)
+	assert.Empty(t, upstreams.Coordinator.Requests())
+
+	requests := upstreams.Capture.Requests()
+	require.Len(
+		t,
+		requests,
+		1,
+	)
+	assert.Equal(
+		t,
+		"/internal/browser-auth/archive-1",
+		requests[0].Path,
+	)
+	assert.JSONEq(
+		t,
+		body,
+		requests[0].Body,
+	)
+}
+
+func TestGateway_AdmitsAnAuthenticatedCrawlWithoutForwardingCookiesToCoordinator(t *testing.T) {
+	reference := strings.Repeat("a", 64)
+
+	upstreams := testutil.StartUpstreams(
+		t,
+		testutil.Capture(
+			testutil.OK(`{
+				"authImportId": "`+reference+`"
+			}`),
+		),
+		testutil.Coordinator(testutil.Response{
+			Status: http.StatusAccepted,
+			Body: `{
+				"archiveId": "archive-1",
+				"status": "ACCEPTED",
+				"statusUrl": "/archives/archive-1"
+			}`,
+		}),
+	)
+
+	gateway := startGatewayWithPassword(
+		t,
+		upstreams,
+		"test-private-password",
+	)
+
+	body := `{
+		"seedUrl": "https://example.org/private",
+		"maxDepth": 1,
+		"maxPages": 2,
+		"browserSession": {
+			"cookies": [{
+				"name": "auth",
+				"value": "test-cookie",
+				"domain": "example.org",
+				"path": "/",
+				"secure": true,
+				"httpOnly": true,
+				"sameSite": "lax"
+			}]
+		}
+	}`
+
+	response := testutil.Post(
+		t,
+		gateway,
+		"/archives",
+		body,
+		privateHeaders(),
+	)
+
+	assert.Equal(
+		t,
+		http.StatusAccepted,
+		response.Status,
+	)
+
+	capture := upstreams.Capture.Requests()
+	require.Len(
+		t,
+		capture,
+		1,
+	)
+	assert.Equal(
+		t,
+		"/internal/browser-auth/imports",
+		capture[0].Path,
+	)
+	assert.Equal(
+		t,
+		"Bearer test-private-password",
+		capture[0].Headers.Get("Authorization"),
+	)
+	assert.JSONEq(
+		t,
+		`{
+			"idempotencyKey": "request-key",
+			"seedUrl": "https://example.org/private",
+			"cookies": [{
+				"name": "auth",
+				"value": "test-cookie",
+				"domain": "example.org",
+				"path": "/",
+				"secure": true,
+				"httpOnly": true,
+				"sameSite": "lax"
+			}]
+		}`,
+		capture[0].Body,
+	)
+
+	coordinator := upstreams.Coordinator.Requests()
+	require.Len(
+		t,
+		coordinator,
+		1,
+	)
+	assert.JSONEq(
+		t,
+		`{
+			"seedUrl": "https://example.org/private",
+			"maxDepth": 1,
+			"maxPages": 2,
+			"normalizerVersion": "v1",
+			"authImportId": "`+reference+`"
+		}`,
+		coordinator[0].Body,
+	)
+}
+
+func TestGateway_GetWACZPreservesRangeContentLengthAndBytes(t *testing.T) {
+	status := `{
+		"archiveId": "archive-1",
+		"status": "COMPLETED",
+		"decision": "PUBLISH",
+		"replay": {"status": "READY"}
+	}`
+
+	const body = "PK\x03\x04"
+
+	upstreams := testutil.StartUpstreams(
+		t,
+		testutil.Coordinator(testutil.OK(status)),
+		testutil.Capture(
+			testutil.Response{
+				Status: http.StatusPartialContent,
+				Headers: map[string]string{
+					"Content-Type":   "application/wacz",
+					"Content-Length": "4",
+					"Content-Range":  "bytes 0-3/128",
+					"Accept-Ranges":  "bytes",
+					"ETag":           `"wacz-1"`,
+				},
+				Body: body,
+			},
+		),
+	)
+
+	gateway := startGateway(t, upstreams)
+
+	response := testutil.Send(
+		t,
+		http.MethodGet,
+		gateway,
+		"/archives/archive-1/wacz",
+		"",
+		map[string]string{
+			"Range": "bytes=0-3",
+		},
+	)
+
+	assert.Equal(
+		t,
+		http.StatusPartialContent,
+		response.Status,
+	)
+	assert.Equal(
+		t,
+		"4",
+		response.Header.Get("Content-Length"),
+	)
+	assert.Equal(
+		t,
+		"bytes 0-3/128",
+		response.Header.Get("Content-Range"),
+	)
+	assert.Equal(
+		t,
+		"application/wacz",
+		response.Header.Get("Content-Type"),
+	)
+	assert.Equal(
+		t,
+		body,
+		response.Body,
+	)
+
+	requests := upstreams.Capture.Requests()
+	require.Len(
+		t,
+		requests,
+		1,
+	)
+	assert.Equal(
+		t,
+		"bytes=0-3",
+		requests[0].Headers.Get("Range"),
+	)
+}
+
+func TestGateway_ReplaysOnlyTheGrantedPrivateArchiveOnTheReplayOrigin(t *testing.T) {
+	status := testutil.OK(`{
+		"archiveId": "archive-1",
+		"status": "COMPLETED",
+		"decision": "PUBLISH",
+		"replay": {
+			"status": "READY"
+		}
+	}`)
+
+	upstreams := testutil.StartUpstreams(
+		t,
+		testutil.Coordinator(status, status),
+		testutil.Capture(
+			testutil.OK(`{
+				"archiveId": "archive-1",
+				"snapshotId": "snapshot-1",
+				"url": "https://example.org/private"
+			}`),
+			testutil.Response{
+				Status: http.StatusPartialContent,
+				Body:   "selected-bytes",
+				Headers: map[string]string{
+					"Content-Type":  "application/wacz",
+					"Content-Range": "bytes 0-13/100",
+				},
+			},
+		),
+	)
+
+	gateway := NewGatewayServer(
+		Config{
+			coordinatorURL:  upstreams.Coordinator.URL,
+			captureURL:      upstreams.Capture.URL,
+			searchURL:       upstreams.Search.URL,
+			upstreamTimeout: time.Second,
+			privatePassword: "test-private-password",
+			replayOrigin: &url.URL{
+				Scheme: "https",
+				Host:   "replay.example.org",
+			},
+		},
+		testutil.Logger(),
+	).http.Handler
+
+	snapshot := httptest.NewRequest(
+		http.MethodGet,
+		"https://gateway.example.org/archives/archive-1/snapshots/snapshot-1/replay",
+		nil,
+	)
+	snapshot.SetBasicAuth("castellani", "test-private-password")
+
+	redirect := httptest.NewRecorder()
+	gateway.ServeHTTP(redirect, snapshot)
+
+	assert.Equal(
+		t,
+		http.StatusFound,
+		redirect.Code,
+	)
+
+	location, err := url.Parse(redirect.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(
+		t,
+		"replay.example.org",
+		location.Host,
+	)
+
+	source := location.Query().Get("source")
+	require.NotEmpty(t, source)
+
+	expected, err := replaywebpage.RenderPage(
+		source,
+		"https://example.org/private",
+		"",
+	)
+	require.NoError(t, err)
+
+	page := httptest.NewRecorder()
+	gateway.ServeHTTP(
+		page,
+		httptest.NewRequest(
+			http.MethodGet,
+			location.String(),
+			nil,
+		),
+	)
+
+	assert.Equal(
+		t,
+		string(expected),
+		page.Body.String(),
+	)
+	assert.Equal(
+		t,
+		"no-referrer",
+		page.Header().Get("Referrer-Policy"),
+	)
+
+	for _, path := range []string{
+		"/archives/archive-1/wacz",
+		strings.Replace(
+			source,
+			"archive-1",
+			"archive-2",
+			1,
+		),
+		"/search?q=private",
+	} {
+		request := httptest.NewRequest(
+			http.MethodGet,
+			"https://replay.example.org"+path,
+			nil,
+		)
+		request.SetBasicAuth("castellani", "test-private-password")
+
+		denied := httptest.NewRecorder()
+		gateway.ServeHTTP(denied, request)
+
+		assert.Equal(
+			t,
+			http.StatusNotFound,
+			denied.Code,
+			path,
+		)
+	}
+
+	read := httptest.NewRequest(
+		http.MethodGet,
+		"https://replay.example.org"+source,
+		nil,
+	)
+	read.Header.Set("Range", "bytes=0-13")
+
+	packageBytes := httptest.NewRecorder()
+	gateway.ServeHTTP(packageBytes, read)
+
+	assert.Equal(
+		t,
+		http.StatusPartialContent,
+		packageBytes.Code,
+	)
+	assert.Equal(
+		t,
+		"selected-bytes",
+		packageBytes.Body.String(),
+	)
+}
+
+func privateHeaders() map[string]string {
+	return map[string]string{
+		"Authorization":   "Basic " + base64.StdEncoding.EncodeToString([]byte("castellani:test-private-password")),
+		"Content-Type":    "application/json",
+		"Idempotency-Key": "request-key",
+	}
 }

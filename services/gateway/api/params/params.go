@@ -54,24 +54,6 @@ func (p SnapshotPath) Validate(r *http.Request) error {
 	return nil
 }
 
-type SessionPath struct {
-	SessionID string `path:"sessionId"`
-}
-
-func (p SessionPath) Validate(r *http.Request) error {
-	if !httpx.ValidPathSegment(p.SessionID) {
-		return response.Problem(
-			r,
-			http.StatusBadRequest,
-			"invalid-session-id",
-			"Invalid Session ID",
-			"Invalid session ID.",
-		)
-	}
-
-	return nil
-}
-
 type Pagination struct {
 	Limit  transport.PageLimit `query:"limit"`
 	Cursor string              `query:"cursor" doc:"Opaque pagination cursor; never an access token."`

@@ -13,37 +13,104 @@ import (
 )
 
 func (h handler) registerMetadata(api *transport.API) {
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodGet, Path: common.ArchiveAuthPath,
-		ID: "getArchiveAuthWait", Tag: "Archives",
-		Status:   http.StatusOK,
-		Success:  "Current authentication wait and available client choices",
-		Problems: []int{400, 502, 503},
-	}, h.getAuthWait)
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:    http.MethodPut,
+			Path:      common.ArchiveAuthPath,
+			ID:        "refreshArchiveBrowserAuth",
+			Tag:       "Archives",
+			Status:    http.StatusNoContent,
+			Success:   "Browser cookies activated for the existing archive",
+			Problems:  []int{400, 401, 403, 409, 413, 422, 502, 503},
+			BodyCheck: transport.JSONRequest[application.BrowserAuthRefresh](invalidArchiveBody, nil),
+		},
+		h.refreshBrowserAuth,
+	)
 
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodPost, Path: common.ArchiveAuthContinuePath,
-		ID: "continueArchiveWithoutAuthRenewal", Tag: "Archives",
-		Status:   http.StatusNoContent,
-		Success:  "Authentication wait closed without renewal",
-		Problems: []int{400, 502, 503},
-	}, h.continueAuthWait)
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:   http.MethodGet,
+			Path:     common.ArchiveAuthPath,
+			ID:       "getArchiveAuthWait",
+			Tag:      "Archives",
+			Status:   http.StatusOK,
+			Success:  "Current authentication wait and available client choices",
+			Problems: []int{400, 502, 503},
+		},
+		h.getAuthWait,
+	)
 
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodGet, Path: common.PagesPath,
-		ID: "listArchivePages", Tag: "Archives",
-		Status:   http.StatusOK,
-		Success:  "Page capture outcomes and snapshot metadata",
-		Problems: []int{400, 404, 502, 503},
-	}, h.pages)
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:   http.MethodPost,
+			Path:     common.ArchiveAuthContinuePath,
+			ID:       "continueArchiveWithoutAuthRenewal",
+			Tag:      "Archives",
+			Status:   http.StatusNoContent,
+			Success:  "Authentication wait closed without renewal",
+			Problems: []int{400, 502, 503},
+		},
+		h.continueAuthWait,
+	)
 
-	transport.Register(api, transport.Endpoint{
-		Method: http.MethodGet, Path: common.SnapshotPath,
-		ID: "getSnapshot", Tag: "Archives",
-		Status:   http.StatusOK,
-		Success:  "Committed snapshot reference, without the raw captured HTTP body",
-		Problems: []int{400, 404, 502, 503},
-	}, h.snapshot)
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:   http.MethodGet,
+			Path:     common.PagesPath,
+			ID:       "listArchivePages",
+			Tag:      "Archives",
+			Status:   http.StatusOK,
+			Success:  "Page capture outcomes and snapshot metadata",
+			Problems: []int{400, 404, 502, 503},
+		},
+		h.pages,
+	)
+
+	transport.Register(
+		api,
+		transport.Endpoint{
+			Method:   http.MethodGet,
+			Path:     common.SnapshotPath,
+			ID:       "getSnapshot",
+			Tag:      "Archives",
+			Status:   http.StatusOK,
+			Success:  "Committed snapshot reference, without the raw captured HTTP body",
+			Problems: []int{400, 404, 502, 503},
+		},
+		h.snapshot,
+	)
+}
+
+type refreshBrowserAuthInput struct {
+	params.ArchivePath
+	Body application.BrowserAuthRefresh
+}
+
+func (h handler) refreshBrowserAuth(ctx context.Context, input *refreshBrowserAuthInput) (*struct{}, error) {
+	r := transport.Request(ctx)
+
+	if err := input.Validate(r); err != nil {
+		return nil, err
+	}
+
+	if err := h.app.RefreshBrowserAuth(
+		ctx,
+		input.ArchiveID,
+		input.Body,
+	); err != nil {
+		return nil, response.DependencyError(
+			r,
+			err,
+			"Capture",
+			"Capture could not refresh authentication.",
+		)
+	}
+
+	return nil, nil
 }
 
 func (h handler) getAuthWait(ctx context.Context, input *params.ArchivePath) (*transport.JSON[application.AuthWait], error) {

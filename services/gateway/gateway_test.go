@@ -11,12 +11,24 @@ import (
 )
 
 func startGateway(t *testing.T, upstreams testutil.Upstreams) string {
+	return startGatewayWithPassword(
+		t,
+		upstreams,
+		"",
+	)
+}
+
+func startGatewayWithPassword(
+	t *testing.T,
+	upstreams testutil.Upstreams,
+	password string,
+) string {
 	server := NewGatewayServer(
 		Config{
 			coordinatorURL:  upstreams.Coordinator.URL,
 			captureURL:      upstreams.Capture.URL,
-			loginURL:        upstreams.Login.URL,
 			searchURL:       upstreams.Search.URL,
+			privatePassword: password,
 			upstreamTimeout: time.Second,
 			streamTimeout:   time.Second,
 			shutdownTimeout: time.Second,
