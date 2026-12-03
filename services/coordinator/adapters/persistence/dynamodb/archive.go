@@ -50,6 +50,7 @@ func (r *DynamoArchiveRepository) Admit(
 			CollectionID:      admission.Submission.CollectionID,
 			AllowedOrigins:    admission.Submission.AllowedOrigins,
 			AuthGeneration:    admission.Submission.AuthGeneration,
+			AuthImportID:      admission.Submission.AuthImportID,
 			NormalizerVersion: admission.Submission.NormalizerVersion,
 		},
 	}

@@ -40,6 +40,7 @@ type Submission struct {
 	MaxPages          *int
 	AllowedOrigins    []string
 	AuthGeneration    *int
+	AuthImportID      string
 	NormalizerVersion *string
 }
 
@@ -117,6 +118,19 @@ func (s Submission) Validate() error {
 		}
 	}
 
+	if s.AuthImportID != "" {
+		decoded, err := hex.DecodeString(s.AuthImportID)
+
+		validSHA256 := err == nil && len(decoded) == sha256.Size
+
+		if validSHA256 || s.AuthGeneration != nil || len(s.AllowedOrigins) != 0 {
+			return ValidationError{
+				Field:   "authImportId",
+				Message: "invalid single-origin authentication import",
+			}
+		}
+	}
+
 	if s.NormalizerVersion != nil && *s.NormalizerVersion != NormalizerVersionV1 {
 		return ValidationError{
 			Field:   "normalizerVersion",
@@ -163,6 +177,7 @@ func (s Submission) Fingerprint() (string, error) {
 		MaxPages          int      `json:"maxPages"`
 		AllowedOrigins    []string `json:"allowedOrigins,omitempty"`
 		AuthGeneration    *int     `json:"authGeneration,omitempty"`
+		AuthImportID      string   `json:"authImportId,omitempty"`
 		NormalizerVersion *string  `json:"normalizerVersion,omitempty"`
 	}{
 		SeedURL:           s.SeedURL,
@@ -171,6 +186,7 @@ func (s Submission) Fingerprint() (string, error) {
 		MaxPages:          *s.MaxPages,
 		AllowedOrigins:    origins,
 		AuthGeneration:    s.AuthGeneration,
+		AuthImportID:      s.AuthImportID,
 		NormalizerVersion: s.NormalizerVersion,
 	}
 

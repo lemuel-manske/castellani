@@ -12,5 +12,6 @@ type StartCrawlPayload struct {
 	CollectionID      string   `json:"collectionId,omitempty"`
 	AllowedOrigins    []string `json:"allowedOrigins,omitempty"`
 	AuthGeneration    *int     `json:"authGeneration,omitempty"`
+	AuthImportID      string   `json:"authImportId,omitempty"`
 	NormalizerVersion *string  `json:"normalizerVersion,omitempty"`
 }

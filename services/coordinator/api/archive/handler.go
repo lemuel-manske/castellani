@@ -24,6 +24,7 @@ type SubmissionRequest struct {
 	MaxPages          *int     `json:"maxPages"`
 	AllowedOrigins    []string `json:"allowedOrigins,omitempty"`
 	AuthGeneration    *int     `json:"authGeneration,omitempty"`
+	AuthImportID      string   `json:"authImportId,omitempty"`
 	NormalizerVersion *string  `json:"normalizerVersion,omitempty"`
 }
 
@@ -120,6 +121,7 @@ func (h Handler) Create(w http.ResponseWriter, r *http.Request) {
 		MaxPages:          input.MaxPages,
 		AllowedOrigins:    input.AllowedOrigins,
 		AuthGeneration:    input.AuthGeneration,
+		AuthImportID:      input.AuthImportID,
 		NormalizerVersion: input.NormalizerVersion,
 	}
 
