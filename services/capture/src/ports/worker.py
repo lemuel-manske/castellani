@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 
-from domain.capture import ArtifactReference, PageCapture, TaskClaim
+from domain.capture import PageCapture
 
 
 class LeaseLostError(RuntimeError):
@@ -21,23 +21,3 @@ class CaptureArtifact:
     capture: PageCapture
     blocked_urls: tuple[str, ...]
     warc_files: tuple[Path, ...]
-
-
-class ArtifactStore(ABC):
-    @abstractmethod
-    async def create_attempt_directory(self, claim: TaskClaim) -> Path: ...
-
-    @abstractmethod
-    async def persist_attempt(
-        self,
-        claim: TaskClaim,
-        directory: Path,
-        snapshot_id: str,
-        warc_files: tuple[Path, ...],
-    ) -> tuple[ArtifactReference, ...]: ...
-
-    @abstractmethod
-    async def discard_attempt(self, claim: TaskClaim, directory: Path) -> None: ...
-
-    @abstractmethod
-    async def commit_attempt(self, claim: TaskClaim, directory: Path) -> None: ...

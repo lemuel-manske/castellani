@@ -1,12 +1,12 @@
 from crawler.results import CaptureLimits
 
+from ports.artifacts import ArtifactStore
 from ports.capture import (
     AuthContextStore,
     CaptureAllocator,
     HostRateLimiter,
     TaskRepository,
 )
-from ports.worker import ArtifactStore, CaptureArtifact, CaptureRunner, LeaseLostError
 
 from .runner import ConcreteCaptureWorker
 
@@ -30,9 +30,5 @@ def new_worker(
 
 
 __all__ = [
-    "ArtifactStore",
-    "CaptureArtifact",
-    "CaptureRunner",
-    "LeaseLostError",
     "new_worker",
 ]

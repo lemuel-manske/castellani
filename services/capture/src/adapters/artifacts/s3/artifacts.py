@@ -14,8 +14,13 @@ from domain.capture import (
     WACZRangeNotSatisfiable,
     manifest_key,
 )
-from ports.artifacts import DecisionArtifacts, ManifestArtifacts, PackageArtifacts, WACZArtifacts
-from ports.worker import ArtifactStore
+from ports.artifacts import (
+    ArtifactStore,
+    DecisionArtifacts,
+    ManifestArtifacts,
+    PackageArtifacts,
+    WACZArtifacts,
+)
 from topology.buckets import ARCHIVE_ARTIFACTS_BUCKET, ARCHIVE_MANIFESTS_BUCKET
 from utils.http import http_last_modified, normalize_etag, parse_range
 from utils.io import stream_body

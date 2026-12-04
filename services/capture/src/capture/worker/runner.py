@@ -16,13 +16,14 @@ from domain.capture import (
     TaskClaim,
     new_snapshot_id,
 )
+from ports.artifacts import ArtifactStore
 from ports.capture import (
     AuthContextStore,
     CaptureAllocator,
     HostRateLimiter,
     TaskRepository,
 )
-from ports.worker import ArtifactStore, CaptureArtifact, CaptureRunner, LeaseLostError
+from ports.worker import CaptureArtifact, CaptureRunner, LeaseLostError
 from utils.fn import awaitable, noop
 
 
