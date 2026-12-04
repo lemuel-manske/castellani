@@ -7,10 +7,11 @@ from domain.capture import InvalidArchiveCursor, InvalidWACZRange, WACZRangeNotS
 
 from ..runtime import CaptureRuntime
 from ..settings import CaptureSettings
+
 from .auth import router as auth_router
+from .health import router as health_router
 from .metadata import router as metadata_router
 from .problem import handle_archive_error
-from .routes import router as health_router
 from .wacz import router as wacz_router
 
 

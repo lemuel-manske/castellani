@@ -10,7 +10,6 @@ from .routes import ARCHIVE_PAGES_PATH, ARCHIVE_SNAPSHOT_PATH
 router = APIRouter()
 
 DEFAULT_PAGE_LIMIT = 25
-
 MAX_PAGE_LIMIT = 100
 
 

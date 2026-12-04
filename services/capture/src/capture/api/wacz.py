@@ -8,8 +8,6 @@ from .routes import ARCHIVE_WACZ_PATH
 
 router = APIRouter()
 
-WACZ_MEDIA_TYPE = "application/wacz"
-
 
 @router.get(ARCHIVE_WACZ_PATH)
 async def get_wacz(archive_id: str, request: Request) -> Response:
@@ -24,7 +22,7 @@ async def get_wacz(archive_id: str, request: Request) -> Response:
     return StreamingResponse(
         result.body,
         status_code=status_code(result),
-        media_type=WACZ_MEDIA_TYPE,
+        media_type="application/wacz",
         headers=wacz_headers(result),
     )
 
@@ -38,7 +36,7 @@ async def head_wacz(archive_id: str, request: Request) -> Response:
 
     return Response(
         status_code=status_code(result),
-        media_type=WACZ_MEDIA_TYPE,
+        media_type="application/wacz",
         headers=wacz_headers(result),
     )
 
