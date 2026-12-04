@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
-from problem import problem
+from utils.problem import problem
 from utils.types import JSON
 
 from ..serialization import page_listing_json, snapshot_reference_json

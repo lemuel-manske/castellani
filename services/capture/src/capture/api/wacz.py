@@ -2,7 +2,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response, StreamingResponse
 
 from domain.capture import WACZObject
-from problem import problem
+from utils.problem import problem
 
 from .routes import ARCHIVE_WACZ_PATH
 

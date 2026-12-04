@@ -2,7 +2,7 @@ from fastapi import Request
 from fastapi.responses import Response
 
 from domain.capture import InvalidArchiveCursor, InvalidWACZRange, WACZRangeNotSatisfiable
-from problem import problem
+from utils.problem import problem
 
 
 async def handle_archive_error(_: Request, error: Exception) -> Response:
