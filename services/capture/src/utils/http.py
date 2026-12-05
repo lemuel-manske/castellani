@@ -1,7 +1,13 @@
 from datetime import UTC, datetime
 from email.utils import format_datetime
 
-from domain.capture import InvalidWACZRange
+
+class InvalidRange(ValueError):
+    """
+    Raised when an invalid HTTP Range header is encountered or the requested range is not satisfiable.
+    """
+
+    pass
 
 
 def http_last_modified(value: datetime | None) -> str | None:
@@ -34,7 +40,7 @@ def parse_range(header: str, content_length: int) -> tuple[int, int | None]:
     """
 
     if not header.startswith("bytes=") or "," in header:
-        raise InvalidWACZRange
+        raise InvalidRange
 
     try:
         start_text, end_text = header[6:].split("-", 1)
@@ -43,16 +49,16 @@ def parse_range(header: str, content_length: int) -> tuple[int, int | None]:
             suffix_length = int(end_text)
 
             if suffix_length < 1:
-                raise InvalidWACZRange
+                raise InvalidRange
 
             return max(0, content_length - suffix_length), content_length - 1
 
         start = int(start_text)
         end = int(end_text) if end_text else None
     except ValueError as error:
-        raise InvalidWACZRange from error
+        raise InvalidRange from error
 
     if start < 0 or (end is not None and end < start):
-        raise InvalidWACZRange
+        raise InvalidRange
 
     return start, end
