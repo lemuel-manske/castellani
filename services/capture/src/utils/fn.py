@@ -21,4 +21,7 @@ def awaitable(func: Callable[P, T]) -> Callable[P, Coroutine[None, None, T]]:
 def noop(*args: Any, **kwargs: Any) -> None:
     """A no-op error handler."""
 
+    _args = args
+    _kwargs = kwargs
+
     pass
