@@ -11,7 +11,6 @@ dependencies = [
     "fastapi==0.115.12",
     "httpx==0.28.1",
     "jsonschema[format-nongpl]==4.26.0",
-    "playwright==1.51.0",
     "uvicorn[standard]==0.34.0",
     "websockets==17.4",
 ]
@@ -39,7 +38,7 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["src"]
 markers = [
-    "integration: exercises real infrastructure (DynamoDB, S3, RabbitMQ, browser, pywb)",
+    "integration: exercises real infrastructure",
 ]
 
 [tool.ruff]

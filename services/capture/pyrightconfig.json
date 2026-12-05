@@ -3,12 +3,11 @@
     "src",
     "tests"
   ],
+
   "exclude": [
     ".venv",
     ".pytest_cache",
-    ".ruff_cache",
-    "build",
-    "dist"
+    ".ruff_cache"
   ],
 
   "pythonVersion": "3.13",

@@ -7,20 +7,15 @@ Capture executes page-level web captures for Castellani using `libs/crawler` for
 > [!NOTE]
 > On Linux, `certutil` from `libnss3-tools` must be available so Chromium can trust the attempt-local recorder CA without disabling TLS verification. Each capture attempt owns its recorder process, browser profile, and output directory.
 
-Install the matching Playwright browser with `uv run playwright install chromium`.
-
 - `make install`: download dependencies.
 - `make test-infra-up`: start isolated DynamoDB Local, MinIO, and RabbitMQ.
 - `make test-infra-down`: stop local dependencies.
 - `make run-capture-worker`: start the Capture worker API and background worker runtime.
-- `make run-login-worker`: start the dedicated interactive-login manager.
 - `make fmt`: format and lint the Python service.
 - `make test-unit`: run unit tests.
 - `make test-integration`: run tests requiring local infra.
 - `make test`: runs both unit and integration tests.
 - `make check`: run static analysis.
-
-The crawler library uses pywb as an HTTP(S) recording proxy. The runtime uses a durable RabbitMQ command queue and a DynamoDB-backed transactional outbox; publisher confirms are required before an outbox record is marked as published.
 
 ## Configuration
 
@@ -32,6 +27,7 @@ The crawler library uses pywb as an HTTP(S) recording proxy. The runtime uses a 
 | `CAPTURE_DYNAMODB_ENDPOINT_URL` | DynamoDB endpoint |
 | `CAPTURE_S3_ENDPOINT_URL` | S3 endpoint |
 | `CAPTURE_RABBITMQ_URL` | RabbitMQ endpoint |
+| `CAPTURE_ARTIFACT_DIR` | Local artifact staging directory. Defaults to `/tmp/castellani/capture` |
 | `CAPTURE_CONTRACTS_DIR` | Directory containing JSON Schema contracts |
 | `CAPTURE_BROWSER_SLOT_COUNT` | Maximum concurrent browser slots. Defaults to 10 |
 | `CAPTURE_HOST_REQUEST_INTERVAL_SECONDS` | Minimum deployment-wide interval between page captures for the same host. Defaults to 1 second; set to 0 to disable |
@@ -39,8 +35,3 @@ The crawler library uses pywb as an HTTP(S) recording proxy. The runtime uses a 
 | `CAPTURE_OUTBOX_LEASE_SECONDS` | Outbox lease duration. Defaults to 30 seconds |
 | `CAPTURE_OUTBOX_POLL_SECONDS` | Outbox polling interval. Defaults to 0.5 seconds |
 | `CAPTURE_OUTBOX_RETRY_SECONDS` | Outbox retry delay. Defaults to 5 seconds |
-| `CAPTURE_ARTIFACT_DIRECTORY` | Local artifact staging directory. Defaults to `/tmp/castellani/capture` |
-| `CAPTURE_AUTH_PROFILE_KEY` | Base64-encoded 32-byte application key used to protect authenticated browser profiles for the login manager and capture workers |
-| `CAPTURE_LOGIN_PORT` | Interactive-login manager listen port. Defaults to 8010 |
-| `CAPTURE_SESSION_TTL_SECONDS` | Interactive session lifetime. Defaults to 1800 seconds |
-| `CAPTURE_LOGIN_MAX_SESSIONS` | Concurrent interactive browsers per manager. Defaults to 4 |

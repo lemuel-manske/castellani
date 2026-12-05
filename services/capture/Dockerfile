@@ -9,6 +9,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/app/.venv
 
 COPY services/capture/pyproject.toml services/capture/uv.lock ./
+
 COPY libs/crawler/pyproject.toml libs/crawler/README.md /app/libs/crawler/
 COPY libs/crawler/src /app/libs/crawler/src
 
@@ -28,14 +29,6 @@ RUN groupadd --gid 10001 capture && \
     useradd --uid 10001 --gid capture --home-dir /home/capture --create-home --shell /usr/sbin/nologin capture
 
 COPY --from=build --chown=capture:capture /app/.venv /app/.venv
-
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-
-RUN /app/.venv/bin/playwright install --with-deps chromium && \
-    rm -rf /var/lib/apt/lists/* && \
-    chown --recursive capture:capture /ms-playwright && \
-    install --directory --owner=capture --group=capture /tmp/castellani/capture && \
-    install --directory --mode=1777 /tmp/.X11-unix
 
 COPY --chown=capture:capture services/capture/src ./src
 

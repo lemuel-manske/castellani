@@ -17,7 +17,6 @@ from config.environment import (
     CAPTURE_RABBITMQ_URL,
     CAPTURE_S3_ENDPOINT_URL,
     a_path,
-    auth_profile_key,
     boolean,
     nonnegative_float,
     positive_float,
@@ -48,8 +47,6 @@ class CaptureSettings:
     rabbitmq_url: str
     s3_endpoint_url: str
 
-    auth_profile_key: bytes
-
     browser_slot_count: int = DEFAULT_BROWSER_SLOT_COUNT
     host_request_interval: float = DEFAULT_HOST_REQUEST_INTERVAL
 
@@ -78,7 +75,6 @@ class CaptureSettings:
             dynamodb_endpoint_url=required(CAPTURE_DYNAMODB_ENDPOINT_URL),
             rabbitmq_url=required(CAPTURE_RABBITMQ_URL),
             s3_endpoint_url=required(CAPTURE_S3_ENDPOINT_URL),
-            auth_profile_key=auth_profile_key(),
             browser_slot_count=positive_int(
                 CAPTURE_BROWSER_SLOT_COUNT,
                 DEFAULT_BROWSER_SLOT_COUNT,
