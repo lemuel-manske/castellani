@@ -23,15 +23,6 @@ class OutboxDispatcher:
         retry_delay: float = DEFAULT_RETRY_DELAY,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
     ) -> None:
-        if lease_duration <= 0:
-            raise ValueError("lease_duration must be positive")
-
-        if retry_delay <= 0:
-            raise ValueError("retry_delay must be positive")
-
-        if poll_interval <= 0:
-            raise ValueError("poll_interval must be positive")
-
         self.outbox = outbox
         self.publisher = publisher
 
