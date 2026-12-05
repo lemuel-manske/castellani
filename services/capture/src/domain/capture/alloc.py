@@ -26,22 +26,6 @@ class CaptureReservation:
     fence: int
     lease_until: float
 
-    def __post_init__(self) -> None:
-        if not self.attempt_id:
-            raise ValueError("attempt_id must not be empty")
-
-        if not self.reservation_id:
-            raise ValueError("reservation_id must not be empty")
-
-        if not self.slot_id:
-            raise ValueError("slot_id must not be empty")
-
-        if self.fence < 1:
-            raise ValueError("fence must be positive")
-
-        if self.lease_until <= 0:
-            raise ValueError("lease_until must be positive")
-
     def verify_renewal(self, renewed: "CaptureReservation", now: float) -> None:
         if (
             renewed.attempt_id != self.attempt_id

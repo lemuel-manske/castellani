@@ -1,6 +1,23 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
+from utils.io import collect
+
+
+class InvalidArchiveCursor(ValueError):
+    """Raised when an invalid cursor is used for archive page listing."""
+
+
+class InvalidPageLimit(ValueError):
+    """Raised when a page listing limit is outside the supported range."""
+
+
+class WACZRangeNotSatisfiable(ValueError):
+    """Raised when a requested range cannot be satisfied by the WACZ object."""
+
+    def __init__(self, content_length: int) -> None:
+        self.content_length = content_length
+
 
 @dataclass(frozen=True)
 class ArchivePage:
@@ -40,22 +57,4 @@ class WACZObject:
     partial: bool
 
     async def consume(self) -> bytes:
-        if self.body is None:
-            raise RuntimeError("WACZ object has no body")
-
-        return b"".join([chunk async for chunk in self.body])
-
-
-class InvalidArchiveCursor(ValueError):
-    """Raised when an invalid cursor is used for archive page listing."""
-
-
-class InvalidPageLimit(ValueError):
-    """Raised when a page listing limit is outside the supported range."""
-
-
-class WACZRangeNotSatisfiable(ValueError):
-    """Raised when a requested range cannot be satisfied by the WACZ object."""
-
-    def __init__(self, content_length: int) -> None:
-        self.content_length = content_length
+        return await collect(self.body)

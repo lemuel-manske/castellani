@@ -5,7 +5,7 @@ import pytest
 from adapters.persistence.dynamodb import task
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def deterministic_attempt_ids(monkeypatch: pytest.MonkeyPatch) -> None:
     identifiers = count(1)
 

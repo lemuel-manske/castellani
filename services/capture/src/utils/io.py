@@ -8,7 +8,8 @@ STREAM_CHUNK_BYTES = 64 * 1024
 async def collect(body: AsyncIterator[bytes] | None) -> bytes:
     """Collects an async byte stream into bytes."""
 
-    assert body is not None
+    if body is None:
+        return b""
 
     return b"".join([chunk async for chunk in body])
 

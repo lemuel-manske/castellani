@@ -5,7 +5,7 @@ import pytest
 from adapters.persistence.dynamodb import publication
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def deterministic_package_owners(monkeypatch: pytest.MonkeyPatch) -> None:
     owners = count(1)
 

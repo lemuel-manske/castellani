@@ -13,6 +13,26 @@ DECISION_COMPENSATE = "COMPENSATE"
 REPLAY_READY = "READY"
 
 
+def archive_prepared_message_id(archive_id: str, manifest_digest: str) -> str:
+    return str(uuid5(NAMESPACE_URL, f"archive-prepared:{archive_id}:{manifest_digest}"))
+
+
+def archive_published_message_id(archive_id: str, decision_version: int) -> str:
+    return str(uuid5(NAMESPACE_URL, f"archive-published:{archive_id}:{decision_version}"))
+
+
+def archive_compensated_message_id(archive_id: str, decision_version: int) -> str:
+    return str(uuid5(NAMESPACE_URL, f"archive-compensated:{archive_id}:{decision_version}"))
+
+
+class InvalidArchiveDecision(ValueError):
+    """Raised when a decision conflicts with local durable facts."""
+
+
+class PackageCommitRejected(RuntimeError):
+    """Raised when a package cannot be committed to its run."""
+
+
 @dataclass(frozen=True)
 class PendingPackage:
     """A committed crawl manifest awaiting WACZ packaging."""
@@ -55,23 +75,3 @@ class CompensationDecision:
     decision_version: int
     reason_code: str
     occurred_at: str
-
-
-class InvalidArchiveDecision(ValueError):
-    """Raised when a decision conflicts with local durable facts."""
-
-
-class PackageCommitRejected(RuntimeError):
-    """Raised when a package cannot be committed to its run."""
-
-
-def archive_prepared_message_id(archive_id: str, manifest_digest: str) -> str:
-    return str(uuid5(NAMESPACE_URL, f"archive-prepared:{archive_id}:{manifest_digest}"))
-
-
-def archive_published_message_id(archive_id: str, decision_version: int) -> str:
-    return str(uuid5(NAMESPACE_URL, f"archive-published:{archive_id}:{decision_version}"))
-
-
-def archive_compensated_message_id(archive_id: str, decision_version: int) -> str:
-    return str(uuid5(NAMESPACE_URL, f"archive-compensated:{archive_id}:{decision_version}"))
