@@ -14,8 +14,6 @@ from ports.capture import ArchivePublicationRepository
 from ports.clock import Clock
 from topology.buckets import ARCHIVE_MANIFESTS_BUCKET
 
-logger = logging.getLogger(__name__)
-
 
 DEFAULT_LEASE_DURATION = 60.0
 DEFAULT_POLL_INTERVAL = 0.5
@@ -55,7 +53,6 @@ class ArchivePackager:
             except asyncio.CancelledError:
                 raise
             except Exception:
-                logger.exception("archive packaging cycle failed")
                 packaged = False
 
             if not packaged:

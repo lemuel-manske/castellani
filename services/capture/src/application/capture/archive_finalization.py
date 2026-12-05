@@ -1,13 +1,10 @@
 import asyncio
 import json
-import logging
 
 from adapters.serialization import manifest_document
 from domain.capture import ManifestFinalization, ManifestSource
 from ports.artifacts import ManifestArtifacts
 from ports.capture import ArchiveFinalizationRepository, CrawlFinalizer
-
-logger = logging.getLogger(__name__)
 
 DEFAULT_POLL_INTERVAL = 0.5
 
@@ -76,7 +73,6 @@ class PendingManifestProcessor:
             except asyncio.CancelledError:
                 raise
             except Exception:
-                logger.exception("pending manifest recovery cycle failed")
                 finalized = False
 
             if not finalized:
@@ -90,11 +86,6 @@ class PendingManifestProcessor:
             try:
                 await self.finalizer(archive_id)
             except Exception:
-                logger.exception(
-                    "failed to finalize pending manifest for archive %s",
-                    archive_id,
-                )
-
                 continue
 
             finalized += 1

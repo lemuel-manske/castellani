@@ -1,10 +1,7 @@
 import asyncio
-import logging
 
 from ports.capture import OutboxRepository
 from ports.messaging import MessagePublisher
-
-logger = logging.getLogger(__name__)
 
 
 DEFAULT_LEASE_DURATION = 30.0
@@ -37,7 +34,6 @@ class OutboxDispatcher:
             except asyncio.CancelledError:
                 raise
             except Exception:
-                logger.exception("outbox dispatch cycle failed")
                 dispatched = False
 
             if not dispatched:
@@ -56,8 +52,6 @@ class OutboxDispatcher:
                 message.envelope,
             )
         except Exception:
-            logger.exception("failed to publish outbox message %s", message.message_id)
-
             await self.outbox.reschedule(message, self.retry_delay)
 
             return True
