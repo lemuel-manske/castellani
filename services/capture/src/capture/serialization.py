@@ -1,14 +1,13 @@
-from typing import Any
-
 from domain.capture import (
     ArchivePage,
     PageListing,
     SnapshotReference,
 )
+from utils.types import JSON
 
 
-def archive_page_json(page: ArchivePage) -> dict[str, Any]:
-    result: dict[str, Any] = {"url": page.url, "status": page.status}
+def archive_page_json(page: ArchivePage) -> JSON:
+    result: JSON = {"url": page.url, "status": page.status}
 
     if page.snapshot_id is not None:
         result["snapshotId"] = page.snapshot_id
@@ -28,8 +27,8 @@ def archive_page_json(page: ArchivePage) -> dict[str, Any]:
     return result
 
 
-def page_listing_json(listing: PageListing) -> dict[str, Any]:
-    result: dict[str, Any] = {
+def page_listing_json(listing: PageListing) -> JSON:
+    result: JSON = {
         "items": [archive_page_json(item) for item in listing.items],
     }
 
@@ -39,8 +38,8 @@ def page_listing_json(listing: PageListing) -> dict[str, Any]:
     return result
 
 
-def snapshot_reference_json(snapshot: SnapshotReference) -> dict[str, Any]:
-    result: dict[str, Any] = {
+def snapshot_reference_json(snapshot: SnapshotReference) -> JSON:
+    result: JSON = {
         "archiveId": snapshot.archive_id,
         "snapshotId": snapshot.snapshot_id,
         "url": snapshot.url,
