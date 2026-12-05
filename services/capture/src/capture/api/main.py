@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from domain.capture import InvalidArchiveCursor, InvalidWACZRange, WACZRangeNotSatisfiable
+from domain.capture import InvalidArchiveCursor, WACZRangeNotSatisfiable
 
 from ..runtime import CaptureRuntime
 from ..settings import CaptureSettings
@@ -32,7 +32,6 @@ def app() -> FastAPI:
     application = FastAPI(title="Castellani Capture", lifespan=lifespan)
 
     application.add_exception_handler(InvalidArchiveCursor, handle_archive_error)
-    application.add_exception_handler(InvalidWACZRange, handle_archive_error)
     application.add_exception_handler(WACZRangeNotSatisfiable, handle_archive_error)
 
     application.include_router(metadata_router)

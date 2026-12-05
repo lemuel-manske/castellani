@@ -47,18 +47,15 @@ class WACZObject:
 
 
 class InvalidArchiveCursor(ValueError):
-    pass
+    """Raised when an invalid cursor is used for archive page listing."""
 
 
 class InvalidPageLimit(ValueError):
     """Raised when a page listing limit is outside the supported range."""
 
 
-class InvalidWACZRange(ValueError):
-    pass
-
-
 class WACZRangeNotSatisfiable(ValueError):
+    """Raised when a requested range cannot be satisfied by the WACZ object."""
+
     def __init__(self, content_length: int) -> None:
-        super().__init__("requested range is not satisfiable")
         self.content_length = content_length
