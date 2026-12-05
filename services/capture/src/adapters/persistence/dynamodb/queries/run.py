@@ -36,9 +36,6 @@ def seed_run_transaction(
     if start.allowed_origins:
         run_item["allowedOrigins"] = {"SS": list(start.allowed_origins)}
 
-    if start.auth_generation is not None:
-        run_item["authGeneration"] = {"N": str(start.auth_generation)}
-
     if start.normalizer_version is not None:
         run_item["normalizerVersion"] = {"S": start.normalizer_version}
 

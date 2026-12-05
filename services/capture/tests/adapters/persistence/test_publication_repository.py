@@ -16,7 +16,6 @@ from domain.capture import (
     CaptureOutcome,
     CompensationDecision,
     InvalidArchiveDecision,
-    InvalidLeaseDuration,
     PackageCommitRejected,
     PageCapture,
     PendingPackage,
@@ -392,13 +391,6 @@ async def test_compensation_rejects_a_conflicting_publication(
                 occurred_at="2027-01-15T11:00:00Z",
             )
         )
-
-
-async def test_claim_package_rejects_a_nonpositive_lease(
-    publication_repository: ArchivePublicationRepository,
-) -> None:
-    with pytest.raises(InvalidLeaseDuration):
-        await publication_repository.claim_package(0.0)
 
 
 async def claim_pending_package(

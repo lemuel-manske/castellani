@@ -1,4 +1,4 @@
-from domain.capture import AuthWait, PageListing, SnapshotReference, WACZObject
+from domain.capture import PageListing, SnapshotReference, WACZObject
 from ports.artifacts import WACZArtifacts
 from ports.capture import ArchiveCatalog
 
@@ -21,9 +21,6 @@ class ArchiveRetrieval:
         cursor: str | None,
     ) -> PageListing:
         return await self.catalog.list_pages(archive_id, limit, cursor)
-
-    async def read_auth_wait(self, archive_id: str) -> AuthWait | None:
-        return await self.catalog.read_auth_wait(archive_id)
 
     async def read_snapshot(
         self,

@@ -4,7 +4,6 @@ from support.clock import SimpleClock
 from domain.capture import (
     CaptureReservation,
     CaptureReservationLostError,
-    InvalidAttemptId,
     new_reservation_id,
 )
 from ports.capture import CaptureAllocator
@@ -110,10 +109,3 @@ async def test_renew_rejects_a_released_reservation(
 
     with pytest.raises(CaptureReservationLostError):
         await capture_allocator.renew(reservation)
-
-
-async def test_reserve_rejects_an_empty_attempt_id(
-    capture_allocator: CaptureAllocator,
-) -> None:
-    with pytest.raises(InvalidAttemptId):
-        await capture_allocator.reserve("")

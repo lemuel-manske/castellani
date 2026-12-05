@@ -11,7 +11,6 @@ from botocore.exceptions import ClientError
 from domain.capture import (
     CompensationDecision,
     InvalidArchiveDecision,
-    InvalidLeaseDuration,
     PackageCommitRejected,
     PendingPackage,
     PreparedPackage,
@@ -74,9 +73,6 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationRepository):
         self.clock = clock
 
     async def claim_package(self, lease_duration: float) -> PendingPackage | None:
-        if lease_duration <= 0:
-            raise InvalidLeaseDuration("lease_duration must be positive")
-
         def claim() -> PendingPackage | None:
             now = self.clock()
             lease_until = now + lease_duration

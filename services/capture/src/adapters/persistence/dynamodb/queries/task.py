@@ -15,14 +15,11 @@ from contracts.messages import (
 from domain.capture import (
     ADMISSION_CLOSED,
     ADMISSION_OPEN,
-    DEFAULT_AUTH_GENERATION,
-    OUTCOME_AUTH_BLOCKED,
     OUTCOME_CAPTURE_FAILED,
     TASK_CLAIMED,
     TASK_COMPLETED,
     TASK_FAILED,
     TASK_PENDING,
-    TASK_WAITING_FOR_AUTH,
     ArtifactReference,
     CaptureOutcome,
     DiscoveredPage,
@@ -35,10 +32,9 @@ from utils.time import utc
 from ..values import (
     envelope_matches,
     number_from_item,
-    optional_number,
     string_from_item,
 )
-from .common import fence_condition, outbox_put, transact_write_items, with_cursor
+from .common import fence_condition, outbox_put, transact_write_items
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -98,17 +94,6 @@ def read_run(client: DynamoDBClient, archive_id: str) -> dict[str, Any] | None:
     return item if item else None
 
 
-def auth_generation_changed(client: DynamoDBClient, archive_id: str, expected: int) -> bool:
-    run = read_run(client, archive_id)
-
-    if run is None:
-        return False
-
-    current = optional_number(run, "authGeneration")
-
-    return (DEFAULT_AUTH_GENERATION if current is None else current) != expected
-
-
 def read_frontier(
     client: DynamoDBClient,
     archive_id: str,
@@ -139,45 +124,6 @@ def read_page_task(
         return None
 
     return page_task_from_item(archive_id, url_key, item)
-
-
-def query_waiting_tasks(
-    client: DynamoDBClient,
-    archive_id: str,
-) -> tuple[tuple[str, str, int, int, str, str], ...]:
-    waiting: list[tuple[str, str, int, int, str, str]] = []
-    cursor: dict[str, Any] | None = None
-
-    while True:
-        request: dict[str, Any] = {
-            "TableName": FRONTIER_TABLE,
-            "KeyConditionExpression": "archiveId = :archive_id",
-            "FilterExpression": "#state = :waiting",
-            "ExpressionAttributeNames": {"#state": "state"},
-            "ExpressionAttributeValues": {
-                ":archive_id": {"S": archive_id},
-                ":waiting": {"S": TASK_WAITING_FOR_AUTH},
-            },
-        }
-
-        response = client.query(**with_cursor(request, cursor))
-
-        for item in response.get("Items", []):
-            waiting.append(
-                (
-                    string_from_item(item, "urlKey"),
-                    string_from_item(item, "attemptId"),
-                    int(number_from_item(item, "fence")),
-                    int(number_from_item(item, "authGeneration")),
-                    string_from_item(item, "url"),
-                    string_from_item(item, "failureReason"),
-                )
-            )
-
-        cursor = response.get("LastEvaluatedKey")
-
-        if not cursor:
-            return tuple(waiting)
 
 
 def read_depth(client: DynamoDBClient, archive_id: str, url_key: str) -> int:
@@ -301,32 +247,8 @@ def closes_run(run: dict[str, Any]) -> bool:
     return number_from_item(run, "outstandingPages") == 1
 
 
-def _closure_expression(
-    now: float,
-    names: dict[str, str],
-    values: dict[str, Any],
-) -> str:
-    names.update(
-        {
-            "#admission": "admission",
-            "#closed_at": "closedAt",
-            "#manifest": "manifestStatus",
-        }
-    )
-    values.update(
-        {
-            ":closed": {"S": ADMISSION_CLOSED},
-            ":closed_at": {"S": utc(datetime.fromtimestamp(now, UTC))},
-            ":pending": {"S": TASK_PENDING},
-        }
-    )
-
-    return "SET #admission = :closed, #closed_at = :closed_at, #manifest = :pending "
-
-
 def completion_run_update(
     archive_id: str,
-    auth_generation: int,
     now: float,
     close: bool,
 ) -> dict[str, Any]:
@@ -334,14 +256,12 @@ def completion_run_update(
         "#admission": "admission",
         "#outstanding": "outstandingPages",
         "#completed": "completedPages",
-        "#auth_generation": "authGeneration",
     }
     values: dict[str, Any] = {
         ":open": {"S": ADMISSION_OPEN},
         ":one": {"N": "1"},
         ":minus_one": {"N": "-1"},
         ":zero": {"N": "0"},
-        ":auth_generation": {"N": str(auth_generation)},
     }
     expression = _closure_expression(now, names, values) if close else ""
     expression += "ADD #outstanding :minus_one, #completed :one"
@@ -352,11 +272,7 @@ def completion_run_update(
             "TableName": RUNS_TABLE,
             "Key": {"archiveId": {"S": archive_id}},
             "UpdateExpression": expression,
-            "ConditionExpression": (
-                f"#admission = :open AND #outstanding {operator} :one "
-                "AND (#auth_generation = :auth_generation "
-                "OR (:auth_generation = :zero AND attribute_not_exists(#auth_generation)))"
-            ),
+            "ConditionExpression": (f"#admission = :open AND #outstanding {operator} :one "),
             "ExpressionAttributeNames": names,
             "ExpressionAttributeValues": values,
         }
@@ -495,7 +411,7 @@ def complete_task_transaction(
                 "ExpressionAttributeValues": values,
             }
         },
-        completion_run_update(outcome.archive_id, outcome.auth_generation, now, close),
+        completion_run_update(outcome.archive_id, now, close),
         {
             "Put": {
                 "TableName": SNAPSHOTS_TABLE,
@@ -521,7 +437,6 @@ def admit_discoveries_transaction(
     links: tuple[str, ...],
     message_ids: Mapping[str, str],
     admitted: int,
-    auth_generation: int,
     expected_parent_depth: int,
     now: float,
 ) -> list[dict[str, Any]]:
@@ -623,18 +538,14 @@ def admit_discoveries_transaction(
         "#admitted": "admittedPages",
         "#maximum": "maxPages",
         "#outstanding": "outstandingPages",
-        "#auth_generation": "authGeneration",
     }
+
     run_values: dict[str, Any] = {
         ":open": {"S": ADMISSION_OPEN},
         ":zero": {"N": "0"},
-        ":auth_generation": {"N": str(auth_generation)},
     }
-    run_condition = (
-        "#admission = :open AND "
-        "(#auth_generation = :auth_generation "
-        "OR (:auth_generation = :zero AND attribute_not_exists(#auth_generation)))"
-    )
+
+    run_condition = "#admission = :open"
 
     if plan.new_pages:
         count = len(plan.new_pages)
@@ -670,12 +581,10 @@ def admit_discoveries_transaction(
                     "ConditionExpression": run_condition,
                     "ExpressionAttributeNames": {
                         "#admission": "admission",
-                        "#auth_generation": "authGeneration",
                     },
                     "ExpressionAttributeValues": {
                         ":open": {"S": ADMISSION_OPEN},
                         ":zero": {"N": "0"},
-                        ":auth_generation": {"N": str(auth_generation)},
                     },
                 }
             }
@@ -728,171 +637,6 @@ def release_task_transaction(
             payload=payload,
             now=now,
         ),
-    ]
-
-
-def wait_for_auth_transaction(
-    claim: TaskClaim,
-    generation: int,
-    reason_code: str,
-    message: str,
-    now: float,
-) -> list[dict[str, Any]]:
-    condition, names, values = fence_condition(claim.attempt_id, claim.fence, now)
-
-    names.update(
-        {
-            "#reason": "failureReason",
-            "#message": "failureMessage",
-            "#generation": "authGeneration",
-            "#outcome": "outcomeCode",
-        }
-    )
-    values.update(
-        {
-            ":waiting": {"S": TASK_WAITING_FOR_AUTH},
-            ":reason": {"S": reason_code},
-            ":message": {"S": message},
-            ":generation": {"N": str(generation)},
-            ":outcome": {"S": OUTCOME_AUTH_BLOCKED},
-        }
-    )
-
-    return [
-        {
-            "ConditionCheck": {
-                "TableName": RUNS_TABLE,
-                "Key": {"archiveId": {"S": claim.task.archive_id}},
-                "ConditionExpression": "#admission = :open",
-                "ExpressionAttributeNames": {"#admission": "admission"},
-                "ExpressionAttributeValues": {":open": {"S": ADMISSION_OPEN}},
-            }
-        },
-        {
-            "Update": {
-                "TableName": FRONTIER_TABLE,
-                "Key": {
-                    "archiveId": {"S": claim.task.archive_id},
-                    "urlKey": {"S": claim.task.url_key},
-                },
-                "UpdateExpression": (
-                    "SET #state = :waiting, #reason = :reason, "
-                    "#message = :message, #generation = :generation, "
-                    "#outcome = :outcome REMOVE #lease"
-                ),
-                "ConditionExpression": condition,
-                "ExpressionAttributeNames": names,
-                "ExpressionAttributeValues": values,
-            }
-        },
-    ]
-
-
-def reactivate_waiting_transaction(
-    archive_id: str,
-    url_key: str,
-    attempt_id: str,
-    fence: int,
-    generation: int,
-    message_id: str,
-    now: float,
-) -> list[dict[str, Any]]:
-    occurred_at = utc(datetime.fromtimestamp(now, UTC))
-    payload: CapturePagePayload = {"archiveId": archive_id, "urlKey": url_key}
-
-    return [
-        {
-            "ConditionCheck": {
-                "TableName": RUNS_TABLE,
-                "Key": {"archiveId": {"S": archive_id}},
-                "ConditionExpression": "#admission = :open",
-                "ExpressionAttributeNames": {"#admission": "admission"},
-                "ExpressionAttributeValues": {":open": {"S": ADMISSION_OPEN}},
-            }
-        },
-        {
-            "Update": {
-                "TableName": FRONTIER_TABLE,
-                "Key": {
-                    "archiveId": {"S": archive_id},
-                    "urlKey": {"S": url_key},
-                },
-                "UpdateExpression": (
-                    "SET #state = :pending REMOVE "
-                    "#attempt, #lease, #reason, #message, #generation, #outcome"
-                ),
-                "ConditionExpression": (
-                    "#state = :waiting AND #generation <= :generation "
-                    "AND #attempt = :attempt AND #fence = :fence"
-                ),
-                "ExpressionAttributeNames": {
-                    "#state": "state",
-                    "#attempt": "attemptId",
-                    "#fence": "fence",
-                    "#lease": "leaseUntil",
-                    "#reason": "failureReason",
-                    "#message": "failureMessage",
-                    "#generation": "authGeneration",
-                    "#outcome": "outcomeCode",
-                },
-                "ExpressionAttributeValues": {
-                    ":waiting": {"S": TASK_WAITING_FOR_AUTH},
-                    ":pending": {"S": TASK_PENDING},
-                    ":generation": {"N": str(generation)},
-                    ":attempt": {"S": attempt_id},
-                    ":fence": {"N": str(fence)},
-                },
-            }
-        },
-        outbox_put(
-            message_id=message_id,
-            correlation_id=archive_id,
-            message_type=CAPTURE_PAGE_EVENT,
-            occurred_at=occurred_at,
-            payload=payload,
-            now=now,
-        ),
-    ]
-
-
-def decline_waiting_transaction(
-    archive_id: str,
-    url_key: str,
-    reason_code: str,
-    message: str,
-    now: float,
-    close: bool,
-) -> list[dict[str, Any]]:
-    return [
-        {
-            "Update": {
-                "TableName": FRONTIER_TABLE,
-                "Key": {"archiveId": {"S": archive_id}, "urlKey": {"S": url_key}},
-                "UpdateExpression": (
-                    "SET #state = :failed, #reason = :reason, "
-                    "#message = :message, #outcome = :outcome "
-                    "REMOVE #attempt, #lease, #generation"
-                ),
-                "ConditionExpression": "#state = :waiting",
-                "ExpressionAttributeNames": {
-                    "#state": "state",
-                    "#attempt": "attemptId",
-                    "#lease": "leaseUntil",
-                    "#generation": "authGeneration",
-                    "#reason": "failureReason",
-                    "#message": "failureMessage",
-                    "#outcome": "outcomeCode",
-                },
-                "ExpressionAttributeValues": {
-                    ":waiting": {"S": TASK_WAITING_FOR_AUTH},
-                    ":failed": {"S": TASK_FAILED},
-                    ":reason": {"S": reason_code},
-                    ":message": {"S": message},
-                    ":outcome": {"S": OUTCOME_AUTH_BLOCKED},
-                },
-            }
-        },
-        failure_run_update(archive_id, now, close),
     ]
 
 
@@ -1033,3 +777,26 @@ def artifact_attribute(artifact: ArtifactReference) -> dict[str, Any]:
     }
 
     return {"M": values}
+
+
+def _closure_expression(
+    now: float,
+    names: dict[str, str],
+    values: dict[str, Any],
+) -> str:
+    names.update(
+        {
+            "#admission": "admission",
+            "#closed_at": "closedAt",
+            "#manifest": "manifestStatus",
+        }
+    )
+    values.update(
+        {
+            ":closed": {"S": ADMISSION_CLOSED},
+            ":closed_at": {"S": utc(datetime.fromtimestamp(now, UTC))},
+            ":pending": {"S": TASK_PENDING},
+        }
+    )
+
+    return "SET #admission = :closed, #closed_at = :closed_at, #manifest = :pending "

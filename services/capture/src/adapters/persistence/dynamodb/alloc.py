@@ -9,10 +9,7 @@ from botocore.exceptions import ClientError
 from domain.capture import (
     CaptureReservation,
     CaptureReservationLostError,
-    InvalidAttemptId,
-    InvalidLeaseDuration,
     InvalidReservationRenewal,
-    InvalidSlotCount,
     new_reservation_id,
 )
 from ports.capture import CaptureAllocator
@@ -45,24 +42,14 @@ class DynamoDBCaptureAllocator(CaptureAllocator):
         lease_duration: float = DEFAULT_LEASE_DURATION,
         clock: Clock = time.time,
     ) -> None:
-        if slot_count < 1:
-            raise InvalidSlotCount("slot_count must be positive")
-
-        if lease_duration <= 0:
-            raise InvalidLeaseDuration("lease_duration must be positive")
-
         self.client = client
+
+        self.slot_count = slot_count
+        self.lease_duration = lease_duration
 
         self.clock = clock
 
-        self.slot_count = slot_count
-
-        self.lease_duration = lease_duration
-
     async def reserve(self, attempt_id: str) -> CaptureReservation | None:
-        if not attempt_id:
-            raise InvalidAttemptId("attempt_id must not be empty")
-
         reservation_id = new_reservation_id(attempt_id)
 
         def find_existing_reservation() -> CaptureReservation | None:

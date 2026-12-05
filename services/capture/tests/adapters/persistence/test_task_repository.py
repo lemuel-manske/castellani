@@ -12,9 +12,6 @@ from contracts.messages import CAPTURE_PAGE_EVENT, PAGE_CAPTURED_EVENT
 from domain.capture import (
     ArchivePage,
     ArtifactReference,
-    AuthGenerationChanged,
-    AuthWait,
-    AuthWaitPage,
     CaptureOutcome,
     OutOfScopeRedirect,
     PageCapture,
@@ -26,7 +23,6 @@ from domain.capture import (
     identify_url,
 )
 from ports.capture import CrawlStarter, OutboxRepository, TaskRepository
-from ports.login import SessionStore
 
 pytestmark = pytest.mark.integration
 
@@ -356,33 +352,6 @@ async def test_complete_rejects_a_stale_claim(
         await task_repository.complete(outcome_for(claim))
 
 
-async def test_complete_rejects_a_changed_auth_generation(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    session_store: SessionStore,
-) -> None:
-    seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
-
-    await crawl_starter(
-        StartCrawl(
-            archive_id="archive-1",
-            seed_url=seed_url,
-            max_depth=1,
-            max_pages=10,
-        )
-    )
-
-    claim = await task_repository.claim("archive-1", identity.url_key)
-
-    assert claim is not None
-
-    await session_store.reserve_generation("archive-1")
-
-    with pytest.raises(AuthGenerationChanged):
-        await task_repository.complete(outcome_for(claim))
-
-
 async def test_fail_marks_the_task_as_failed(
     crawl_starter: CrawlStarter,
     task_repository: TaskRepository,
@@ -623,172 +592,6 @@ async def test_admit_discovered_rejects_a_stale_parent_claim(
 
     with pytest.raises(TaskClaimLostError):
         await task_repository.admit_discovered(claim, ("https://example.org/next",))
-
-
-async def test_wait_for_auth_blocks_only_the_claim(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    archive_retrieval: ArchiveRetrieval,
-) -> None:
-    seed_url = "https://example.org/"
-    discovered_url = "https://example.org/next"
-    identity = identify_url(seed_url)
-    discovered = identify_url(discovered_url)
-
-    await crawl_starter(
-        StartCrawl(
-            archive_id="archive-1",
-            seed_url=seed_url,
-            max_depth=1,
-            max_pages=2,
-        )
-    )
-
-    parent = await task_repository.claim("archive-1", identity.url_key)
-
-    assert parent is not None
-
-    await task_repository.admit_discovered(parent, (discovered_url,))
-
-    other_claim = await task_repository.claim("archive-1", discovered.url_key)
-
-    assert parent is not None
-    assert other_claim is not None
-
-    await task_repository.wait_for_auth(
-        parent,
-        0,
-        "auth_rejected",
-        "authentication was rejected or expired (HTTP 401)",
-    )
-
-    assert await task_repository.claim("archive-1", identity.url_key) is None
-
-    await task_repository.release(other_claim)
-
-    assert await task_repository.claim("archive-1", discovered.url_key) is not None
-
-    assert await archive_retrieval.read_auth_wait("archive-1") == AuthWait(
-        archive_id="archive-1",
-        seed_url=seed_url,
-        auth_generation=0,
-        pages=(AuthWaitPage(url=identity.navigation_url, reason_code="auth_rejected"),),
-    )
-
-
-async def test_wait_for_auth_persists_an_auth_blocked_outcome(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    archive_retrieval: ArchiveRetrieval,
-) -> None:
-    seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
-
-    await crawl_starter(
-        StartCrawl(
-            archive_id="archive-1",
-            seed_url=seed_url,
-            max_depth=1,
-            max_pages=1,
-        )
-    )
-
-    claim = await task_repository.claim("archive-1", identity.url_key)
-
-    assert claim is not None
-
-    await task_repository.wait_for_auth(claim, 0, "auth_rejected", "auth rejected")
-
-    listing = await archive_retrieval.list_pages("archive-1", 10, None)
-
-    assert listing.items == (
-        ArchivePage(
-            url=identity.navigation_url,
-            status="WAITING_FOR_AUTH",
-            error_code="auth_rejected",
-            outcome_code="AUTH_BLOCKED",
-        ),
-    )
-
-
-async def test_reactivate_waiting_requeues_the_blocked_page(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    archive_retrieval: ArchiveRetrieval,
-    outbox_repository: OutboxRepository,
-) -> None:
-    seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
-
-    await crawl_starter(
-        StartCrawl(
-            archive_id="archive-1",
-            seed_url=seed_url,
-            max_depth=1,
-            max_pages=1,
-        )
-    )
-
-    claim = await task_repository.claim("archive-1", identity.url_key)
-
-    assert claim is not None
-
-    await task_repository.wait_for_auth(claim, 0, "auth_rejected", "auth rejected")
-    await task_repository.reactivate_waiting("archive-1", 1)
-
-    assert await task_repository.claim("archive-1", identity.url_key) is not None
-    assert await archive_retrieval.read_auth_wait("archive-1") is None
-
-    listing = await archive_retrieval.list_pages("archive-1", 10, None)
-
-    assert listing.items[0].outcome_code is None
-
-    message = await claim_outbox_message(outbox_repository, CAPTURE_PAGE_EVENT)
-
-    assert json.loads(message.envelope)["payload"]["urlKey"] == identity.url_key
-
-
-async def test_decline_waiting_fails_the_blocked_page(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    archive_retrieval: ArchiveRetrieval,
-) -> None:
-    seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
-
-    await crawl_starter(
-        StartCrawl(
-            archive_id="archive-1",
-            seed_url=seed_url,
-            max_depth=1,
-            max_pages=1,
-        )
-    )
-
-    claim = await task_repository.claim("archive-1", identity.url_key)
-
-    assert claim is not None
-
-    await task_repository.wait_for_auth(claim, 0, "auth_rejected", "auth rejected")
-    await task_repository.decline_waiting(
-        "archive-1",
-        "auth_declined",
-        "authentication renewal was declined by the client",
-    )
-
-    assert await task_repository.claim("archive-1", identity.url_key) is None
-    assert await archive_retrieval.read_auth_wait("archive-1") is None
-
-    listing = await archive_retrieval.list_pages("archive-1", 10, None)
-
-    assert listing.items == (
-        ArchivePage(
-            url=identity.navigation_url,
-            status="FAILED",
-            error_code="auth_declined",
-            outcome_code="AUTH_BLOCKED",
-        ),
-    )
 
 
 async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(

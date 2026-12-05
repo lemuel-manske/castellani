@@ -1,10 +1,7 @@
 from abc import ABC, abstractmethod
 
 from domain.capture import (
-    DEFAULT_AUTH_GENERATION,
     ArtifactReference,
-    AuthContext,
-    AuthWait,
     CaptureOutcome,
     CaptureReservation,
     CompensationDecision,
@@ -76,11 +73,6 @@ class DeadLetterLedger(ABC):
     async def resolve(self, message_id: str) -> None: ...
 
 
-class AuthContextStore(ABC):
-    @abstractmethod
-    async def load(self, archive_id: str) -> AuthContext: ...
-
-
 class ArchiveCatalog(ABC):
     @abstractmethod
     async def list_pages(
@@ -99,9 +91,6 @@ class ArchiveCatalog(ABC):
 
     @abstractmethod
     async def read_package(self, archive_id: str) -> ArtifactReference | None: ...
-
-    @abstractmethod
-    async def read_auth_wait(self, archive_id: str) -> AuthWait | None: ...
 
 
 class OutboxRepository(ABC):
@@ -164,26 +153,6 @@ class TaskRepository(ABC):
     ) -> None: ...
 
     @abstractmethod
-    async def wait_for_auth(
-        self,
-        claim: TaskClaim,
-        generation: int,
-        reason_code: str,
-        message: str,
-    ) -> None: ...
-
-    @abstractmethod
-    async def reactivate_waiting(self, archive_id: str, generation: int) -> None: ...
-
-    @abstractmethod
-    async def decline_waiting(
-        self,
-        archive_id: str,
-        reason_code: str,
-        message: str,
-    ) -> None: ...
-
-    @abstractmethod
     async def release(self, claim: TaskClaim) -> None: ...
 
     @abstractmethod
@@ -191,7 +160,6 @@ class TaskRepository(ABC):
         self,
         claim: TaskClaim,
         discovered_urls: tuple[str, ...],
-        auth_generation: int = DEFAULT_AUTH_GENERATION,
         final_url: str | None = None,
         redirect_chain: tuple[str, ...] = (),
     ) -> None: ...

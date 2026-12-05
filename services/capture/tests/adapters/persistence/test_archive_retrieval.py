@@ -9,8 +9,6 @@ from application.capture.archive_retrieval import ArchiveRetrieval
 from domain.capture import (
     ArchivePage,
     ArtifactReference,
-    AuthWait,
-    AuthWaitPage,
     CaptureOutcome,
     InvalidPageLimit,
     PageCapture,
@@ -78,46 +76,6 @@ async def test_list_pages_paginates_over_discovered_pages(
 
     assert urls == {seed_url, discovered_url}
     assert second.next_cursor is None
-
-
-async def test_read_auth_wait_reports_blocked_pages(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    archive_retrieval: ArchiveRetrieval,
-) -> None:
-    seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
-    await start_archive(crawl_starter)
-    claim = await task_repository.claim("archive-1", identity.url_key)
-
-    assert claim is not None
-
-    await task_repository.wait_for_auth(
-        claim,
-        0,
-        "auth_rejected",
-        "authentication was rejected or expired (HTTP 401)",
-    )
-
-    wait = await archive_retrieval.read_auth_wait("archive-1")
-
-    assert wait == AuthWait(
-        archive_id="archive-1",
-        seed_url=identity.navigation_url,
-        auth_generation=0,
-        pages=(
-            AuthWaitPage(
-                url=identity.navigation_url,
-                reason_code="auth_rejected",
-            ),
-        ),
-    )
-
-
-async def test_read_auth_wait_returns_none_without_blocked_pages(
-    archive_retrieval: ArchiveRetrieval,
-) -> None:
-    assert await archive_retrieval.read_auth_wait("missing") is None
 
 
 async def test_list_pages_rejects_an_invalid_limit(

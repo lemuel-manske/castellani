@@ -13,13 +13,11 @@ from config.environment import (
 from topology.buckets import (
     ARCHIVE_ARTIFACTS_BUCKET,
     ARCHIVE_MANIFESTS_BUCKET,
-    AUTH_PROFILE_BUCKET,
 )
 
 BUCKETS: tuple[str, ...] = (
     ARCHIVE_ARTIFACTS_BUCKET,
     ARCHIVE_MANIFESTS_BUCKET,
-    AUTH_PROFILE_BUCKET,
 )
 
 DELETE_BATCH_SIZE = 1000

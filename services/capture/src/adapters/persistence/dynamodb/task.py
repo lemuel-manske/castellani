@@ -12,18 +12,14 @@ from botocore.exceptions import ClientError
 from domain.capture import (
     ADMISSION_CLOSED,
     ADMISSION_OPEN,
-    DEFAULT_AUTH_GENERATION,
     TASK_CLAIMED,
     TASK_COMPLETED,
     TASK_FAILED,
     TASK_PENDING,
-    TASK_WAITING_FOR_AUTH,
-    AuthGenerationChanged,
     CaptureOutcome,
     CaptureRunMissing,
     CrawlScope,
     DiscoveredPage,
-    InvalidLeaseDuration,
     InvalidTaskClaimRenewal,
     OutOfScopeRedirect,
     PageTask,
@@ -44,18 +40,14 @@ from .error_handling import ConditionalWriteRejected, raise_unless_canceled_or_c
 from .queries.task import (
     DiscoveryPlan,
     admit_discoveries_transaction,
-    auth_generation_changed,
     claim_from_item,
     claim_task_transaction,
     closes_run,
     complete_task_transaction,
-    decline_waiting_transaction,
     finish_pending_task,
     finish_task,
     is_page_captured_message,
     is_release_message,
-    query_waiting_tasks,
-    reactivate_waiting_transaction,
     read_depth,
     read_frontier,
     read_outbox,
@@ -63,7 +55,6 @@ from .queries.task import (
     read_run,
     release_task_transaction,
     renew_task_transaction,
-    wait_for_auth_transaction,
 )
 from .utils import (
     EXPONENTIAL_BACKOFF_ATTEMPTS,
@@ -113,9 +104,6 @@ class DynamoDBTaskRepository(TaskRepository):
         clock: Clock = time.time,
         finalize: CrawlFinalizer | None = None,
     ) -> None:
-        if lease_duration <= 0:
-            raise InvalidLeaseDuration("lease_duration must be positive")
-
         self.client = client
 
         self.lease_duration = lease_duration
@@ -257,15 +245,6 @@ class DynamoDBTaskRepository(TaskRepository):
                                 current is not None
                                 and optional_string(current, "admission") == ADMISSION_CLOSED
                             )
-
-                    if auth_generation_changed(
-                        self.client,
-                        outcome.archive_id,
-                        outcome.auth_generation,
-                    ):
-                        raise AuthGenerationChanged(
-                            "authentication generation changed during capture completion"
-                        ) from error
 
                     current = read_run(self.client, outcome.archive_id)
 
@@ -411,147 +390,10 @@ class DynamoDBTaskRepository(TaskRepository):
         if closed and self.finalize is not None:
             await self.finalize(archive_id)
 
-    async def wait_for_auth(
-        self,
-        claim: TaskClaim,
-        generation: int,
-        reason_code: str,
-        message: str,
-    ) -> None:
-        def do_wait() -> None:
-            now = self.clock()
-
-            run = read_run(self.client, claim.task.archive_id)
-
-            if run is None:
-                raise CaptureRunMissing("Capture run disappeared while pausing for auth")
-
-            transaction = wait_for_auth_transaction(
-                claim,
-                generation,
-                reason_code,
-                message,
-                now,
-            )
-
-            try:
-                exponential_backoff_transact(self.client, transaction, None)
-            except ConditionalWriteRejected as error:
-                existing = read_frontier(
-                    self.client,
-                    claim.task.archive_id,
-                    claim.task.url_key,
-                )
-
-                if (
-                    existing is not None
-                    and optional_string(existing, "state") == TASK_WAITING_FOR_AUTH
-                    and optional_number(existing, "authGeneration") == generation
-                ):
-                    return
-
-                raise TaskClaimLostError("page-task claim is no longer waitable") from error
-
-        await asyncio.to_thread(do_wait)
-
-    async def reactivate_waiting(self, archive_id: str, generation: int) -> None:
-        def do_reactivate() -> None:
-            waiting = query_waiting_tasks(self.client, archive_id)
-
-            for url_key, attempt_id, fence, waiting_generation, _, _ in waiting:
-                if waiting_generation > generation:
-                    continue
-
-                now = self.clock()
-
-                message_id = release_page_message_id(
-                    archive_id,
-                    url_key,
-                    attempt_id,
-                    fence,
-                )
-
-                transaction = reactivate_waiting_transaction(
-                    archive_id,
-                    url_key,
-                    attempt_id,
-                    fence,
-                    generation,
-                    message_id,
-                    now,
-                )
-
-                try:
-                    exponential_backoff_transact(self.client, transaction, None)
-                except ConditionalWriteRejected as error:
-                    existing = read_frontier(self.client, archive_id, url_key)
-
-                    if existing is not None and optional_string(existing, "state") == TASK_PENDING:
-                        continue
-
-                    raise TaskClaimLostError(
-                        "waiting page-task could not be reactivated"
-                    ) from error
-
-        await asyncio.to_thread(do_reactivate)
-
-    async def decline_waiting(
-        self,
-        archive_id: str,
-        reason_code: str,
-        message: str,
-    ) -> None:
-        def do_decline() -> bool:
-            waiting = query_waiting_tasks(self.client, archive_id)
-            closed = False
-
-            for url_key, _, _, _, _, _ in waiting:
-                now = self.clock()
-
-                run = read_run(self.client, archive_id)
-
-                if run is None:
-                    raise CaptureRunMissing("Capture run disappeared during auth decline")
-
-                close = closes_run(run)
-
-                transaction = decline_waiting_transaction(
-                    archive_id,
-                    url_key,
-                    reason_code,
-                    message,
-                    now,
-                    close,
-                )
-
-                try:
-                    exponential_backoff_transact(self.client, transaction, None)
-
-                    closed = closed or close
-                except ConditionalWriteRejected as error:
-                    existing = read_frontier(self.client, archive_id, url_key)
-
-                    if (
-                        existing is not None
-                        and optional_string(existing, "state") == TASK_FAILED
-                        and optional_string(existing, "failureReason") == reason_code
-                    ):
-                        continue
-
-                    raise TaskClaimLostError("waiting page-task could not be declined") from error
-
-            return closed
-
-        closed = await asyncio.to_thread(do_decline)
-
-        if closed and self.finalize is not None:
-            await self.finalize(archive_id)
-
     async def admit_discovered(
         self,
         claim: TaskClaim,
         discovered_urls: tuple[str, ...],
-        auth_generation: int = DEFAULT_AUTH_GENERATION,
         final_url: str | None = None,
         redirect_chain: tuple[str, ...] = (),
     ) -> None:
@@ -612,7 +454,6 @@ class DynamoDBTaskRepository(TaskRepository):
                     () if links_written else links,
                     message_ids,
                     admitted,
-                    auth_generation,
                     parent.depth,
                     now,
                 )
@@ -620,11 +461,6 @@ class DynamoDBTaskRepository(TaskRepository):
                 try:
                     exponential_backoff_transact(self.client, transaction, None)
                 except ConditionalWriteRejected as error:
-                    if auth_generation_changed(self.client, archive_id, auth_generation):
-                        raise AuthGenerationChanged(
-                            "authentication generation changed during discovery admission"
-                        ) from error
-
                     if not self._parent_claim_is_owned(claim, now):
                         raise TaskClaimLostError(
                             "parent page-task claim is no longer owned"
@@ -649,6 +485,39 @@ class DynamoDBTaskRepository(TaskRepository):
                 links_written = True
 
         await asyncio.to_thread(do_admit_discovered)
+
+    async def release(self, claim: TaskClaim) -> None:
+        def do_release():
+            now = self.clock()
+
+            message_id = release_page_message_id(
+                claim.task.archive_id,
+                claim.task.url_key,
+                claim.attempt_id,
+                claim.fence,
+            )
+
+            transaction = release_task_transaction(
+                claim,
+                message_id,
+                now,
+            )
+
+            try:
+                exponential_backoff_transact(self.client, transaction, None)
+            except ConditionalWriteRejected as error:
+                existing = read_outbox(
+                    self.client,
+                    message_id,
+                )
+
+                if existing is None:
+                    raise TaskClaimLostError("page-task claim is no longer releasable") from error
+
+                if not is_release_message(existing, claim):
+                    raise RuntimeError("CapturePage outbox message identity collision") from error
+
+        await asyncio.to_thread(do_release)
 
     def _discovery_plan(
         self,
@@ -743,36 +612,3 @@ class DynamoDBTaskRepository(TaskRepository):
             and optional_number(item, "fence") == claim.fence
             and number_from_item(item, "leaseUntil", default=0) > now
         )
-
-    async def release(self, claim: TaskClaim) -> None:
-        def do_release():
-            now = self.clock()
-
-            message_id = release_page_message_id(
-                claim.task.archive_id,
-                claim.task.url_key,
-                claim.attempt_id,
-                claim.fence,
-            )
-
-            transaction = release_task_transaction(
-                claim,
-                message_id,
-                now,
-            )
-
-            try:
-                exponential_backoff_transact(self.client, transaction, None)
-            except ConditionalWriteRejected as error:
-                existing = read_outbox(
-                    self.client,
-                    message_id,
-                )
-
-                if existing is None:
-                    raise TaskClaimLostError("page-task claim is no longer releasable") from error
-
-                if not is_release_message(existing, claim):
-                    raise RuntimeError("CapturePage outbox message identity collision") from error
-
-        await asyncio.to_thread(do_release)

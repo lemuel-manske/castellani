@@ -3,7 +3,6 @@ from fastapi import APIRouter, HTTPException, Request
 from utils.types import JSON
 
 from ..runtime import CaptureRuntime
-
 from .routes import HEALTH_CHECK_LIVENESS_PATH, HEALTH_CHECK_READINESS_PATH
 
 router = APIRouter()

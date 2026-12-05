@@ -7,8 +7,6 @@ from support.clock import SimpleClock
 
 from contracts.messages import CAPTURE_PAGE_EVENT
 from domain.capture import (
-    InvalidLeaseDuration,
-    InvalidRescheduleDelay,
     OutboxLeaseLostError,
     OutboxMessage,
     StartCrawl,
@@ -139,31 +137,3 @@ async def test_confirm_rejects_a_stale_lease(
 
     with pytest.raises(OutboxLeaseLostError):
         await outbox_repository.confirm(message)
-
-
-async def test_claim_rejects_a_nonpositive_lease(
-    outbox_repository: OutboxRepository,
-) -> None:
-    with pytest.raises(InvalidLeaseDuration):
-        await outbox_repository.claim(0.0)
-
-
-async def test_reschedule_rejects_a_negative_delay(
-    crawl_starter: CrawlStarter,
-    outbox_repository: OutboxRepository,
-) -> None:
-    await crawl_starter(
-        StartCrawl(
-            archive_id="archive-1",
-            seed_url="https://example.org/",
-            max_depth=1,
-            max_pages=10,
-        )
-    )
-
-    message = await outbox_repository.claim(60.0)
-
-    assert message is not None
-
-    with pytest.raises(InvalidRescheduleDelay):
-        await outbox_repository.reschedule(message, -1.0)

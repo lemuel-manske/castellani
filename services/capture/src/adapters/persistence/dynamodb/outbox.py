@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 import json
 import time
@@ -9,8 +7,6 @@ from typing import TYPE_CHECKING, Any, cast
 from botocore.exceptions import ClientError
 
 from domain.capture import (
-    InvalidLeaseDuration,
-    InvalidRescheduleDelay,
     OutboxLeaseLostError,
     OutboxMessage,
 )
@@ -49,9 +45,6 @@ class DynamoDBOutbox(OutboxRepository):
         self.clock = clock
 
     async def claim(self, lease_duration: float) -> OutboxMessage | None:
-        if lease_duration <= 0:
-            raise InvalidLeaseDuration("lease_duration must be positive")
-
         def try_claim(
             item: dict[str, Any],
             status: str,
@@ -150,9 +143,6 @@ class DynamoDBOutbox(OutboxRepository):
         await asyncio.to_thread(confirm)
 
     async def reschedule(self, message: OutboxMessage, delay: float) -> None:
-        if delay < 0:
-            raise InvalidRescheduleDelay("delay must not be negative")
-
         def reschedule() -> None:
             next_attempt_at = self.clock() + delay
 

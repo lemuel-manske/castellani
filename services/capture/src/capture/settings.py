@@ -3,7 +3,7 @@ from pathlib import Path
 
 from config.environment import (
     CAPTURE_ALLOW_PRIVATE_NETWORKS,
-    CAPTURE_ARTIFACT_DIRECTORY,
+    CAPTURE_ARTIFACT_DIR,
     CAPTURE_AWS_ACCESS_KEY_ID,
     CAPTURE_AWS_REGION,
     CAPTURE_AWS_SECRET_ACCESS_KEY,
@@ -67,7 +67,7 @@ class CaptureSettings:
     @classmethod
     def from_environment(cls) -> "CaptureSettings":
         artifact_dir = a_path(
-            CAPTURE_ARTIFACT_DIRECTORY,
+            CAPTURE_ARTIFACT_DIR,
             DEFAULT_ARTIFACT_DIRECTORY,
         )
 

@@ -9,7 +9,7 @@ import boto3
 from aio_pika.abc import AbstractRobustConnection
 from crawler.results import CaptureLimits
 
-from adapters.artifacts.s3 import S3ArtifactStore, S3AuthProfileStore
+from adapters.artifacts.s3 import S3ArtifactStore
 from adapters.messaging.rabbitmq.consumer import (
     RabbitMQCompensationDecisionConsumer,
     RabbitMQPageTaskConsumer,
@@ -25,9 +25,8 @@ from adapters.persistence.dynamodb.host_limiter import DynamoDBHostRateLimiter
 from adapters.persistence.dynamodb.outbox import DynamoDBOutbox
 from adapters.persistence.dynamodb.publication import DynamoDBArchivePublicationRepository
 from adapters.persistence.dynamodb.run import DynamoDBRunStarter
-from adapters.persistence.dynamodb.session import DynamoDBSessionStore
 from adapters.persistence.dynamodb.task import DynamoDBTaskRepository
-from application.capture import OutboxDispatcher, StoredAuthContexts
+from application.capture import OutboxDispatcher
 from application.capture.archive_decisions import ArchiveDecisionProcessor
 from application.capture.archive_finalization import (
     ArchiveManifestFinalizer,
@@ -35,11 +34,9 @@ from application.capture.archive_finalization import (
 )
 from application.capture.archive_preparation import ArchivePackager
 from application.capture.archive_retrieval import ArchiveRetrieval
-from application.capture.auth_wait import AuthWaitService
 from application.capture.dead_letters import DeadLetterAccounting
 from application.capture.page_tasks import PageTaskProcessor
 from application.capture.start_crawls import StartCrawlProcessor
-from ports.login import AuthProfileCipher
 from topology.tables import CAPTURE_TABLES
 
 from .settings import CaptureSettings
@@ -81,7 +78,6 @@ class CaptureRuntime:
         self.consumer_supervisors: list[ConsumerSupervisor] = []
 
         self._archive_retrieval: ArchiveRetrieval | None = None
-        self._auth_wait: AuthWaitService | None = None
 
         self._ready = False
 
@@ -95,13 +91,6 @@ class CaptureRuntime:
             raise RuntimeError("CaptureRuntime is not ready")
 
         return self._archive_retrieval
-
-    @property
-    def auth_wait(self) -> AuthWaitService:
-        if self._auth_wait is None:
-            raise RuntimeError("CaptureRuntime is not ready")
-
-        return self._auth_wait
 
     async def start(self) -> None:
         try:
@@ -160,11 +149,6 @@ class CaptureRuntime:
                 tasks=task_repository,
             )
 
-            self._auth_wait = AuthWaitService(
-                retrieval=self._archive_retrieval,
-                tasks=task_repository,
-            )
-
             allocator = DynamoDBCaptureAllocator(
                 client=self.dynamodb_client,
                 slot_count=self.settings.browser_slot_count,
@@ -176,20 +160,11 @@ class CaptureRuntime:
                 interval_seconds=self.settings.host_request_interval,
             )
 
-            auth_contexts = StoredAuthContexts(
-                sessions=DynamoDBSessionStore(client=self.dynamodb_client),
-                profiles=S3AuthProfileStore(
-                    s3_client=self.s3_client,
-                    cipher=AuthProfileCipher(self.settings.auth_profile_key),
-                ),
-            )
-
             worker = new_worker(
                 task_repository=task_repository,
                 capture_allocator=allocator,
                 host_rate_limiter=host_rate_limiter,
                 artifacts=artifacts,
-                auth_contexts=auth_contexts,
                 limits=CaptureLimits(
                     allow_private_networks=self.settings.allow_private_networks,
                 ),

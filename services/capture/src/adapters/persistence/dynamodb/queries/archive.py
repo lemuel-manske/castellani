@@ -10,10 +10,7 @@ from domain.capture import (
     TASK_COMPLETED,
     TASK_FAILED,
     TASK_PENDING,
-    TASK_WAITING_FOR_AUTH,
     ArchivePage,
-    AuthWait,
-    AuthWaitPage,
     InvalidArchiveCursor,
     PageListing,
     SnapshotReference,
@@ -22,7 +19,6 @@ from topology.tables import FRONTIER_TABLE, SNAPSHOTS_TABLE
 
 from ..values import number_from_item, optional_string, optional_string_list, string_from_item
 from .common import with_cursor
-from .task import query_waiting_tasks, read_run
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -30,7 +26,6 @@ if TYPE_CHECKING:
 PAGE_STATUSES = {
     TASK_PENDING: "PENDING",
     TASK_CLAIMED: "RUNNING",
-    TASK_WAITING_FOR_AUTH: "WAITING_FOR_AUTH",
     TASK_COMPLETED: "CAPTURED",
     TASK_FAILED: "FAILED",
 }
@@ -70,25 +65,6 @@ def query_pages(
         )
 
     return PageListing(items=items, next_cursor=next_cursor)
-
-
-def read_auth_wait(client: DynamoDBClient, archive_id: str) -> AuthWait | None:
-    run = read_run(client, archive_id)
-
-    if run is None:
-        return None
-
-    waiting = query_waiting_tasks(client, archive_id)
-
-    if not waiting:
-        return None
-
-    return AuthWait(
-        archive_id=archive_id,
-        seed_url=string_from_item(run, "seedUrl"),
-        auth_generation=int(number_from_item(run, "authGeneration", default=0)),
-        pages=tuple(AuthWaitPage(url=page[4], reason_code=page[5]) for page in waiting),
-    )
 
 
 def read_snapshot(

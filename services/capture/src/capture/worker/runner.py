@@ -4,12 +4,8 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from crawler import CaptureLimits, capture_page
-from crawler.results import AuthRejected
 
 from domain.capture import (
-    DEFAULT_AUTH_GENERATION,
-    AuthContext,
-    AuthGenerationChanged,
     CaptureOutcome,
     CaptureReservation,
     PageCapture,
@@ -18,7 +14,6 @@ from domain.capture import (
 )
 from ports.artifacts import ArtifactStore
 from ports.capture import (
-    AuthContextStore,
     CaptureAllocator,
     HostRateLimiter,
     TaskRepository,
@@ -37,13 +32,11 @@ class CaptureExecutor:
         self,
         url: str,
         output_dir: Path,
-        auth_context: AuthContext,
     ) -> CaptureArtifact:
         result = await capture_page(
             url,
             output_dir,
             limits=self.limits,
-            storage_state=auth_context.storage_state,
         )
 
         return CaptureArtifact(
@@ -71,7 +64,6 @@ class ConcreteCaptureWorker(CaptureRunner):
         capture_allocator: CaptureAllocator,
         host_rate_limiter: HostRateLimiter,
         artifacts: ArtifactStore,
-        auth_contexts: AuthContextStore,
         limits: CaptureLimits | None = None,
         on_error: Callable[[Exception], Awaitable[None]] | None = None,
     ) -> None:
@@ -80,7 +72,6 @@ class ConcreteCaptureWorker(CaptureRunner):
         self.host_rate_limiter = host_rate_limiter
         self.executor = CaptureExecutor(limits=limits)
         self.artifacts = artifacts
-        self.auth_contexts = auth_contexts
 
         self.on_error = on_error or awaitable(noop)
 
@@ -103,8 +94,6 @@ class ConcreteCaptureWorker(CaptureRunner):
 
         terminal_state = [False]
 
-        auth_generation_state = [DEFAULT_AUTH_GENERATION]
-
         stop_heartbeat = asyncio.Event()
         lease_changed = asyncio.Event()
 
@@ -124,7 +113,6 @@ class ConcreteCaptureWorker(CaptureRunner):
                 directory_state,
                 artifact_claim_state,
                 terminal_state,
-                auth_generation_state,
                 lease_changed,
             )
         )
@@ -142,23 +130,6 @@ class ConcreteCaptureWorker(CaptureRunner):
 
                 try:
                     await operation
-                except AuthRejected as error:
-                    await self.task_repository.wait_for_auth(
-                        claim_state[0],
-                        auth_generation_state[0],
-                        str(error.reason_code.value),
-                        str(error),
-                    )
-
-                    await self.on_error(error)
-
-                    return
-                except AuthGenerationChanged as error:
-                    await self.task_repository.release(claim_state[0])
-
-                    await self.on_error(error)
-
-                    return
                 except Exception as error:
                     if not terminal_state[0]:
                         await self.task_repository.fail(
@@ -227,7 +198,6 @@ class ConcreteCaptureWorker(CaptureRunner):
         directory_state: list[Path | None],
         artifact_claim_state: list[TaskClaim | None],
         terminal_state: list[bool],
-        auth_generation_state: list[int],
         lease_changed: asyncio.Event,
     ) -> None:
         await self.host_rate_limiter.wait(
@@ -255,20 +225,14 @@ class ConcreteCaptureWorker(CaptureRunner):
         artifact_claim_state[0] = artifact_claim
         directory_state[0] = directory
 
-        auth_context = await self.auth_contexts.load(claim_state[0].task.archive_id)
-
-        auth_generation_state[0] = auth_context.generation
-
         artifact: CaptureArtifact = await self.executor.execute(
             claim_state[0].task.url,
             directory,
-            auth_context,
         )
 
         await self.task_repository.admit_discovered(
             claim_state[0],
             artifact.capture.discovered_urls,
-            auth_context.generation,
             artifact.capture.final_url,
             artifact.capture.redirect_chain,
         )
@@ -292,7 +256,6 @@ class ConcreteCaptureWorker(CaptureRunner):
             snapshot_id=snapshot_id,
             capture=artifact.capture,
             warc_artifacts=warc_artifacts,
-            auth_generation=auth_context.generation,
             missing_resources=artifact.blocked_urls,
         )
 
