@@ -24,7 +24,7 @@ from adapters.persistence.dynamodb.finalize import DynamoDBArchiveFinalizationRe
 from adapters.persistence.dynamodb.host_limiter import DynamoDBHostRateLimiter
 from adapters.persistence.dynamodb.outbox import DynamoDBOutbox
 from adapters.persistence.dynamodb.publication import DynamoDBArchivePublicationRepository
-from adapters.persistence.dynamodb.run import DynamoDBRunStarter
+from adapters.persistence.dynamodb.run import DynamoDBCrawlStarter
 from adapters.persistence.dynamodb.task import DynamoDBTaskRepository
 from application.capture import OutboxDispatcher
 from application.capture.archive_decisions import ArchiveDecisionProcessor
@@ -228,7 +228,7 @@ class CaptureRuntime:
 
             start_processor = StartCrawlProcessor(
                 consumer=self.start_consumer,
-                starter=DynamoDBRunStarter(client=self.dynamodb_client),
+                starter=DynamoDBCrawlStarter(client=self.dynamodb_client),
             )
 
             start_supervisor = ConsumerSupervisor(

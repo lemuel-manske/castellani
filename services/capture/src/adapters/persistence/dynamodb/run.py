@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 
-class DynamoDBRunStarter(CrawlStarter):
+class DynamoDBCrawlStarter(CrawlStarter):
     """Seeds a crawl run, its seed page, and the first CapturePage outbox record."""
 
     def __init__(
