@@ -88,10 +88,7 @@ def boolean(name: str, default: bool = False) -> bool:
     raise ValueError(f"{name} must be a boolean")
 
 
-def a_path(name: str, default: str) -> Path:
-    value = os.getenv(name, default)
-
-    if not value.strip():
-        raise ValueError(f"{name} must be non-empty")
+def required_path(name: str, default: str) -> Path:
+    value = required(name) or default
 
     return Path(value)

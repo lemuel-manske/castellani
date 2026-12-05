@@ -16,7 +16,7 @@ from config.environment import (
     CAPTURE_OUTBOX_RETRY_SECONDS,
     CAPTURE_RABBITMQ_URL,
     CAPTURE_S3_ENDPOINT_URL,
-    a_path,
+    required_path,
     boolean,
     nonnegative_float,
     positive_float,
@@ -63,7 +63,7 @@ class CaptureSettings:
 
     @classmethod
     def from_environment(cls) -> "CaptureSettings":
-        artifact_dir = a_path(
+        artifact_dir = required_path(
             CAPTURE_ARTIFACT_DIR,
             DEFAULT_ARTIFACT_DIRECTORY,
         )
