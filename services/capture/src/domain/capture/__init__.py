@@ -13,14 +13,29 @@ from .archive import (
     WACZObject,
     WACZRangeNotSatisfiable,
 )
-from .capture import ArtifactReference, CaptureOutcome, PageCapture, new_snapshot_id
+from .capture import (
+    OUTCOME_AUTH_BLOCKED,
+    OUTCOME_CAPTURE_FAILED,
+    OUTCOME_CAPTURED,
+    OUTCOME_PARTIAL_CAPTURE,
+    OUTCOME_UNSUPPORTED_CONTENT,
+    ArtifactReference,
+    CaptureOutcome,
+    PageCapture,
+    classify_capture_outcome,
+    new_snapshot_id,
+)
 from .crawl import (
     ADMISSION_CLOSED,
     ADMISSION_OPEN,
     MANIFEST_PENDING,
     MANIFEST_PUBLISHED,
     CaptureRunMissing,
+    CrawlScope,
+    DiscoveredPage,
+    OutOfScopeRedirect,
     StartCrawl,
+    identify_discovered_pages,
 )
 from .dead_letter import (
     DEAD_LETTER_PENDING,
@@ -30,12 +45,6 @@ from .dead_letter import (
     REASON_RETRIES_EXHAUSTED,
     REASON_UNSUPPORTED_VERSION,
     DeadLetter,
-)
-from .discovery import (
-    CrawlScope,
-    DiscoveredPage,
-    OutOfScopeRedirect,
-    identify_discovered_pages,
 )
 from .manifest import (
     DEFAULT_NORMALIZER_VERSION,
@@ -50,14 +59,6 @@ from .manifest import (
     manifest_message_id,
 )
 from .outbox import OutboxLeaseLostError, OutboxMessage
-from .outcome import (
-    OUTCOME_AUTH_BLOCKED,
-    OUTCOME_CAPTURE_FAILED,
-    OUTCOME_CAPTURED,
-    OUTCOME_PARTIAL_CAPTURE,
-    OUTCOME_UNSUPPORTED_CONTENT,
-    classify_capture_outcome,
-)
 from .package import (
     DECISION_COMPENSATE,
     DECISION_PUBLISH,
