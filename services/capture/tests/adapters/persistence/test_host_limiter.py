@@ -1,8 +1,7 @@
 import asyncio
 
 import pytest
-from fixtures.host_limiter import AdvancingSleeper
-from support.clock import SimpleClock
+from support.clock import SimpleClock, SimpleSleeper
 
 from ports.capture import HostRateLimiter
 
@@ -14,26 +13,26 @@ OTHER_URL = "https://other.example/page"
 
 async def test_first_page_capture_for_a_host_starts_immediately(
     host_limiter: HostRateLimiter,
-    host_sleeper: AdvancingSleeper,
+    sleeper: SimpleSleeper,
 ) -> None:
     await host_limiter.wait(URL, "attempt-1")
 
-    assert host_sleeper.delays == []
+    assert sleeper.delays == []
 
 
 async def test_next_page_capture_for_the_same_host_waits(
     host_limiter: HostRateLimiter,
-    host_sleeper: AdvancingSleeper,
+    sleeper: SimpleSleeper,
 ) -> None:
     await host_limiter.wait(URL, "attempt-1")
     await host_limiter.wait(URL, "attempt-2")
 
-    assert host_sleeper.delays == [1.0]
+    assert sleeper.delays == [1.0]
 
 
 async def test_page_capture_after_an_idle_period_starts_immediately(
     host_limiter: HostRateLimiter,
-    host_sleeper: AdvancingSleeper,
+    sleeper: SimpleSleeper,
     clock: SimpleClock,
 ) -> None:
     await host_limiter.wait(URL, "attempt-1")
@@ -42,26 +41,26 @@ async def test_page_capture_after_an_idle_period_starts_immediately(
 
     await host_limiter.wait(URL, "attempt-2")
 
-    assert host_sleeper.delays == []
+    assert sleeper.delays == []
 
 
 async def test_page_captures_for_different_hosts_do_not_wait(
     host_limiter: HostRateLimiter,
-    host_sleeper: AdvancingSleeper,
+    sleeper: SimpleSleeper,
 ) -> None:
     await host_limiter.wait(URL, "attempt-1")
     await host_limiter.wait(OTHER_URL, "attempt-2")
 
-    assert host_sleeper.delays == []
+    assert sleeper.delays == []
 
 
 async def test_concurrent_attempts_reserve_distinct_slots(
     host_limiter: HostRateLimiter,
-    host_sleeper: AdvancingSleeper,
+    sleeper: SimpleSleeper,
 ) -> None:
     await asyncio.gather(
         host_limiter.wait(URL, "attempt-1"),
         host_limiter.wait(URL, "attempt-2"),
     )
 
-    assert host_sleeper.delays == [1.0]
+    assert sleeper.delays == [1.0]

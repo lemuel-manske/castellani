@@ -2,7 +2,7 @@ import pytest
 from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_s3.client import S3Client
 
-from adapters.artifacts.s3 import S3ArtifactStore
+from adapters.artifacts.s3 import S3ManifestArtifacts
 from adapters.persistence.dynamodb.finalize import DynamoDBArchiveFinalizationRepository
 from application.capture.archive_finalization import ArchiveManifestFinalizer
 from ports.capture import ArchiveFinalizationRepository, CrawlFinalizer
@@ -24,5 +24,5 @@ def manifest_finalizer(
 ) -> CrawlFinalizer:
     return ArchiveManifestFinalizer(
         repository=finalization_repository,
-        artifacts=S3ArtifactStore(s3),
+        artifacts=S3ManifestArtifacts(s3),
     )

@@ -3,7 +3,6 @@ import asyncio
 from ports.capture import OutboxRepository
 from ports.messaging import MessagePublisher
 
-
 DEFAULT_LEASE_DURATION = 30.0
 DEFAULT_RETRY_DELAY = 5.0
 DEFAULT_POLL_INTERVAL = 0.5

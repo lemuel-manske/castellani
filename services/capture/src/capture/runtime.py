@@ -9,7 +9,13 @@ import boto3
 from aio_pika.abc import AbstractRobustConnection
 from crawler.results import CaptureLimits
 
-from adapters.artifacts.s3 import S3ArtifactStore
+from adapters.artifacts.s3 import (
+    S3ArtifactStore,
+    S3DecisionArtifacts,
+    S3ManifestArtifacts,
+    S3PackageArtifacts,
+    S3WACZArtifacts,
+)
 from adapters.messaging.rabbitmq.consumer import (
     RabbitMQCompensationDecisionConsumer,
     RabbitMQPageTaskConsumer,
@@ -26,7 +32,6 @@ from adapters.persistence.dynamodb.outbox import DynamoDBOutbox
 from adapters.persistence.dynamodb.publication import DynamoDBArchivePublicationRepository
 from adapters.persistence.dynamodb.run import DynamoDBCrawlStarter
 from adapters.persistence.dynamodb.task import DynamoDBTaskRepository
-from application.capture import OutboxDispatcher
 from application.capture.archive_decisions import ArchiveDecisionProcessor
 from application.capture.archive_finalization import (
     ArchiveManifestFinalizer,
@@ -35,6 +40,7 @@ from application.capture.archive_finalization import (
 from application.capture.archive_preparation import ArchivePackager
 from application.capture.archive_retrieval import ArchiveRetrieval
 from application.capture.dead_letters import DeadLetterAccounting
+from application.capture.outbox import OutboxDispatcher
 from application.capture.page_tasks import PageTaskProcessor
 from application.capture.start_crawls import StartCrawlProcessor
 from topology.tables import CAPTURE_TABLES
@@ -126,7 +132,7 @@ class CaptureRuntime:
 
             self._archive_retrieval = ArchiveRetrieval(
                 catalog=catalog,
-                artifacts=artifacts,
+                artifacts=S3WACZArtifacts(client=self.s3_client),
             )
 
             finalization_repository = DynamoDBArchiveFinalizationRepository(
@@ -135,7 +141,7 @@ class CaptureRuntime:
 
             finalizer = ArchiveManifestFinalizer(
                 repository=finalization_repository,
-                artifacts=artifacts,
+                artifacts=S3ManifestArtifacts(client=self.s3_client),
             )
 
             task_repository = DynamoDBTaskRepository(
@@ -186,7 +192,8 @@ class CaptureRuntime:
             self.packaging_task = asyncio.create_task(
                 ArchivePackager(
                     repository=publication_repository,
-                    artifacts=artifacts,
+                    artifacts=S3PackageArtifacts(client=self.s3_client),
+                    manifests=S3ManifestArtifacts(client=self.s3_client),
                     root=self.settings.packages_directory,
                     lease_duration=self.settings.outbox_lease_duration,
                     poll_interval=self.settings.outbox_poll_interval,
@@ -260,7 +267,7 @@ class CaptureRuntime:
 
             decision_processor = ArchiveDecisionProcessor(
                 repository=publication_repository,
-                artifacts=artifacts,
+                artifacts=S3DecisionArtifacts(client=self.s3_client),
                 publication_consumer=self.publication_consumer,
                 compensation_consumer=self.compensation_consumer,
             )

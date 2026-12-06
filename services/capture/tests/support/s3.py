@@ -5,8 +5,8 @@ from mypy_boto3_s3.client import S3Client
 from mypy_boto3_s3.type_defs import DeleteTypeDef, ObjectIdentifierTypeDef
 
 from config.environment import (
-    CAPTURE_AWS_REGION,
     CAPTURE_AWS_ACCESS_KEY_ID,
+    CAPTURE_AWS_REGION,
     CAPTURE_AWS_SECRET_ACCESS_KEY,
     CAPTURE_S3_ENDPOINT_URL,
 )
@@ -35,7 +35,10 @@ def new_s3_client() -> S3Client:
 
 def setup_s3(client: S3Client) -> None:
     for bucket in BUCKETS:
-        client.create_bucket(Bucket=bucket)
+        try:
+            client.create_bucket(Bucket=bucket)
+        except client.exceptions.BucketAlreadyOwnedByYou:
+            pass
 
 
 def cleanup_s3(client: S3Client) -> None:

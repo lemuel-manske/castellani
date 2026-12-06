@@ -261,7 +261,6 @@ def completion_run_update(
         ":open": {"S": ADMISSION_OPEN},
         ":one": {"N": "1"},
         ":minus_one": {"N": "-1"},
-        ":zero": {"N": "0"},
     }
     expression = _closure_expression(now, names, values) if close else ""
     expression += "ADD #outstanding :minus_one, #completed :one"
@@ -542,7 +541,6 @@ def admit_discoveries_transaction(
 
     run_values: dict[str, Any] = {
         ":open": {"S": ADMISSION_OPEN},
-        ":zero": {"N": "0"},
     }
 
     run_condition = "#admission = :open"
@@ -584,7 +582,6 @@ def admit_discoveries_transaction(
                     },
                     "ExpressionAttributeValues": {
                         ":open": {"S": ADMISSION_OPEN},
-                        ":zero": {"N": "0"},
                     },
                 }
             }

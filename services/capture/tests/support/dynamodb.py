@@ -5,8 +5,8 @@ from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_dynamodb.type_defs import CreateTableInputTypeDef
 
 from config.environment import (
-    CAPTURE_AWS_REGION,
     CAPTURE_AWS_ACCESS_KEY_ID,
+    CAPTURE_AWS_REGION,
     CAPTURE_AWS_SECRET_ACCESS_KEY,
     CAPTURE_DYNAMODB_ENDPOINT_URL,
 )

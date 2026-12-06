@@ -16,12 +16,12 @@ from config.environment import (
     CAPTURE_OUTBOX_RETRY_SECONDS,
     CAPTURE_RABBITMQ_URL,
     CAPTURE_S3_ENDPOINT_URL,
-    required_path,
     boolean,
     nonnegative_float,
     positive_float,
     positive_int,
     required,
+    required_path,
 )
 
 DEFAULT_LEASE_DURATION = 60.0

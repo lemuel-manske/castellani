@@ -4,19 +4,18 @@ from email.utils import format_datetime
 
 class InvalidRange(ValueError):
     """
-    Raised when an invalid HTTP Range header is encountered or the requested range is not satisfiable.
+    Raised when the range is not satisfiable.
     """
 
-    pass
+
+def desserialize_etag(value: str) -> str:
+    return value.removeprefix("W/").strip('"')
 
 
-def http_last_modified(value: datetime | None) -> str | None:
+def serialize_last_modified(value: datetime) -> str:
     """
     Converts a datetime to an HTTP Last-Modified header value in RFC 1123 format.
     """
-
-    if value is None:
-        return None
 
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC)
@@ -26,15 +25,7 @@ def http_last_modified(value: datetime | None) -> str | None:
     return format_datetime(value, usegmt=True)
 
 
-def normalize_etag(value: str) -> str:
-    """
-    Normalizes an ETag value by removing the weak validator prefix and stripping quotes.
-    """
-
-    return value.removeprefix("W/").strip('"')
-
-
-def parse_range(header: str, content_length: int) -> tuple[int, int | None]:
+def desserialize_range(header: str) -> tuple[int, int | None]:
     """
     Parses a Range header and returns the start and end byte positions.
     """
@@ -51,7 +42,7 @@ def parse_range(header: str, content_length: int) -> tuple[int, int | None]:
             if suffix_length < 1:
                 raise InvalidRange
 
-            return max(0, content_length - suffix_length), content_length - 1
+            return 0, None
 
         start = int(start_text)
         end = int(end_text) if end_text else None

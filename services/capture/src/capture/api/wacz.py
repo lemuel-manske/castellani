@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import Response, StreamingResponse
 
+from application.capture.archive_retrieval import ArchiveRetrieval
 from domain.capture import WACZObject
+from utils.http import desserialize_etag, desserialize_range, serialize_last_modified
 from utils.problem import problem
 
 from .routes import ARCHIVE_WACZ_PATH
@@ -13,11 +15,21 @@ router = APIRouter()
 async def get_wacz(archive_id: str, request: Request) -> Response:
     result = await read_wacz(archive_id, request, metadata_only=False)
 
-    if isinstance(result, Response):
-        return result
+    if result is None:
+        return problem(
+            404,
+            "wacz-not-found",
+            "WACZ Not Found",
+            "No published WACZ exists for this archive.",
+        )
 
     if result.body is None:
-        return problem(500, "internal", "Internal Server Error", "WACZ body is unavailable.")
+        return problem(
+            500,
+            "internal",
+            "Internal Server Error",
+            "WACZ body is unavailable.",
+        )
 
     return StreamingResponse(
         result.body,
@@ -31,8 +43,13 @@ async def get_wacz(archive_id: str, request: Request) -> Response:
 async def head_wacz(archive_id: str, request: Request) -> Response:
     result = await read_wacz(archive_id, request, metadata_only=True)
 
-    if isinstance(result, Response):
-        return result
+    if result is None:
+        return problem(
+            404,
+            "wacz-not-found",
+            "WACZ Not Found",
+            "No published WACZ exists for this archive.",
+        )
 
     return Response(
         status_code=status_code(result),
@@ -45,23 +62,21 @@ async def read_wacz(
     archive_id: str,
     request: Request,
     metadata_only: bool,
-) -> WACZObject | Response:
-    retrieval = request.app.state.archive_retrieval
+) -> WACZObject | None:
+    retrieval: ArchiveRetrieval = request.app.state.archive_retrieval
+
+    range_header = request.headers.get("Range")
+    etag_header = request.headers.get("If-None-Match")
+
+    range_ = desserialize_range(range_header) if range_header else None
+    etag = desserialize_etag(etag_header) if etag_header else None
 
     result = await retrieval.read_wacz(
         archive_id,
-        request.headers.get("range"),
-        request.headers.get("if-range"),
+        range_=range_,
+        fingerprint=etag,
         metadata_only=metadata_only,
     )
-
-    if result is None:
-        return problem(
-            404,
-            "wacz-not-found",
-            "WACZ Not Found",
-            "No published WACZ exists for this archive.",
-        )
 
     return result
 
@@ -71,16 +86,22 @@ def status_code(result: WACZObject) -> int:
 
 
 def wacz_headers(result: WACZObject) -> dict[str, str]:
+    content_length = str(result.content_length)
+
     headers = {
         "Accept-Ranges": "bytes",
-        "Content-Length": str(result.content_length),
-        "ETag": result.etag,
+        "Content-Length": content_length,
+        "ETag": result.fingerprint,
     }
 
     if result.last_modified is not None:
-        headers["Last-Modified"] = result.last_modified
+        headers["Last-Modified"] = serialize_last_modified(result.last_modified)
 
-    if result.content_range is not None:
-        headers["Content-Range"] = result.content_range
+    start = result.start
+    end = result.end
+
+    if result.partial and start is not None and end is not None:
+        headers["Content-Length"] = str(end - start + 1)
+        headers["Content-Range"] = f"bytes {start}-{end}/{content_length}"
 
     return headers

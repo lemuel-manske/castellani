@@ -6,7 +6,7 @@ from domain.capture import ArtifactReference, TaskClaim, WACZObject
 
 class ArtifactStore(ABC):
     @abstractmethod
-    async def create_attempt_directory(self, claim: TaskClaim) -> Path: ...
+    async def new_attempt(self, claim: TaskClaim) -> Path: ...
 
     @abstractmethod
     async def persist_attempt(
@@ -33,15 +33,14 @@ class ManifestArtifacts(ABC):
     @abstractmethod
     async def persist_manifest(self, archive_id: str, body: bytes) -> ArtifactReference: ...
 
-
-class PackageArtifacts(ABC):
     @abstractmethod
-    async def read_object(
+    async def read_manifest(
         self,
-        bucket: str,
         key: str,
     ) -> tuple[bytes, ArtifactReference]: ...
 
+
+class PackageArtifacts(ABC):
     @abstractmethod
     async def download_artifact(
         self,
@@ -63,7 +62,7 @@ class WACZArtifacts(ABC):
     async def read_wacz(
         self,
         reference: ArtifactReference,
-        range_header: str | None,
-        if_range: str | None,
+        range_: tuple[int, int | None] | None,
+        fingerprint: str | None = None,
         metadata_only: bool = False,
     ) -> WACZObject: ...

@@ -11,6 +11,7 @@ class SimpleClock:
     def restart(self) -> None:
         self.now = 1_800_000_000.0
 
+
 class SimpleSleeper:
     def __init__(self, clock: SimpleClock) -> None:
         self.clock = clock

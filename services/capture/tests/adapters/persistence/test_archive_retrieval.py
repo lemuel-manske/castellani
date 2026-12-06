@@ -33,7 +33,7 @@ from ports.capture import (
 pytestmark = pytest.mark.integration
 
 WACZ_BYTES = b"0123456789"
-WACZ_ETAG = f'"{md5(WACZ_BYTES).hexdigest()}"'
+WACZ_FINGERPRINT = f'"{md5(WACZ_BYTES).hexdigest()}"'
 
 
 async def test_list_pages_returns_the_seeded_page(
@@ -135,7 +135,7 @@ async def test_read_wacz_returns_the_published_object(
         tmp_path,
     )
 
-    wacz = await archive_retrieval.read_wacz("archive-1", None, None)
+    wacz = await archive_retrieval.read_wacz("archive-1")
 
     assert wacz is not None
 
@@ -144,11 +144,11 @@ async def test_read_wacz_returns_the_published_object(
     assert replace(wacz, body=None) == WACZObject(
         body=None,
         content_length=len(WACZ_BYTES),
-        etag=WACZ_ETAG,
+        fingerprint=WACZ_FINGERPRINT,
         last_modified=wacz.last_modified,
-        content_range=None,
         partial=False,
     )
+
     assert body == WACZ_BYTES
 
 
@@ -170,15 +170,15 @@ async def test_read_wacz_returns_metadata_only(
         tmp_path,
     )
 
-    wacz = await archive_retrieval.read_wacz("archive-1", None, None, metadata_only=True)
+    wacz = await archive_retrieval.read_wacz("archive-1", metadata_only=True)
 
     assert wacz is not None
+
     assert wacz == WACZObject(
         body=None,
         content_length=len(WACZ_BYTES),
-        etag=WACZ_ETAG,
+        fingerprint=WACZ_FINGERPRINT,
         last_modified=wacz.last_modified,
-        content_range=None,
         partial=False,
     )
 
@@ -201,7 +201,7 @@ async def test_read_wacz_returns_a_byte_range(
         tmp_path,
     )
 
-    wacz = await archive_retrieval.read_wacz("archive-1", "bytes=2-5", None)
+    wacz = await archive_retrieval.read_wacz("archive-1", range_=(2, 5))
 
     assert wacz is not None
 
@@ -209,12 +209,14 @@ async def test_read_wacz_returns_a_byte_range(
 
     assert replace(wacz, body=None) == WACZObject(
         body=None,
-        content_length=4,
-        etag=WACZ_ETAG,
-        last_modified=wacz.last_modified,
-        content_range="bytes 2-5/10",
+        start=2,
+        end=5,
+        content_length=10,
         partial=True,
+        fingerprint=WACZ_FINGERPRINT,
+        last_modified=wacz.last_modified,
     )
+
     assert body == WACZ_BYTES[2:6]
 
 
@@ -236,10 +238,15 @@ async def test_read_wacz_honors_a_matching_if_range(
         tmp_path,
     )
 
-    wacz = await archive_retrieval.read_wacz("archive-1", "bytes=0-2", WACZ_ETAG)
+    wacz = await archive_retrieval.read_wacz(
+        "archive-1", range_=(0, 2), fingerprint=WACZ_FINGERPRINT
+    )
 
     assert wacz is not None
-    assert wacz.content_range == "bytes 0-2/10"
+
+    assert wacz.start == 0
+    assert wacz.end == 2
+    assert wacz.content_length == 10
 
 
 async def test_read_wacz_ignores_a_range_with_a_stale_if_range(
@@ -260,10 +267,9 @@ async def test_read_wacz_ignores_a_range_with_a_stale_if_range(
         tmp_path,
     )
 
-    wacz = await archive_retrieval.read_wacz("archive-1", "bytes=0-2", '"stale"')
+    wacz = await archive_retrieval.read_wacz("archive-1", range_=(0, 2), fingerprint="stale")
 
     assert wacz is not None
-    assert wacz.content_range is None
 
 
 async def test_read_wacz_rejects_an_unsatisfiable_range(
@@ -285,7 +291,7 @@ async def test_read_wacz_rejects_an_unsatisfiable_range(
     )
 
     with pytest.raises(WACZRangeNotSatisfiable) as raised:
-        await archive_retrieval.read_wacz("archive-1", "bytes=20-25", None)
+        await archive_retrieval.read_wacz("archive-1", range_=(20, 25))
 
     assert raised.value.content_length == len(WACZ_BYTES)
 
@@ -296,13 +302,13 @@ async def test_read_wacz_returns_none_before_publication(
 ) -> None:
     await start_archive(crawl_starter)
 
-    assert await archive_retrieval.read_wacz("archive-1", None, None) is None
+    assert await archive_retrieval.read_wacz("archive-1") is None
 
 
 async def test_read_wacz_returns_none_for_an_unknown_archive(
     archive_retrieval: ArchiveRetrieval,
 ) -> None:
-    assert await archive_retrieval.read_wacz("missing", None, None) is None
+    assert await archive_retrieval.read_wacz("missing") is None
 
 
 async def start_archive(crawl_starter: CrawlStarter) -> None:
@@ -379,6 +385,7 @@ async def publish_archive(
             lease_owner=package.lease_owner,
         )
     )
+
     await publication_repository.accept_publication(
         PublicationDecision(
             archive_id="archive-1",

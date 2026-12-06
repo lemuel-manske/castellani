@@ -220,7 +220,7 @@ class ConcreteCaptureWorker(CaptureRunner):
 
         artifact_claim = claim_state[0]
 
-        directory = await self.artifacts.create_attempt_directory(artifact_claim)
+        directory = await self.artifacts.new_attempt(artifact_claim)
 
         artifact_claim_state[0] = artifact_claim
         directory_state[0] = directory

@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import datetime
 
 from utils.io import collect
 
@@ -49,12 +50,14 @@ class SnapshotReference:
 
 @dataclass(frozen=True)
 class WACZObject:
-    body: AsyncIterator[bytes] | None
     content_length: int
-    etag: str
-    last_modified: str | None
-    content_range: str | None
+    fingerprint: str
     partial: bool
+    body: AsyncIterator[bytes] | None
+    last_modified: datetime | None
+
+    start: int | None = None
+    end: int | None = None
 
     async def consume(self) -> bytes:
         return await collect(self.body)

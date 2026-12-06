@@ -32,8 +32,8 @@ class ArchiveRetrieval:
     async def read_wacz(
         self,
         archive_id: str,
-        range_header: str | None,
-        if_range: str | None,
+        range_: tuple[int, int | None] | None = None,
+        fingerprint: str | None = None,
         metadata_only: bool = False,
     ) -> WACZObject | None:
         reference = await self.catalog.read_package(archive_id)
@@ -43,7 +43,7 @@ class ArchiveRetrieval:
 
         return await self.artifacts.read_wacz(
             reference,
-            range_header,
-            if_range,
+            range_,
+            fingerprint,
             metadata_only,
         )

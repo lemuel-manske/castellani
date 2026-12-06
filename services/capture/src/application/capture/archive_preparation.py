@@ -1,5 +1,4 @@
 import asyncio
-import logging
 import tempfile
 import time
 from datetime import UTC, datetime
@@ -9,11 +8,9 @@ from crawler.wacz import create_wacz, validate_wacz
 
 from adapters.serialization import artifact_references
 from domain.capture import PendingPackage, PreparedPackage
-from ports.artifacts import PackageArtifacts
+from ports.artifacts import ManifestArtifacts, PackageArtifacts
 from ports.capture import ArchivePublicationRepository
 from ports.clock import Clock
-from topology.buckets import ARCHIVE_MANIFESTS_BUCKET
-
 
 DEFAULT_LEASE_DURATION = 60.0
 DEFAULT_POLL_INTERVAL = 0.5
@@ -26,6 +23,7 @@ class ArchivePackager:
         self,
         repository: ArchivePublicationRepository,
         artifacts: PackageArtifacts,
+        manifests: ManifestArtifacts,
         root: Path,
         lease_duration: float = DEFAULT_LEASE_DURATION,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
@@ -39,6 +37,7 @@ class ArchivePackager:
 
         self.repository = repository
         self.artifacts = artifacts
+        self.manifests = manifests
         self.root = root
         self.lease_duration = lease_duration
         self.poll_interval = poll_interval
@@ -73,8 +72,7 @@ class ArchivePackager:
         return True
 
     async def _package(self, pending: PendingPackage) -> None:
-        body, manifest_reference = await self.artifacts.read_object(
-            ARCHIVE_MANIFESTS_BUCKET,
+        body, manifest_reference = await self.manifests.read_manifest(
             pending.manifest_key,
         )
 
