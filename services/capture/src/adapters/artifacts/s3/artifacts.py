@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 from domain.capture import ArtifactReference, TaskClaim
-from ports.artifacts import ArtifactStore
+from ports.artifacts import AttemptStore
 from topology.buckets import ARCHIVE_ARTIFACTS_BUCKET
 
 from .common import file_digest
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 DEFAULT_STAGING_ROOT = Path("/tmp/castellani/capture")
 
 
-class S3ArtifactStore(ArtifactStore):
+class S3AttemptStore(AttemptStore):
     """Uploads attempt-scoped WARC artifacts to private, immutable S3 keys."""
 
     def __init__(

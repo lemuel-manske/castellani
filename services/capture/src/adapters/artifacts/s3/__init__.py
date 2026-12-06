@@ -1,4 +1,4 @@
-from .artifacts import S3ArtifactStore
+from .artifacts import S3AttemptStore
 from .decisions import S3DecisionArtifacts
 from .manifests import S3ManifestArtifacts
 from .packages import S3PackageArtifacts

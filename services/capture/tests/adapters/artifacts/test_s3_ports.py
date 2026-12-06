@@ -1,14 +1,14 @@
 import pytest
 
 from adapters.artifacts.s3 import (
-    S3ArtifactStore,
+    S3AttemptStore,
     S3DecisionArtifacts,
     S3ManifestArtifacts,
     S3PackageArtifacts,
     S3WACZArtifacts,
 )
 from ports.artifacts import (
-    ArtifactStore,
+    AttemptStore,
     DecisionArtifacts,
     ManifestArtifacts,
     PackageArtifacts,
@@ -19,7 +19,7 @@ from ports.artifacts import (
 @pytest.mark.parametrize(
     ("adapter", "port"),
     (
-        (S3ArtifactStore, ArtifactStore),
+        (S3AttemptStore, AttemptStore),
         (S3DecisionArtifacts, DecisionArtifacts),
         (S3ManifestArtifacts, ManifestArtifacts),
         (S3PackageArtifacts, PackageArtifacts),

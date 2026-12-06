@@ -1,4 +1,5 @@
-from fastapi import APIRouter, HTTPException, Request
+from dishka.integrations.fastapi import FromDishka, inject
+from fastapi import APIRouter, HTTPException
 
 from utils.types import JSON
 
@@ -14,9 +15,8 @@ async def live() -> JSON:
 
 
 @router.get(HEALTH_CHECK_READINESS_PATH)
-async def ready(request: Request) -> JSON:
-    runtime: CaptureRuntime = request.app.state.runtime
-
+@inject
+async def ready(runtime: FromDishka[CaptureRuntime]) -> JSON:
     if not runtime.ready:
         raise HTTPException(status_code=503, detail="Capture runtime is not ready")
 

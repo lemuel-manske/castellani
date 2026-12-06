@@ -1,3 +1,4 @@
+from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import APIRouter, Request
 from fastapi.responses import Response, StreamingResponse
 
@@ -12,8 +13,13 @@ router = APIRouter()
 
 
 @router.get(ARCHIVE_WACZ_PATH)
-async def get_wacz(archive_id: str, request: Request) -> Response:
-    result = await read_wacz(archive_id, request, metadata_only=False)
+@inject
+async def get_wacz(
+    archive_id: str,
+    request: Request,
+    retrieval: FromDishka[ArchiveRetrieval],
+) -> Response:
+    result = await read_wacz(archive_id, request, retrieval, metadata_only=False)
 
     if result is None:
         return problem(
@@ -40,8 +46,13 @@ async def get_wacz(archive_id: str, request: Request) -> Response:
 
 
 @router.head(ARCHIVE_WACZ_PATH)
-async def head_wacz(archive_id: str, request: Request) -> Response:
-    result = await read_wacz(archive_id, request, metadata_only=True)
+@inject
+async def head_wacz(
+    archive_id: str,
+    request: Request,
+    retrieval: FromDishka[ArchiveRetrieval],
+) -> Response:
+    result = await read_wacz(archive_id, request, retrieval, metadata_only=True)
 
     if result is None:
         return problem(
@@ -61,10 +72,9 @@ async def head_wacz(archive_id: str, request: Request) -> Response:
 async def read_wacz(
     archive_id: str,
     request: Request,
+    retrieval: ArchiveRetrieval,
     metadata_only: bool,
 ) -> WACZObject | None:
-    retrieval: ArchiveRetrieval = request.app.state.archive_retrieval
-
     range_header = request.headers.get("Range")
     etag_header = request.headers.get("If-None-Match")
 

@@ -4,7 +4,7 @@ from pathlib import Path
 from domain.capture import ArtifactReference, TaskClaim, WACZObject
 
 
-class ArtifactStore(ABC):
+class AttemptStore(ABC):
     @abstractmethod
     async def new_attempt(self, claim: TaskClaim) -> Path: ...
 

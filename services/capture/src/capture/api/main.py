@@ -1,8 +1,11 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+from dishka import AsyncContainer
+from dishka.integrations.fastapi import setup_dishka
 from fastapi import FastAPI
 
+from bootstrap import create_container
 from domain.capture import InvalidArchiveCursor, WACZRangeNotSatisfiable
 
 from ..runtime import CaptureRuntime
@@ -15,21 +18,25 @@ from .wacz import router as wacz_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    runtime = CaptureRuntime(CaptureSettings.from_environment())
-
-    await runtime.start()
-
-    app.state.runtime = runtime
-    app.state.archive_retrieval = runtime.archive_retrieval
+    container: AsyncContainer = app.state.dishka_container
 
     try:
-        yield
+        runtime = await container.get(CaptureRuntime)
+
+        await runtime.start()
+
+        try:
+            yield
+        finally:
+            await runtime.stop()
     finally:
-        await runtime.stop()
+        await container.close()
 
 
 def app() -> FastAPI:
     application = FastAPI(title="Castellani Capture", lifespan=lifespan)
+
+    setup_dishka(create_container(CaptureSettings.from_environment()), application)
 
     application.add_exception_handler(InvalidArchiveCursor, handle_archive_error)
     application.add_exception_handler(WACZRangeNotSatisfiable, handle_archive_error)

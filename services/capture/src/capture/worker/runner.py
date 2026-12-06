@@ -12,7 +12,7 @@ from domain.capture import (
     TaskClaim,
     new_snapshot_id,
 )
-from ports.artifacts import ArtifactStore
+from ports.artifacts import AttemptStore
 from ports.capture import (
     CaptureAllocator,
     HostRateLimiter,
@@ -63,15 +63,16 @@ class ConcreteCaptureWorker(CaptureRunner):
         task_repository: TaskRepository,
         capture_allocator: CaptureAllocator,
         host_rate_limiter: HostRateLimiter,
-        artifacts: ArtifactStore,
+        artifacts: AttemptStore,
         limits: CaptureLimits | None = None,
         on_error: Callable[[Exception], Awaitable[None]] | None = None,
     ) -> None:
         self.task_repository = task_repository
         self.capacity_allocator = capture_allocator
         self.host_rate_limiter = host_rate_limiter
-        self.executor = CaptureExecutor(limits=limits)
         self.artifacts = artifacts
+
+        self.executor = CaptureExecutor(limits=limits)
 
         self.on_error = on_error or awaitable(noop)
 

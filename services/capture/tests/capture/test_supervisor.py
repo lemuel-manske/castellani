@@ -24,7 +24,7 @@ async def test_consumer_supervisor_restarts_after_failure() -> None:
 
     supervisor = ConsumerSupervisor(
         name="test-consumer",
-        consume=consume,
+        consume_=consume,
         restart_delay=0.01,
     )
     task = asyncio.create_task(supervisor.run(ready=ready))
@@ -57,7 +57,7 @@ async def test_consumer_supervisor_restarts_after_normal_exit() -> None:
 
     supervisor = ConsumerSupervisor(
         name="test-consumer",
-        consume=consume,
+        consume_=consume,
         restart_delay=0.01,
     )
     task = asyncio.create_task(supervisor.run())
@@ -85,7 +85,7 @@ async def test_consumer_supervisor_stops_without_restarting() -> None:
 
     supervisor = ConsumerSupervisor(
         name="test-consumer",
-        consume=consume,
+        consume_=consume,
         restart_delay=0.01,
     )
     task = asyncio.create_task(supervisor.run())
