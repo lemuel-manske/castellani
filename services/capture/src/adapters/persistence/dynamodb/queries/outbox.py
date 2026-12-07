@@ -3,9 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from contracts.envelope import Envelope
 from topology.tables import OUTBOX_TABLE
-from utils.types import JSON
 
 from ..records import OutboxRecord, RecordPage, decode_outbox
 from .common import with_cursor
@@ -146,17 +144,3 @@ def reschedule_message(
             ":now": {"N": str(now)},
         },
     )
-
-
-def message_from_record(record: OutboxRecord) -> Envelope[JSON]:
-    if record.version != 1:
-        raise RuntimeError("DynamoDB outbox record has an unsupported envelope version")
-
-    return {
-        "messageId": record.message_id,
-        "correlationId": record.correlation_id,
-        "type": record.message_type,
-        "version": 1,
-        "occurredAt": record.occurred_at,
-        "payload": record.payload,
-    }

@@ -27,6 +27,7 @@ from .error_handling import (
     raise_unless_conditional_failure,
     raise_unless_transaction_canceled,
 )
+from .mappers.package import pending_package_from_record
 from .queries.publication import (
     begin_compensation as begin_compensation_query,
 )
@@ -43,7 +44,6 @@ from .queries.publication import (
     is_prepared_package,
     is_published_decision,
     is_published_message,
-    pending_package_from_record,
     scan_pending_packages,
 )
 from .queries.publication import (

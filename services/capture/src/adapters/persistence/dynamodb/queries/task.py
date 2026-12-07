@@ -19,7 +19,6 @@ from domain.capture import (
     TASK_COMPLETED,
     TASK_FAILED,
     TASK_PENDING,
-    ArtifactReference,
     CaptureOutcome,
     ClaimedTask,
     PageTask,
@@ -28,6 +27,8 @@ from domain.capture.discovery import DiscoveryPlan
 from topology.tables import FRONTIER_TABLE, OUTBOX_TABLE, RUNS_TABLE, SNAPSHOTS_TABLE
 from utils.time import utc
 
+from ..mappers.artifact import artifact_attribute
+from ..mappers.task import page_task_from_record
 from ..records import (
     FrontierRecord,
     OutboxRecord,
@@ -41,27 +42,6 @@ from .common import envelope_matches, fence_condition, outbox_put
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
     from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
-
-
-def page_task_from_record(record: FrontierRecord) -> PageTask:
-    return PageTask(
-        archive_id=record.archive_id,
-        url_key=record.url_key,
-        url=record.url,
-        depth=record.depth,
-    )
-
-
-def claim_from_record(record: FrontierRecord) -> ClaimedTask:
-    if record.attempt_id is None or record.fence is None or record.lease_until is None:
-        raise RuntimeError("DynamoDB returned an invalid page-task claim")
-
-    return ClaimedTask(
-        task=page_task_from_record(record),
-        attempt_id=record.attempt_id,
-        fence=record.fence,
-        lease_until=record.lease_until,
-    )
 
 
 def read_run(client: DynamoDBClient, archive_id: str) -> RunRecord | None:
@@ -747,17 +727,6 @@ def is_release_message(item: OutboxRecord, claim: ClaimedTask) -> bool:
             "urlKey": claim.task.url_key,
         },
     )
-
-
-def artifact_attribute(artifact: ArtifactReference) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "bucket": {"S": artifact.bucket},
-        "key": {"S": artifact.key},
-        "sha256": {"S": artifact.sha256},
-        "sizeBytes": {"N": str(artifact.size_bytes)},
-    }
-
-    return {"M": values}
 
 
 def _closure_expression(

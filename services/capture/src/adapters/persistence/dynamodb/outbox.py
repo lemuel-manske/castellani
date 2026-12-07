@@ -16,10 +16,10 @@ from domain.capture import (
 from domain.capture.outbox import OutboxStore
 
 from .error_handling import is_conditional_failure
+from .mappers.outbox import message_from_record
 from .queries.outbox import (
     claim_message,
     confirm_message,
-    message_from_record,
     query_due_messages,
     reschedule_message,
 )

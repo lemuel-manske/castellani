@@ -32,9 +32,9 @@ from domain.capture.discovery import DiscoveryPlanner
 from domain.capture.task import TaskStore
 
 from .error_handling import ConditionalWriteRejected, raise_unless_canceled_or_conditional
+from .mappers.task import claim_from_record
 from .queries.task import (
     admit_discoveries_transaction,
-    claim_from_record,
     claim_task_transaction,
     closes_run,
     complete_task_transaction,

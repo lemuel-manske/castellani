@@ -6,11 +6,6 @@ import json
 from typing import TYPE_CHECKING, Any, cast
 
 from domain.capture import (
-    TASK_CLAIMED,
-    TASK_COMPLETED,
-    TASK_FAILED,
-    TASK_PENDING,
-    ArchivePage,
     InvalidArchiveCursor,
     PageListing,
     SnapshotReference,
@@ -18,18 +13,12 @@ from domain.capture import (
 from topology.tables import FRONTIER_TABLE, SNAPSHOTS_TABLE
 
 from ..codec import decode_item
-from ..records import FrontierRecord, decode_frontier, decode_snapshot
+from ..mappers.archive import page_from_record, snapshot_reference_from_record
+from ..records import decode_frontier, decode_snapshot
 from .common import with_cursor
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
-
-PAGE_STATUSES = {
-    TASK_PENDING: "PENDING",
-    TASK_CLAIMED: "RUNNING",
-    TASK_COMPLETED: "CAPTURED",
-    TASK_FAILED: "FAILED",
-}
 
 MAX_PAGE_LIMIT = 100
 
@@ -89,32 +78,7 @@ def read_snapshot(
     if record.archive_id != archive_id:
         return None
 
-    return SnapshotReference(
-        archive_id=archive_id,
-        snapshot_id=snapshot_id,
-        url=record.url,
-        final_url=record.final_url,
-        captured_at=record.captured_at,
-        content_type=record.content_type or None,
-    )
-
-
-def page_from_record(record: FrontierRecord) -> ArchivePage:
-    try:
-        status = PAGE_STATUSES[record.state]
-    except KeyError as error:
-        raise RuntimeError(f"unknown page state: {record.state}") from error
-
-    return ArchivePage(
-        url=record.url,
-        status=status,
-        snapshot_id=record.snapshot_id or None,
-        error_code=record.failure_reason or None,
-        captured_at=record.captured_at or None,
-        min_depth=record.depth,
-        outcome_code=record.outcome_code,
-        missing_resources=record.missing_resources,
-    )
+    return snapshot_reference_from_record(record)
 
 
 def encode_cursor(key: dict[str, Any]) -> str:

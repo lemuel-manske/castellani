@@ -16,11 +16,11 @@ from domain.capture import (
 from domain.capture.allocation import CaptureAllocatorStore
 
 from .error_handling import raise_unless_conditional_failure
+from .mappers.allocation import reservation_from_record
 from .queries.alloc import (
     read_slot,
     release_slot,
     renew_slot,
-    reservation_from_record,
     reserve_slot,
 )
 

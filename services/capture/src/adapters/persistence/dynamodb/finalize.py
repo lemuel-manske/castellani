@@ -19,11 +19,11 @@ from domain.capture import (
 from domain.capture.manifest import ManifestRepositoryStore
 
 from .error_handling import ConditionalWriteRejected, raise_unless_transaction_canceled
+from .mappers.manifest import manifest_source
 from .queries.finalize import (
     finalize_transaction,
     is_crawl_completed_message,
     is_published_manifest,
-    manifest_source,
     pending_manifest_archives,
     query_frontier,
     query_snapshots_for_frontier,
