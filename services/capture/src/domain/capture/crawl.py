@@ -76,6 +76,7 @@ class DiscoveredPage(ValueObject):
 
     identity: URL
     depth: int
+    outgoing_links: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.depth < 0:

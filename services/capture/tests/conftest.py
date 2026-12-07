@@ -18,6 +18,7 @@ pytest_plugins = [
     "fixtures.archive_retrieval",
     "fixtures.capture_allocator",
     "fixtures.capture_page_deliveries",
+    "fixtures.crawl_finalizer",
     "fixtures.crawl_starter",
     "fixtures.dead_letter_ledger",
     "fixtures.deterministic_attempt_ids",

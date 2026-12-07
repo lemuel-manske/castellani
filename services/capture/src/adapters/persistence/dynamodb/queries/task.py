@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -23,9 +22,9 @@ from domain.capture import (
     ArtifactReference,
     CaptureOutcome,
     ClaimedTask,
-    DiscoveredPage,
     PageTask,
 )
+from domain.capture.discovery import DiscoveryPlan
 from topology.tables import FRONTIER_TABLE, OUTBOX_TABLE, RUNS_TABLE, SNAPSHOTS_TABLE
 from utils.time import utc
 
@@ -41,12 +40,6 @@ from .common import envelope_matches, fence_condition, outbox_put, transact_writ
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
-
-
-@dataclass(frozen=True)
-class DiscoveryPlan:
-    new_pages: tuple[DiscoveredPage, ...]
-    depth_updates: Mapping[str, int]
 
 
 def page_task_from_record(record: FrontierRecord) -> PageTask:

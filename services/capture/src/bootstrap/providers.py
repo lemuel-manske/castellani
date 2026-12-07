@@ -29,6 +29,7 @@ from adapters.messaging.rabbitmq.publisher import RabbitMQMessagePublisher
 from adapters.persistence.dynamodb.alloc import DynamoDBCaptureAllocator
 from adapters.persistence.dynamodb.archive import DynamoDBArchiveCatalog
 from adapters.persistence.dynamodb.dead_letters import DynamoDBDeadLetterLedger
+from adapters.persistence.dynamodb.discovery import DynamoDBDiscoveryStore
 from adapters.persistence.dynamodb.finalize import DynamoDBArchiveFinalizationRepository
 from adapters.persistence.dynamodb.host_limiter import DynamoDBHostRateLimiter
 from adapters.persistence.dynamodb.outbox import DynamoDBOutbox
@@ -62,6 +63,7 @@ from domain.capture.archive import ArchiveCatalogStore, WACZArtifactsStore
 from domain.capture.capture import CaptureAttemptStore
 from domain.capture.crawl import CrawlStarterStore
 from domain.capture.dead_letter import DeadLetterStore
+from domain.capture.discovery import DiscoveryPlanner, DiscoveryStore
 from domain.capture.manifest import ManifestArtifactsStore, ManifestRepositoryStore
 from domain.capture.outbox import OutboxStore
 from domain.capture.package import (
@@ -213,15 +215,25 @@ class PersistenceProvider(Provider):
         return DynamoDBArchivePublicationRepository(client=client)
 
     @provide
+    def discovery_store(self, client: DynamoDBClient) -> DiscoveryStore:
+        return DynamoDBDiscoveryStore(client)
+
+    @provide
+    def discovery_planner(self, pages: DiscoveryStore) -> DiscoveryPlanner:
+        return DiscoveryPlanner(pages)
+
+    @provide
     def task_repository(
         self,
         client: DynamoDBClient,
         settings: CaptureSettings,
         finalizer: CrawlFinalizer,
+        discovery: DiscoveryPlanner,
     ) -> TaskStore:
         return DynamoDBTaskRepository(
             client=client,
             lease_duration=settings.lease_duration,
+            discovery=discovery,
             finalize=finalizer,
         )
 
