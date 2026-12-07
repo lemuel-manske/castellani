@@ -13,13 +13,13 @@ from domain.capture import (
     ArtifactReference,
     CaptureOutcome,
     ClaimedTask,
+    Crawl,
     InvalidPageLimit,
     PageCapture,
     PageListing,
     PreparedPackage,
     PublicationDecision,
     SnapshotReference,
-    StartCrawl,
     WACZObject,
     WACZRangeNotSatisfiable,
 )
@@ -310,7 +310,7 @@ async def test_read_wacz_returns_none_for_an_unknown_archive(
 
 async def start_archive(crawl_starter: CrawlStarterStore) -> None:
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url="https://example.org/",
             max_depth=1,

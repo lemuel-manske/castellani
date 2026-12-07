@@ -10,9 +10,9 @@ from domain.capture import (
     CaptureOutcome,
     CaptureRunMissing,
     ClaimedTask,
+    Crawl,
     PageCapture,
     PendingPackage,
-    StartCrawl,
     manifest_key,
 )
 from domain.capture.crawl import CrawlStarterStore
@@ -30,7 +30,7 @@ async def test_finalizer_ignores_an_open_crawl(
     outbox_repository: OutboxStore,
 ) -> None:
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url="https://example.org/",
             max_depth=1,
@@ -56,7 +56,7 @@ async def test_repository_lists_pending_manifest_archives(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -96,7 +96,7 @@ async def test_finalizer_publishes_a_manifest_for_a_scoped_crawl(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -125,7 +125,7 @@ async def test_finalizer_publishes_a_failed_seed_manifest(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -168,7 +168,7 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
     )
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -226,7 +226,7 @@ async def test_repository_reads_every_completed_snapshot_after_closure(
     discovered_identity = URL.of(discovered_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,

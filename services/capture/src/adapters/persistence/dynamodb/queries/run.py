@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from contracts.messages import CAPTURE_PAGE_EVENT, CapturePagePayload
-from domain.capture import ADMISSION_OPEN, TASK_PENDING, URL, StartCrawl
+from domain.capture import TASK_PENDING, URL, Crawl
 from topology.tables import FRONTIER_TABLE, RUNS_TABLE
 
+from ..mappers.crawl import started_crawl_item
 from .common import outbox_put
 
 if TYPE_CHECKING:
@@ -16,38 +17,17 @@ if TYPE_CHECKING:
 
 def seed_run_transaction(
     client: DynamoDBClient,
-    start: StartCrawl,
+    crawl: Crawl,
     message_id: str,
     now: float,
 ) -> None:
-    identity = URL.of(start.seed_url)
+    identity = URL.of(crawl.seed_url)
     occurred_at = datetime.fromtimestamp(now, UTC).isoformat().replace("+00:00", "Z")
 
-    run_item: dict[str, Any] = {
-        "archiveId": {"S": start.archive_id},
-        "admission": {"S": ADMISSION_OPEN},
-        "seedUrl": {"S": start.seed_url},
-        "maxDepth": {"N": str(start.max_depth)},
-        "maxPages": {"N": str(start.max_pages)},
-        "admittedPages": {"N": "1"},
-        "outstandingPages": {"N": "1"},
-        "completedPages": {"N": "0"},
-        "failedPages": {"N": "0"},
-        "createdAt": {"S": occurred_at},
-        "updatedAt": {"S": occurred_at},
-    }
-
-    if start.collection_id is not None:
-        run_item["collectionId"] = {"S": start.collection_id}
-
-    if start.allowed_origins:
-        run_item["allowedOrigins"] = {"SS": list(start.allowed_origins)}
-
-    if start.normalizer_version is not None:
-        run_item["normalizerVersion"] = {"S": start.normalizer_version}
+    run_item = started_crawl_item(crawl.start(occurred_at))
 
     payload: CapturePagePayload = {
-        "archiveId": start.archive_id,
+        "archiveId": crawl.archive_id,
         "urlKey": identity.url_key,
     }
 
@@ -64,7 +44,7 @@ def seed_run_transaction(
             "Put": {
                 "TableName": FRONTIER_TABLE,
                 "Item": {
-                    "archiveId": {"S": start.archive_id},
+                    "archiveId": {"S": crawl.archive_id},
                     "urlKey": {"S": identity.url_key},
                     "url": {"S": identity.navigation_url},
                     "navigationUrl": {"S": identity.navigation_url},
@@ -80,7 +60,7 @@ def seed_run_transaction(
         },
         outbox_put(
             message_id=message_id,
-            correlation_id=start.archive_id,
+            correlation_id=crawl.archive_id,
             message_type=CAPTURE_PAGE_EVENT,
             occurred_at=occurred_at,
             payload=payload,

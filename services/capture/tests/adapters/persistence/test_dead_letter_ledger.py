@@ -7,7 +7,7 @@ from application.capture.dead_letters import DeadLetterAccounting
 from contracts.messages import CAPTURE_PAGE_EVENT
 from domain.capture import (
     URL,
-    StartCrawl,
+    Crawl,
 )
 from domain.capture.crawl import CrawlStarterStore
 from domain.capture.dead_letter import (
@@ -60,7 +60,7 @@ async def test_dead_lettered_page_task_is_closed(
     task_repository: TaskStore,
 ) -> None:
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url="https://example.org/",
             max_depth=1,
@@ -94,7 +94,7 @@ async def test_repeated_dead_letter_keeps_page_task_failed(
     task_repository: TaskStore,
 ) -> None:
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url="https://example.org/",
             max_depth=1,

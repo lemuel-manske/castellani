@@ -10,7 +10,7 @@ from topology.tables import FRONTIER_TABLE, SNAPSHOTS_TABLE
 
 from ..mappers.archive import page_from_record, snapshot_reference_from_record
 from ..records import decode_frontier, decode_snapshot
-from .common import with_cursor, decode_cursor, encode_cursor
+from .common import decode_cursor, encode_cursor, with_cursor
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient

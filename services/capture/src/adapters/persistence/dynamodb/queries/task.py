@@ -12,7 +12,6 @@ from contracts.messages import (
     PageCapturedPayload,
 )
 from domain.capture import (
-    ADMISSION_CLOSED,
     ADMISSION_OPEN,
     OUTCOME_CAPTURE_FAILED,
     TASK_CLAIMED,
@@ -205,77 +204,12 @@ def renew_task_transaction(
     ]
 
 
-def closes_run(run: RunRecord) -> bool:
-    if run.outstanding_pages is None:
-        raise RuntimeError("DynamoDB run record has an invalid outstandingPages")
-
-    return run.outstanding_pages == 1
-
-
-def completion_run_update(
-    archive_id: str,
-    now: float,
-    close: bool,
-) -> TransactWriteItemTypeDef:
-    names = {
-        "#admission": "admission",
-        "#outstanding": "outstandingPages",
-        "#completed": "completedPages",
-    }
-    values: dict[str, Any] = {
-        ":open": {"S": ADMISSION_OPEN},
-        ":one": {"N": "1"},
-        ":minus_one": {"N": "-1"},
-    }
-    expression = _closure_expression(now, names, values) if close else ""
-    expression += "ADD #outstanding :minus_one, #completed :one"
-    operator = "=" if close else ">"
-
-    return {
-        "Update": {
-            "TableName": RUNS_TABLE,
-            "Key": {"archiveId": {"S": archive_id}},
-            "UpdateExpression": expression,
-            "ConditionExpression": (f"#admission = :open AND #outstanding {operator} :one "),
-            "ExpressionAttributeNames": names,
-            "ExpressionAttributeValues": values,
-        }
-    }
-
-
-def failure_run_update(archive_id: str, now: float, close: bool) -> TransactWriteItemTypeDef:
-    names = {
-        "#admission": "admission",
-        "#outstanding": "outstandingPages",
-        "#failed": "failedPages",
-    }
-    values: dict[str, Any] = {
-        ":open": {"S": ADMISSION_OPEN},
-        ":one": {"N": "1"},
-        ":minus_one": {"N": "-1"},
-    }
-    expression = _closure_expression(now, names, values) if close else ""
-    expression += "ADD #outstanding :minus_one, #failed :one"
-    operator = "=" if close else ">"
-
-    return {
-        "Update": {
-            "TableName": RUNS_TABLE,
-            "Key": {"archiveId": {"S": archive_id}},
-            "UpdateExpression": expression,
-            "ConditionExpression": f"#admission = :open AND #outstanding {operator} :one",
-            "ExpressionAttributeNames": names,
-            "ExpressionAttributeValues": values,
-        }
-    }
-
-
 def complete_task_transaction(
     outcome: CaptureOutcome,
     depth: int,
     message_id: str,
     now: float,
-    close: bool = False,
+    crawl_update: TransactWriteItemTypeDef,
 ) -> list[TransactWriteItemTypeDef]:
     capture = outcome.capture
     occurred_at = utc(datetime.fromtimestamp(now, UTC))
@@ -375,7 +309,7 @@ def complete_task_transaction(
                 "ExpressionAttributeValues": values,
             }
         },
-        completion_run_update(outcome.archive_id, now, close),
+        crawl_update,
         {
             "Put": {
                 "TableName": SNAPSHOTS_TABLE,
@@ -612,7 +546,7 @@ def finish_task(
     reason_code: str | None,
     message: str | None,
     now: float,
-    close: bool = False,
+    crawl_update: TransactWriteItemTypeDef,
 ) -> None:
     condition, names, values = fence_condition(attempt_id, fence, now)
     names["#outcome"] = "outcomeCode"
@@ -644,7 +578,7 @@ def finish_task(
                 "ExpressionAttributeValues": values,
             }
         },
-        failure_run_update(archive_id, now, close),
+        crawl_update,
     ]
 
     client.transact_write_items(TransactItems=transaction)
@@ -657,7 +591,7 @@ def finish_pending_task(
     reason_code: str,
     message: str,
     now: float,
-    close: bool = False,
+    crawl_update: TransactWriteItemTypeDef,
 ) -> None:
     client.transact_write_items(
         TransactItems=[
@@ -696,7 +630,7 @@ def finish_pending_task(
                     },
                 }
             },
-            failure_run_update(archive_id, now, close),
+            crawl_update,
         ],
     )
 
@@ -727,26 +661,3 @@ def is_release_message(item: OutboxRecord, claim: ClaimedTask) -> bool:
             "urlKey": claim.task.url_key,
         },
     )
-
-
-def _closure_expression(
-    now: float,
-    names: dict[str, str],
-    values: dict[str, Any],
-) -> str:
-    names.update(
-        {
-            "#admission": "admission",
-            "#closed_at": "closedAt",
-            "#manifest": "manifestStatus",
-        }
-    )
-    values.update(
-        {
-            ":closed": {"S": ADMISSION_CLOSED},
-            ":closed_at": {"S": utc(datetime.fromtimestamp(now, UTC))},
-            ":pending": {"S": TASK_PENDING},
-        }
-    )
-
-    return "SET #admission = :closed, #closed_at = :closed_at, #manifest = :pending "

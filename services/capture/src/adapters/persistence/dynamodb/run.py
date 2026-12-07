@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from botocore.exceptions import ClientError
 
 from application.capture.ports.clock import Clock
-from domain.capture import URL, StartCrawl, capture_page_message_id
+from domain.capture import URL, Crawl, capture_page_message_id
 from domain.capture.crawl import CrawlStarterStore
 
 from .error_handling import extract_cancellation_reasons, raise_unless_transaction_canceled
@@ -29,22 +29,22 @@ class DynamoDBCrawlStarter(CrawlStarterStore):
         self.client = client
         self.clock = clock
 
-    async def __call__(self, start: StartCrawl) -> None:
+    async def __call__(self, crawl: Crawl) -> None:
         def do_start() -> None:
             now = self.clock()
 
-            identity = URL.of(start.seed_url)
-            message_id = capture_page_message_id(start.archive_id, identity.url_key)
+            identity = URL.of(crawl.seed_url)
+            message_id = capture_page_message_id(crawl.archive_id, identity.url_key)
 
             try:
-                seed_run_transaction(self.client, start, message_id, now)
+                seed_run_transaction(self.client, crawl, message_id, now)
             except ClientError as error:
                 raise_unless_transaction_canceled(error)
 
                 if "ConditionalCheckFailed" not in extract_cancellation_reasons(error):
                     raise
 
-                if read_run(self.client, start.archive_id) is None:
+                if read_run(self.client, crawl.archive_id) is None:
                     raise
 
         await asyncio.to_thread(do_start)

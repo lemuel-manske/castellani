@@ -10,6 +10,7 @@ from .task import PageTask
 MAX_NEW_PAGES_PER_BATCH = 30
 MAX_DEPTH_UPDATES_PER_BATCH = 18
 
+
 @dataclass(frozen=True)
 class DiscoveryPlan(ValueObject):
     new_pages: tuple[DiscoveredPage, ...]

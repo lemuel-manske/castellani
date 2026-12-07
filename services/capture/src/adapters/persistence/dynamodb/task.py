@@ -28,15 +28,18 @@ from domain.capture import (
     page_captured_message_id,
     release_page_message_id,
 )
+from domain.capture.crawl import ClosedCrawl
 from domain.capture.discovery import DiscoveryPlanner
 from domain.capture.task import TaskStore
+from utils.time import utc_from_timestamp
 
 from .error_handling import ConditionalWriteRejected, raise_unless_canceled_or_conditional
+from .mappers.crawl import started_crawl_from_record
 from .mappers.task import claim_from_record
+from .queries.crawl import crawl_progress_update
 from .queries.task import (
     admit_discoveries_transaction,
     claim_task_transaction,
-    closes_run,
     complete_task_transaction,
     finish_pending_task,
     finish_task,
@@ -185,20 +188,29 @@ class DynamoDBTaskRepository(TaskStore):
                 if run is None:
                     raise CaptureRunMissing("Capture run disappeared during completion")
 
-                close = closes_run(run)
+                if run.admission != ADMISSION_OPEN:
+                    existing = read_frontier(self.client, outcome.archive_id, outcome.url_key)
+
+                    if self._completion_is_replay(existing, outcome, message_id):
+                        return run.admission == ADMISSION_CLOSED
+
+                    raise TaskClaimLostError("page-task claim is no longer completable")
+
+                started = started_crawl_from_record(run)
+                updated = started.page_completed(utc_from_timestamp(now))
 
                 transaction = complete_task_transaction(
                     outcome,
                     depth,
                     message_id,
                     now,
-                    close,
+                    crawl_progress_update(started, updated),
                 )
 
                 try:
                     exponential_backoff_transact(self.client, transaction, None)
 
-                    return close
+                    return isinstance(updated, ClosedCrawl)
                 except ConditionalWriteRejected as error:
                     existing = read_frontier(
                         self.client,
@@ -206,22 +218,10 @@ class DynamoDBTaskRepository(TaskStore):
                         outcome.url_key,
                     )
 
-                    if (
-                        existing is not None
-                        and existing.state == TASK_COMPLETED
-                        and existing.snapshot_id == outcome.snapshot_id
-                    ):
-                        event = read_outbox(
-                            self.client,
-                            message_id,
-                        )
+                    if self._completion_is_replay(existing, outcome, message_id):
+                        current = read_run(self.client, outcome.archive_id)
 
-                        if event is not None and is_page_captured_message(
-                            event, outcome.archive_id, outcome.snapshot_id
-                        ):
-                            current = read_run(self.client, outcome.archive_id)
-
-                            return current is not None and current.admission == ADMISSION_CLOSED
+                        return current is not None and current.admission == ADMISSION_CLOSED
 
                     current = read_run(self.client, outcome.archive_id)
 
@@ -254,7 +254,11 @@ class DynamoDBTaskRepository(TaskStore):
                 if run is None:
                     raise CaptureRunMissing("Capture run disappeared during failure")
 
-                close = closes_run(run)
+                if run.admission != ADMISSION_OPEN:
+                    raise TaskClaimLostError("page-task claim is no longer owned")
+
+                started = started_crawl_from_record(run)
+                updated = started.page_failed(utc_from_timestamp(now))
 
                 try:
                     finish_task(
@@ -267,10 +271,10 @@ class DynamoDBTaskRepository(TaskStore):
                         reason_code,
                         message,
                         now,
-                        close,
+                        crawl_progress_update(started, updated),
                     )
 
-                    return close
+                    return isinstance(updated, ClosedCrawl)
                 except ClientError as error:
                     raise_unless_canceled_or_conditional(error)
 
@@ -315,7 +319,16 @@ class DynamoDBTaskRepository(TaskStore):
                 if run is None:
                     raise CaptureRunMissing("Capture run disappeared during failure")
 
-                close = closes_run(run)
+                if run.admission != ADMISSION_OPEN:
+                    existing = read_frontier(self.client, archive_id, url_key)
+
+                    if existing is not None and existing.state in (TASK_FAILED, TASK_COMPLETED):
+                        return run.admission == ADMISSION_CLOSED
+
+                    raise TaskClaimLostError("page-task failure could not be committed")
+
+                started = started_crawl_from_record(run)
+                updated = started.page_failed(utc_from_timestamp(now))
 
                 try:
                     finish_pending_task(
@@ -325,10 +338,10 @@ class DynamoDBTaskRepository(TaskStore):
                         reason_code,
                         message,
                         now,
-                        close,
+                        crawl_progress_update(started, updated),
                     )
 
-                    return close
+                    return isinstance(updated, ClosedCrawl)
                 except ClientError as error:
                     raise_unless_canceled_or_conditional(error)
 
@@ -359,6 +372,25 @@ class DynamoDBTaskRepository(TaskStore):
 
         if closed:
             await self.finalize(archive_id)
+
+    def _completion_is_replay(
+        self,
+        existing: FrontierRecord | None,
+        outcome: CaptureOutcome,
+        message_id: str,
+    ) -> bool:
+        if (
+            existing is None
+            or existing.state != TASK_COMPLETED
+            or existing.snapshot_id != outcome.snapshot_id
+        ):
+            return False
+
+        event = read_outbox(self.client, message_id)
+
+        return event is not None and is_page_captured_message(
+            event, outcome.archive_id, outcome.snapshot_id
+        )
 
     async def admit_discovered(
         self,

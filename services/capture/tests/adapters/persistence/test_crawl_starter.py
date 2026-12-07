@@ -9,10 +9,10 @@ from domain.capture import (
     URL,
     ArchivePage,
     ClaimedTask,
+    Crawl,
     InvalidURL,
     OutboxMessage,
     PageTask,
-    StartCrawl,
 )
 from domain.capture.crawl import CrawlStarterStore
 from domain.capture.outbox import OutboxStore
@@ -29,7 +29,7 @@ async def test_start_seeds_a_claimable_seed_page(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -60,7 +60,7 @@ async def test_start_seeds_a_capture_page_outbox_message(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -93,7 +93,7 @@ async def test_duplicate_start_does_not_create_another_message(
     crawl_starter: CrawlStarterStore,
     outbox_repository: OutboxStore,
 ) -> None:
-    started = StartCrawl(
+    started = Crawl(
         archive_id="archive-1",
         seed_url="https://example.org/",
         max_depth=1,
@@ -120,7 +120,7 @@ async def test_start_lists_the_seed_page_as_pending(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -138,7 +138,7 @@ async def test_start_rejects_an_invalid_seed_url(
 ) -> None:
     with pytest.raises(InvalidURL):
         await crawl_starter(
-            StartCrawl(
+            Crawl(
                 archive_id="archive-1",
                 seed_url="not-a-url",
                 max_depth=1,

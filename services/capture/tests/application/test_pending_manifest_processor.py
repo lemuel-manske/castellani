@@ -9,8 +9,8 @@ from domain.capture import (
     ArtifactReference,
     CaptureOutcome,
     ClaimedTask,
+    Crawl,
     PageCapture,
-    StartCrawl,
     manifest_key,
 )
 from domain.capture.crawl import CrawlStarterStore
@@ -32,7 +32,7 @@ async def test_pending_manifest_processor_recovers_a_missed_finalization(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -67,14 +67,6 @@ async def test_pending_manifest_processor_recovers_a_missed_finalization(
     assert package.manifest_key == manifest_key("archive-1", package.manifest_digest)
 
 
-WARC_ARTIFACT = ArtifactReference(
-    bucket="warcs",
-    key="warcs/seed.warc.gz",
-    sha256="0" * 64,
-    size_bytes=10,
-)
-
-
 def outcome_for(
     claim: ClaimedTask,
     snapshot_id: str,
@@ -96,5 +88,12 @@ def outcome_for(
             captured_at=captured_at,
             discovered_urls=(),
         ),
-        warc_artifacts=(WARC_ARTIFACT,),
+        warc_artifacts=(
+            ArtifactReference(
+                bucket="warcs",
+                key="warcs/seed.warc.gz",
+                sha256="0" * 64,
+                size_bytes=10,
+            ),
+        ),
     )

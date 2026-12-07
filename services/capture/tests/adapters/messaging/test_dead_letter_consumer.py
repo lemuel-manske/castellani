@@ -10,7 +10,7 @@ from contracts.envelope import Envelope
 from contracts.messages import CAPTURE_PAGE_EVENT, CapturePagePayload
 from domain.capture import (
     URL,
-    StartCrawl,
+    Crawl,
     capture_page_message_id,
 )
 from domain.capture.crawl import CrawlStarterStore
@@ -32,7 +32,7 @@ async def test_dead_letter_is_accounted_before_transport_ack(
     task_repository: TaskStore,
 ) -> None:
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url="https://example.org/",
             max_depth=1,

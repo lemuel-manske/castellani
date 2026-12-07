@@ -17,13 +17,13 @@ from domain.capture import (
     ArtifactReference,
     CaptureOutcome,
     CompensationDecision,
+    Crawl,
     InvalidArchiveDecision,
     PackageCommitRejected,
     PageCapture,
     PendingPackage,
     PreparedPackage,
     PublicationDecision,
-    StartCrawl,
     archive_compensated_message_id,
     archive_prepared_message_id,
     archive_published_message_id,
@@ -324,7 +324,7 @@ async def test_compensation_emits_archive_compensated(
     outbox_repository: OutboxStore,
 ) -> None:
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url="https://example.org/",
             max_depth=1,
@@ -362,7 +362,7 @@ async def test_compensation_rejects_a_conflicting_publication(
     publication_repository: ArchivePublicationStore,
 ) -> None:
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url="https://example.org/",
             max_depth=1,
@@ -401,7 +401,7 @@ async def claim_pending_package(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,

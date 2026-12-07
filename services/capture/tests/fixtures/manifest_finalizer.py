@@ -10,8 +10,8 @@ from application.capture.ports.runtime import CrawlFinalizer
 from domain.capture.manifest import ManifestArtifactsStore, ManifestRepositoryStore
 
 if TYPE_CHECKING:
-    from mypy_boto3_s3.client import S3Client
     from mypy_boto3_dynamodb.client import DynamoDBClient
+    from mypy_boto3_s3.client import S3Client
 
 
 @pytest.fixture

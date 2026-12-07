@@ -3,9 +3,8 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from domain.capture.outbox import OUTBOX_CLAIMED, OUTBOX_PENDING, OUTBOX_PUBLISHED
 from topology.tables import OUTBOX_TABLE
-
-from domain.capture.outbox import OUTBOX_PENDING, OUTBOX_CLAIMED, OUTBOX_PUBLISHED
 
 from ..records import OutboxRecord, RecordPage, decode_outbox
 from .common import with_cursor

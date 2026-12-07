@@ -15,10 +15,10 @@ from domain.capture import (
     ArtifactReference,
     CaptureOutcome,
     ClaimedTask,
+    Crawl,
     OutOfScopeRedirect,
     PageCapture,
     PageTask,
-    StartCrawl,
     TaskClaimLostError,
 )
 from domain.capture.crawl import CrawlStarterStore
@@ -43,7 +43,7 @@ async def test_claim_returns_the_seeded_page_task(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -71,7 +71,7 @@ async def test_claim_returns_none_for_an_unknown_page(
     task_repository: TaskStore,
 ) -> None:
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url="https://example.org/",
             max_depth=1,
@@ -91,7 +91,7 @@ async def test_renew_extends_the_lease_without_changing_ownership(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -118,7 +118,7 @@ async def test_renew_rejects_a_released_claim(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -144,7 +144,7 @@ async def test_release_requeues_the_task_for_a_new_attempt(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -172,7 +172,7 @@ async def test_complete_emits_page_captured(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -224,7 +224,7 @@ async def test_complete_persists_a_partial_capture_outcome(
     missing = "https://example.org/missing.css"
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -261,7 +261,7 @@ async def test_complete_persists_an_unsupported_content_outcome(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -296,7 +296,7 @@ async def test_complete_admits_discovered_pages(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -335,7 +335,7 @@ async def test_complete_rejects_a_stale_claim(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -361,7 +361,7 @@ async def test_fail_marks_the_task_as_failed(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -387,7 +387,7 @@ async def test_fail_persists_a_capture_failed_outcome(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -421,7 +421,7 @@ async def test_fail_rejects_a_stale_claim(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -447,7 +447,7 @@ async def test_admit_discovered_respects_the_page_limit(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -482,7 +482,7 @@ async def test_admit_discovered_ignores_out_of_scope_pages(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -521,7 +521,7 @@ async def test_admit_discovered_respects_the_maximum_depth(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=0,
@@ -548,7 +548,7 @@ async def test_admit_discovered_rejects_an_out_of_scope_redirect(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -577,7 +577,7 @@ async def test_admit_discovered_rejects_a_stale_parent_claim(
     identity = URL.of(seed_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=1,
@@ -613,7 +613,7 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
     d = URL.of(d_url)
 
     await crawl_starter(
-        StartCrawl(
+        Crawl(
             archive_id="archive-1",
             seed_url=seed_url,
             max_depth=3,

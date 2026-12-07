@@ -3,7 +3,7 @@ from contextlib import aclosing
 
 from application.capture.ports.messaging import StartCrawlConsumer
 from domain.capture import (
-    StartCrawl,
+    Crawl,
     is_supported_normalizer_version,
 )
 from domain.capture.crawl import CrawlStarterStore
@@ -39,7 +39,7 @@ class StartCrawlProcessor(Processor):
 
                     continue
 
-                start = StartCrawl(
+                crawl = Crawl(
                     archive_id=message.archive_id,
                     seed_url=message.seed_url,
                     max_depth=message.max_depth,
@@ -51,7 +51,7 @@ class StartCrawlProcessor(Processor):
                 )
 
                 try:
-                    await self.starter(start)
+                    await self.starter(crawl)
                 except Exception:
                     await message.reject()
 

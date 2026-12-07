@@ -13,7 +13,7 @@ from domain.capture import (
     OutboxLeaseLostError,
     OutboxMessage,
 )
-from domain.capture.outbox import OutboxStore, OUTBOX_PENDING, OUTBOX_CLAIMED
+from domain.capture.outbox import OUTBOX_CLAIMED, OUTBOX_PENDING, OutboxStore
 
 from .error_handling import is_conditional_failure
 from .mappers.outbox import message_from_record
