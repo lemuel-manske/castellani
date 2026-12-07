@@ -20,10 +20,9 @@ from .queries.alloc import (
     read_slot,
     release_slot,
     renew_slot,
-    reservation_from_item,
+    reservation_from_record,
     reserve_slot,
 )
-from .values import number_from_item, optional_string
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -60,11 +59,12 @@ class DynamoDBCaptureAllocator(CaptureAllocator):
 
                 if (
                     item is not None
-                    and optional_string(item, "ownerAttemptId") == attempt_id
-                    and optional_string(item, "reservationId") == reservation_id
-                    and number_from_item(item, "leaseUntil") > self.clock()
+                    and item.owner_attempt_id == attempt_id
+                    and item.reservation_id == reservation_id
+                    and item.lease_until is not None
+                    and item.lease_until > self.clock()
                 ):
-                    return reservation_from_item(slot_id, item)
+                    return reservation_from_record(item)
 
             return None
 
@@ -96,15 +96,16 @@ class DynamoDBCaptureAllocator(CaptureAllocator):
 
                     if (
                         existing is not None
-                        and optional_string(existing, "ownerAttemptId") == attempt_id
-                        and optional_string(existing, "reservationId") == reservation_id
-                        and number_from_item(existing, "leaseUntil") > self.clock()
+                        and existing.owner_attempt_id == attempt_id
+                        and existing.reservation_id == reservation_id
+                        and existing.lease_until is not None
+                        and existing.lease_until > self.clock()
                     ):
-                        return reservation_from_item(slot_id, existing)
+                        return reservation_from_record(existing)
 
                     continue
 
-                return reservation_from_item(slot_id, response["Attributes"])
+                return reservation_from_record(response)
 
             return None
 
@@ -132,7 +133,7 @@ class DynamoDBCaptureAllocator(CaptureAllocator):
                     "browser capacity reservation is no longer owned"
                 ) from error
 
-            renewed = reservation_from_item(reservation.slot_id, response["Attributes"])
+            renewed = reservation_from_record(response)
 
             try:
                 reservation.verify_renewal(renewed, now)

@@ -1,18 +1,18 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 from domain.capture import CaptureReservation
 from topology.tables import BROWSER_SLOTS_TABLE
 
-from ..values import number_from_item, string_from_item
+from ..records import BrowserSlotRecord, decode_browser_slot
 from .common import reservation_condition
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 
-def read_slot(client: DynamoDBClient, slot_id: str) -> dict[str, Any] | None:
+def read_slot(client: DynamoDBClient, slot_id: str) -> BrowserSlotRecord | None:
     response = client.get_item(
         TableName=BROWSER_SLOTS_TABLE,
         Key={"slotId": {"S": slot_id}},
@@ -21,24 +21,24 @@ def read_slot(client: DynamoDBClient, slot_id: str) -> dict[str, Any] | None:
 
     item = response.get("Item")
 
-    return item if item else None
+    return decode_browser_slot(item) if item else None
 
 
-def reservation_from_item(slot_id: str, item: dict[str, Any]) -> CaptureReservation:
-    try:
-        attempt_id = string_from_item(item, "ownerAttemptId")
-        reservation_id = string_from_item(item, "reservationId")
-        fence = int(number_from_item(item, "fence"))
-        lease_until = number_from_item(item, "leaseUntil")
-    except (RuntimeError, TypeError, ValueError) as error:
-        raise RuntimeError("DynamoDB returned an invalid browser slot") from error
+def reservation_from_record(record: BrowserSlotRecord) -> CaptureReservation:
+    if (
+        record.owner_attempt_id is None
+        or record.reservation_id is None
+        or record.fence is None
+        or record.lease_until is None
+    ):
+        raise RuntimeError("DynamoDB returned an invalid browser slot")
 
     return CaptureReservation(
-        attempt_id=attempt_id,
-        reservation_id=reservation_id,
-        slot_id=slot_id,
-        fence=fence,
-        lease_until=lease_until,
+        attempt_id=record.owner_attempt_id,
+        reservation_id=record.reservation_id,
+        slot_id=record.slot_id,
+        fence=record.fence,
+        lease_until=record.lease_until,
     )
 
 
@@ -49,34 +49,33 @@ def reserve_slot(
     reservation_id: str,
     lease_until: float,
     now: float,
-) -> dict[str, Any]:
-    return cast(
-        dict[str, Any],
-        client.update_item(
-            TableName=BROWSER_SLOTS_TABLE,
-            Key={"slotId": {"S": slot_id}},
-            UpdateExpression=(
-                "SET #owner = :attempt, #reservation = :reservation, "
-                "#lease = :lease, #fence = if_not_exists(#fence, :zero) + :one"
-            ),
-            ConditionExpression="attribute_not_exists(#owner) OR #lease <= :now",
-            ExpressionAttributeNames={
-                "#owner": "ownerAttemptId",
-                "#reservation": "reservationId",
-                "#lease": "leaseUntil",
-                "#fence": "fence",
-            },
-            ExpressionAttributeValues={
-                ":attempt": {"S": attempt_id},
-                ":reservation": {"S": reservation_id},
-                ":lease": {"N": str(lease_until)},
-                ":now": {"N": str(now)},
-                ":zero": {"N": "0"},
-                ":one": {"N": "1"},
-            },
-            ReturnValues="ALL_NEW",
+) -> BrowserSlotRecord:
+    response = client.update_item(
+        TableName=BROWSER_SLOTS_TABLE,
+        Key={"slotId": {"S": slot_id}},
+        UpdateExpression=(
+            "SET #owner = :attempt, #reservation = :reservation, "
+            "#lease = :lease, #fence = if_not_exists(#fence, :zero) + :one"
         ),
+        ConditionExpression="attribute_not_exists(#owner) OR #lease <= :now",
+        ExpressionAttributeNames={
+            "#owner": "ownerAttemptId",
+            "#reservation": "reservationId",
+            "#lease": "leaseUntil",
+            "#fence": "fence",
+        },
+        ExpressionAttributeValues={
+            ":attempt": {"S": attempt_id},
+            ":reservation": {"S": reservation_id},
+            ":lease": {"N": str(lease_until)},
+            ":now": {"N": str(now)},
+            ":zero": {"N": "0"},
+            ":one": {"N": "1"},
+        },
+        ReturnValues="ALL_NEW",
     )
+
+    return decode_browser_slot(response["Attributes"])
 
 
 def renew_slot(
@@ -87,7 +86,7 @@ def renew_slot(
     fence: int,
     lease_until: float,
     now: float,
-) -> dict[str, Any]:
+) -> BrowserSlotRecord:
     condition, names, values = reservation_condition(
         attempt_id,
         reservation_id,
@@ -96,18 +95,17 @@ def renew_slot(
         lease_until,
     )
 
-    return cast(
-        dict[str, Any],
-        client.update_item(
-            TableName=BROWSER_SLOTS_TABLE,
-            Key={"slotId": {"S": slot_id}},
-            UpdateExpression="SET #lease = :lease",
-            ConditionExpression=condition,
-            ExpressionAttributeNames=names,
-            ExpressionAttributeValues=values,
-            ReturnValues="ALL_NEW",
-        ),
+    response = client.update_item(
+        TableName=BROWSER_SLOTS_TABLE,
+        Key={"slotId": {"S": slot_id}},
+        UpdateExpression="SET #lease = :lease",
+        ConditionExpression=condition,
+        ExpressionAttributeNames=names,
+        ExpressionAttributeValues=values,
+        ReturnValues="ALL_NEW",
     )
+
+    return decode_browser_slot(response["Attributes"])
 
 
 def release_slot(

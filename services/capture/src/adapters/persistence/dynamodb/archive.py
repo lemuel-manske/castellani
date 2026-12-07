@@ -16,7 +16,6 @@ from ports.capture import ArchiveCatalog
 from .queries.archive import MAX_PAGE_LIMIT, query_pages
 from .queries.archive import read_snapshot as read_snapshot_query
 from .queries.task import read_run
-from .values import optional_number, optional_string
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -56,16 +55,16 @@ class DynamoDBArchiveCatalog(ArchiveCatalog):
         def read() -> ArtifactReference | None:
             run = read_run(self.client, archive_id)
 
-            if run is None or (optional_string(run, "decision") or "") != DECISION_PUBLISH:
+            if run is None or run.decision != DECISION_PUBLISH:
                 return None
 
-            if (optional_string(run, "replayStatus") or "") != REPLAY_READY:
+            if run.replay_status != REPLAY_READY:
                 return None
 
-            bucket = optional_string(run, "packageBucket")
-            key = optional_string(run, "packageKey")
-            digest = optional_string(run, "packageDigest")
-            size_bytes = optional_number(run, "packageSizeBytes")
+            bucket = run.package_bucket
+            key = run.package_key
+            digest = run.package_digest
+            size_bytes = run.package_size_bytes
 
             if not bucket or not key or not digest or size_bytes is None:
                 return None

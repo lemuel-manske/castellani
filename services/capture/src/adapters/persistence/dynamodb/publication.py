@@ -43,7 +43,7 @@ from .queries.publication import (
     is_prepared_package,
     is_published_decision,
     is_published_message,
-    pending_package_from_item,
+    pending_package_from_record,
     scan_pending_packages,
 )
 from .queries.publication import (
@@ -82,8 +82,8 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationRepository):
             while True:
                 page = scan_pending_packages(self.client, now, cursor)
 
-                for item in page.get("Items", ()):
-                    pending = pending_package_from_item(item)
+                for item in page.items:
+                    pending = pending_package_from_record(item)
 
                     try:
                         claim_package_query(
@@ -100,7 +100,7 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationRepository):
 
                     return replace(pending, lease_owner=owner)
 
-                cursor = page.get("LastEvaluatedKey")
+                cursor = page.cursor
 
                 if not cursor:
                     return None

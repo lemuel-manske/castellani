@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 from topology.tables import OUTBOX_TABLE
 
-from ..values import serialize_map
+from ..codec import encode_item
+from ..records import OutboxRecord
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -20,6 +21,22 @@ def with_cursor(
         return request
 
     return {**request, "ExclusiveStartKey": cursor}
+
+
+def envelope_matches(
+    record: OutboxRecord,
+    message_type: str,
+    archive_id: str,
+    payload: Mapping[str, object],
+) -> bool:
+    return (
+        record.message_type == message_type
+        and record.correlation_id == archive_id
+        and all(
+            type(record.payload.get(key)) is type(value) and record.payload.get(key) == value
+            for key, value in payload.items()
+        )
+    )
 
 
 def transact_write_items(client: DynamoDBClient, items: list[dict[str, Any]]) -> None:
@@ -43,7 +60,7 @@ def outbox_put(
                 "type": {"S": message_type},
                 "version": {"N": "1"},
                 "occurredAt": {"S": occurred_at},
-                "payload": {"M": serialize_map(payload)},
+                "payload": {"M": encode_item(payload)},
                 "status": {"S": "PENDING"},
                 "attempts": {"N": "0"},
                 "nextAttemptAt": {"N": str(now)},

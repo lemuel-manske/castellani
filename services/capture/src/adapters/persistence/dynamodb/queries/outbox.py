@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from decimal import Decimal
+from typing import TYPE_CHECKING, Any
 
 from contracts.envelope import Envelope
 from topology.tables import OUTBOX_TABLE
 from utils.types import JSON
 
-from ..values import (
-    deserialize_attribute,
-    number_from_item,
-    string_from_item,
-)
+from ..records import OutboxRecord, RecordPage, decode_outbox
 from .common import with_cursor
 
 if TYPE_CHECKING:
@@ -25,7 +22,7 @@ def query_due_messages(
     status: str,
     now: float,
     cursor: dict[str, Any] | None,
-) -> dict[str, Any]:
+) -> RecordPage[OutboxRecord]:
     request: dict[str, Any] = {
         "TableName": OUTBOX_TABLE,
         "IndexName": _OUTBOX_INDEX,
@@ -41,7 +38,12 @@ def query_due_messages(
         "Limit": _CLAIM_LIMIT,
     }
 
-    return cast(dict[str, Any], client.query(**with_cursor(request, cursor)))
+    response = client.query(**with_cursor(request, cursor))
+
+    return RecordPage(
+        items=tuple(decode_outbox(item) for item in response.get("Items", ())),
+        cursor=response.get("LastEvaluatedKey"),
+    )
 
 
 def claim_message(
@@ -49,37 +51,36 @@ def claim_message(
     message_id: str,
     status: str,
     claimed_status: str,
-    due_at: str,
+    due_at: Decimal,
     lease_token: str,
     lease_until: float,
-) -> dict[str, Any]:
-    return cast(
-        dict[str, Any],
-        client.update_item(
-            TableName=OUTBOX_TABLE,
-            Key={"messageId": {"S": message_id}},
-            ConditionExpression="#status = :status AND #next_attempt = :due_at",
-            UpdateExpression=(
-                "SET #status = :claimed, #lease_token = :lease_token, "
-                "#next_attempt = :lease_until ADD #attempts :one"
-            ),
-            ExpressionAttributeNames={
-                "#status": "status",
-                "#next_attempt": "nextAttemptAt",
-                "#lease_token": "leaseToken",
-                "#attempts": "attempts",
-            },
-            ExpressionAttributeValues={
-                ":status": {"S": status},
-                ":due_at": {"N": due_at},
-                ":claimed": {"S": claimed_status},
-                ":lease_token": {"S": lease_token},
-                ":lease_until": {"N": str(lease_until)},
-                ":one": {"N": "1"},
-            },
-            ReturnValues="ALL_NEW",
+) -> OutboxRecord:
+    response = client.update_item(
+        TableName=OUTBOX_TABLE,
+        Key={"messageId": {"S": message_id}},
+        ConditionExpression="#status = :status AND #next_attempt = :due_at",
+        UpdateExpression=(
+            "SET #status = :claimed, #lease_token = :lease_token, "
+            "#next_attempt = :lease_until ADD #attempts :one"
         ),
+        ExpressionAttributeNames={
+            "#status": "status",
+            "#next_attempt": "nextAttemptAt",
+            "#lease_token": "leaseToken",
+            "#attempts": "attempts",
+        },
+        ExpressionAttributeValues={
+            ":status": {"S": status},
+            ":due_at": {"N": str(due_at)},
+            ":claimed": {"S": claimed_status},
+            ":lease_token": {"S": lease_token},
+            ":lease_until": {"N": str(lease_until)},
+            ":one": {"N": "1"},
+        },
+        ReturnValues="ALL_NEW",
     )
+
+    return decode_outbox(response["Attributes"])
 
 
 def confirm_message(
@@ -147,22 +148,15 @@ def reschedule_message(
     )
 
 
-def message_from_item(item: dict[str, Any]) -> Envelope[JSON]:
-    version = number_from_item(item, "version")
-
-    if version != 1:
+def message_from_record(record: OutboxRecord) -> Envelope[JSON]:
+    if record.version != 1:
         raise RuntimeError("DynamoDB outbox record has an unsupported envelope version")
 
-    payload = deserialize_attribute(item.get("payload", {}))
-
-    if not isinstance(payload, dict):
-        raise RuntimeError("DynamoDB outbox record has an invalid envelope payload")
-
     return {
-        "messageId": string_from_item(item, "messageId"),
-        "correlationId": string_from_item(item, "correlationId"),
-        "type": string_from_item(item, "type"),
+        "messageId": record.message_id,
+        "correlationId": record.correlation_id,
+        "type": record.message_type,
         "version": 1,
-        "occurredAt": string_from_item(item, "occurredAt"),
-        "payload": cast(JSON, payload),
+        "occurredAt": record.occurred_at,
+        "payload": record.payload,
     }

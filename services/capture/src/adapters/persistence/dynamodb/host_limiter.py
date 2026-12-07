@@ -12,7 +12,6 @@ from ports.clock import Clock, Sleeper
 
 from .error_handling import raise_unless_conditional_failure
 from .queries.host_limits import read_host_limit, reserve_host_slot
-from .values import number_from_item
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -54,7 +53,7 @@ class DynamoDBHostRateLimiter(HostRateLimiter):
                 now = self.clock()
                 item = read_host_limit(self.client, host)
 
-                observed = number_from_item(item, "nextAllowedAt") if item else None
+                observed = item.next_allowed_at if item else None
 
                 reserved_at = now if observed is None or observed <= now else float(observed)
                 next_allowed_at = reserved_at + self.interval_seconds
@@ -66,7 +65,7 @@ class DynamoDBHostRateLimiter(HostRateLimiter):
                         attempt_id,
                         reserved_at,
                         next_allowed_at,
-                        None if observed is None else float(observed),
+                        observed,
                     )
                 except ClientError as error:
                     raise_unless_conditional_failure(error)

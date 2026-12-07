@@ -29,12 +29,15 @@ from domain.capture import (
 from topology.tables import FRONTIER_TABLE, OUTBOX_TABLE, RUNS_TABLE, SNAPSHOTS_TABLE
 from utils.time import utc
 
-from ..values import (
-    envelope_matches,
-    number_from_item,
-    string_from_item,
+from ..records import (
+    FrontierRecord,
+    OutboxRecord,
+    RunRecord,
+    decode_frontier,
+    decode_outbox,
+    decode_run,
 )
-from .common import fence_condition, outbox_put, transact_write_items
+from .common import envelope_matches, fence_condition, outbox_put, transact_write_items
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -46,43 +49,28 @@ class DiscoveryPlan:
     depth_updates: Mapping[str, int]
 
 
-def page_task_from_item(
-    archive_id: str,
-    url_key: str,
-    item: dict[str, Any],
-) -> PageTask:
+def page_task_from_record(record: FrontierRecord) -> PageTask:
     return PageTask(
-        archive_id=archive_id,
-        url_key=url_key,
-        url=string_from_item(item, "url"),
-        depth=int(number_from_item(item, "depth", default=0)),
+        archive_id=record.archive_id,
+        url_key=record.url_key,
+        url=record.url,
+        depth=record.depth,
     )
 
 
-def claim_from_item(
-    archive_id: str,
-    url_key: str,
-    item: dict[str, Any],
-) -> TaskClaim:
-    try:
-        task = PageTask(
-            archive_id=archive_id,
-            url_key=url_key,
-            url=string_from_item(item, "url"),
-            depth=int(number_from_item(item, "depth")),
-        )
+def claim_from_record(record: FrontierRecord) -> TaskClaim:
+    if record.attempt_id is None or record.fence is None or record.lease_until is None:
+        raise RuntimeError("DynamoDB returned an invalid page-task claim")
 
-        return TaskClaim(
-            task=task,
-            attempt_id=string_from_item(item, "attemptId"),
-            fence=int(number_from_item(item, "fence")),
-            lease_until=float(number_from_item(item, "leaseUntil")),
-        )
-    except (RuntimeError, TypeError, ValueError) as error:
-        raise RuntimeError("DynamoDB returned an invalid page-task claim") from error
+    return TaskClaim(
+        task=page_task_from_record(record),
+        attempt_id=record.attempt_id,
+        fence=record.fence,
+        lease_until=record.lease_until,
+    )
 
 
-def read_run(client: DynamoDBClient, archive_id: str) -> dict[str, Any] | None:
+def read_run(client: DynamoDBClient, archive_id: str) -> RunRecord | None:
     response = client.get_item(
         TableName=RUNS_TABLE,
         Key={"archiveId": {"S": archive_id}},
@@ -91,14 +79,14 @@ def read_run(client: DynamoDBClient, archive_id: str) -> dict[str, Any] | None:
 
     item = response.get("Item")
 
-    return item if item else None
+    return decode_run(item) if item else None
 
 
 def read_frontier(
     client: DynamoDBClient,
     archive_id: str,
     url_key: str,
-) -> dict[str, Any] | None:
+) -> FrontierRecord | None:
     response = client.get_item(
         TableName=FRONTIER_TABLE,
         Key={
@@ -110,7 +98,7 @@ def read_frontier(
 
     item = response.get("Item")
 
-    return item if item else None
+    return decode_frontier(item) if item else None
 
 
 def read_page_task(
@@ -123,7 +111,7 @@ def read_page_task(
     if item is None:
         return None
 
-    return page_task_from_item(archive_id, url_key, item)
+    return page_task_from_record(item)
 
 
 def read_depth(client: DynamoDBClient, archive_id: str, url_key: str) -> int:
@@ -136,10 +124,10 @@ def read_depth(client: DynamoDBClient, archive_id: str, url_key: str) -> int:
     if item is None:
         raise RuntimeError("page-task disappeared before completion")
 
-    return int(number_from_item(item, "depth", default=0))
+    return item.depth
 
 
-def read_outbox(client: DynamoDBClient, message_id: str) -> dict[str, Any] | None:
+def read_outbox(client: DynamoDBClient, message_id: str) -> OutboxRecord | None:
     response = client.get_item(
         TableName=OUTBOX_TABLE,
         Key={"messageId": {"S": message_id}},
@@ -148,7 +136,7 @@ def read_outbox(client: DynamoDBClient, message_id: str) -> dict[str, Any] | Non
 
     item = response.get("Item")
 
-    return item if item else None
+    return decode_outbox(item) if item else None
 
 
 def claim_task_transaction(
@@ -243,8 +231,11 @@ def renew_task_transaction(
     ]
 
 
-def closes_run(run: dict[str, Any]) -> bool:
-    return number_from_item(run, "outstandingPages") == 1
+def closes_run(run: RunRecord) -> bool:
+    if run.outstanding_pages is None:
+        raise RuntimeError("DynamoDB run record has an invalid outstandingPages")
+
+    return run.outstanding_pages == 1
 
 
 def completion_run_update(
@@ -738,7 +729,7 @@ def finish_pending_task(
 
 
 def is_page_captured_message(
-    item: dict[str, Any],
+    item: OutboxRecord,
     archive_id: str,
     snapshot_id: str,
 ) -> bool:
@@ -747,20 +738,20 @@ def is_page_captured_message(
         PAGE_CAPTURED_EVENT,
         archive_id,
         {
-            "archiveId": {"S": archive_id},
-            "snapshotId": {"S": snapshot_id},
+            "archiveId": archive_id,
+            "snapshotId": snapshot_id,
         },
     )
 
 
-def is_release_message(item: dict[str, Any], claim: TaskClaim) -> bool:
+def is_release_message(item: OutboxRecord, claim: TaskClaim) -> bool:
     return envelope_matches(
         item,
         CAPTURE_PAGE_EVENT,
         claim.task.archive_id,
         {
-            "archiveId": {"S": claim.task.archive_id},
-            "urlKey": {"S": claim.task.url_key},
+            "archiveId": claim.task.archive_id,
+            "urlKey": claim.task.url_key,
         },
     )
 

@@ -26,12 +26,10 @@ from .queries.finalize import (
     is_published_manifest,
     manifest_source,
     pending_manifest_archives,
-    plain_attributes,
     query_frontier,
     query_snapshots_for_frontier,
 )
 from .queries.task import read_outbox, read_run
-from .values import optional_string
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -55,16 +53,13 @@ class DynamoDBArchiveFinalizationRepository(ArchiveFinalizationRepository):
             if run is None:
                 raise CaptureRunMissing("Capture run disappeared during finalization")
 
-            if (
-                optional_string(run, "admission") != ADMISSION_CLOSED
-                or optional_string(run, "manifestStatus") != MANIFEST_PENDING
-            ):
+            if run.admission != ADMISSION_CLOSED or run.manifest_status != MANIFEST_PENDING:
                 return None
 
             frontier = query_frontier(self.client, archive_id)
 
             return manifest_source(
-                plain_attributes(run),
+                run,
                 query_snapshots_for_frontier(self.client, frontier),
                 frontier,
             )

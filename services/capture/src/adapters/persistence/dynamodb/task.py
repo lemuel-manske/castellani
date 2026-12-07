@@ -40,7 +40,7 @@ from .error_handling import ConditionalWriteRejected, raise_unless_canceled_or_c
 from .queries.task import (
     DiscoveryPlan,
     admit_discoveries_transaction,
-    claim_from_item,
+    claim_from_record,
     claim_task_transaction,
     closes_run,
     complete_task_transaction,
@@ -60,13 +60,6 @@ from .utils import (
     EXPONENTIAL_BACKOFF_ATTEMPTS,
     exponential_backoff,
     exponential_backoff_transact,
-)
-from .values import (
-    number_from_item,
-    optional_number,
-    optional_string,
-    optional_string_set,
-    string_from_item,
 )
 
 if TYPE_CHECKING:
@@ -135,10 +128,10 @@ class DynamoDBTaskRepository(TaskRepository):
                 url_key,
             )
 
-            if item is None or optional_string(item, "attemptId") != attempt_id:
+            if item is None or item.attempt_id != attempt_id:
                 return None
 
-            return claim_from_item(archive_id, url_key, item)
+            return claim_from_record(item)
 
         attempt_id = new_attempt_id()
 
@@ -174,11 +167,7 @@ class DynamoDBTaskRepository(TaskRepository):
             if item is None:
                 raise TaskClaimLostError("page-task disappeared after lease renewal")
 
-            renewed = claim_from_item(
-                claim.task.archive_id,
-                claim.task.url_key,
-                item,
-            )
+            renewed = claim_from_record(item)
 
             try:
                 claim.verify_renewal(renewed, now)
@@ -228,8 +217,8 @@ class DynamoDBTaskRepository(TaskRepository):
 
                     if (
                         existing is not None
-                        and optional_string(existing, "state") == TASK_COMPLETED
-                        and optional_string(existing, "snapshotId") == outcome.snapshot_id
+                        and existing.state == TASK_COMPLETED
+                        and existing.snapshot_id == outcome.snapshot_id
                     ):
                         event = read_outbox(
                             self.client,
@@ -241,20 +230,17 @@ class DynamoDBTaskRepository(TaskRepository):
                         ):
                             current = read_run(self.client, outcome.archive_id)
 
-                            return (
-                                current is not None
-                                and optional_string(current, "admission") == ADMISSION_CLOSED
-                            )
+                            return current is not None and current.admission == ADMISSION_CLOSED
 
                     current = read_run(self.client, outcome.archive_id)
 
                     if (
                         existing is not None
-                        and optional_string(existing, "state") == TASK_CLAIMED
-                        and optional_string(existing, "attemptId") == outcome.attempt_id
-                        and optional_number(existing, "fence") == outcome.fence
+                        and existing.state == TASK_CLAIMED
+                        and existing.attempt_id == outcome.attempt_id
+                        and existing.fence == outcome.fence
                         and current is not None
-                        and optional_string(current, "admission") == ADMISSION_OPEN
+                        and current.admission == ADMISSION_OPEN
                     ):
                         continue
 
@@ -306,12 +292,13 @@ class DynamoDBTaskRepository(TaskRepository):
 
                     if (
                         existing is not None
-                        and optional_string(existing, "state") == TASK_CLAIMED
-                        and optional_string(existing, "attemptId") == claim.attempt_id
-                        and optional_number(existing, "fence") == claim.fence
-                        and number_from_item(existing, "leaseUntil", default=0) > now
+                        and existing.state == TASK_CLAIMED
+                        and existing.attempt_id == claim.attempt_id
+                        and existing.fence == claim.fence
+                        and existing.lease_until is not None
+                        and existing.lease_until > now
                         and current is not None
-                        and optional_string(current, "admission") == ADMISSION_OPEN
+                        and current.admission == ADMISSION_OPEN
                     ):
                         exponential_backoff(attempt)
 
@@ -362,20 +349,17 @@ class DynamoDBTaskRepository(TaskRepository):
                     existing = read_frontier(self.client, archive_id, url_key)
                     current = read_run(self.client, archive_id)
 
-                    if existing is not None and optional_string(existing, "state") in (
+                    if existing is not None and existing.state in (
                         TASK_FAILED,
                         TASK_COMPLETED,
                     ):
-                        return (
-                            current is not None
-                            and optional_string(current, "admission") == ADMISSION_CLOSED
-                        )
+                        return current is not None and current.admission == ADMISSION_CLOSED
 
                     if (
                         existing is not None
-                        and optional_string(existing, "state") in (TASK_PENDING, TASK_CLAIMED)
+                        and existing.state in (TASK_PENDING, TASK_CLAIMED)
                         and current is not None
-                        and optional_string(current, "admission") == ADMISSION_OPEN
+                        and current.admission == ADMISSION_OPEN
                     ):
                         exponential_backoff(attempt)
 
@@ -410,13 +394,13 @@ class DynamoDBTaskRepository(TaskRepository):
                 if run is None:
                     raise RuntimeError("Capture run does not exist")
 
-                if not is_supported_normalizer_version(optional_string(run, "normalizerVersion")):
+                if not is_supported_normalizer_version(run.normalizer_version):
                     raise RuntimeError("unsupported URL normalizer version")
 
-                scope = CrawlScope.from_seed(
-                    string_from_item(run, "seedUrl"),
-                    optional_string_set(run, "allowedOrigins"),
-                )
+                if run.seed_url is None or run.max_depth is None or run.max_pages is None:
+                    raise RuntimeError("DynamoDB run record has incomplete crawl limits")
+
+                scope = CrawlScope.from_seed(run.seed_url, run.allowed_origins)
 
                 visited_urls = (final_url, *redirect_chain)
 
@@ -428,9 +412,9 @@ class DynamoDBTaskRepository(TaskRepository):
                 if parent is None:
                     raise TaskClaimLostError("parent page-task disappeared")
 
-                max_depth = int(number_from_item(run, "maxDepth"))
-                maximum = int(number_from_item(run, "maxPages"))
-                admitted = int(number_from_item(run, "admittedPages", default=0))
+                max_depth = run.max_depth
+                maximum = run.max_pages
+                admitted = run.admitted_pages
                 discovered = identify_discovered_pages(parent, discovered_urls, scope, max_depth)
                 links = scoped_links(discovered_urls, scope)
 
@@ -468,7 +452,7 @@ class DynamoDBTaskRepository(TaskRepository):
 
                     current = read_run(self.client, archive_id)
 
-                    if current is None or optional_string(current, "admission") != ADMISSION_OPEN:
+                    if current is None or current.admission != ADMISSION_OPEN:
                         raise TaskClaimLostError("Capture run admission is closed") from error
 
                     if retries >= EXPONENTIAL_BACKOFF_ATTEMPTS - 1:
@@ -562,12 +546,12 @@ class DynamoDBTaskRepository(TaskRepository):
 
                 continue
 
-            if optional_string(item, "navigationUrl") != page.identity.navigation_url:
+            if item.navigation_url != page.identity.navigation_url:
                 raise RuntimeError(
                     "URL identity hash collision: stored navigation identity differs"
                 )
 
-            current_depth = int(number_from_item(item, "depth", default=0))
+            current_depth = item.depth
 
             if current_depth <= page.depth:
                 continue
@@ -581,7 +565,7 @@ class DynamoDBTaskRepository(TaskRepository):
             if child_depth > max_depth:
                 continue
 
-            for link in optional_string_set(item, "outgoingLinks"):
+            for link in item.outgoing_links:
                 if not scope.contains(link):
                     continue
 
@@ -607,8 +591,9 @@ class DynamoDBTaskRepository(TaskRepository):
 
         return (
             item is not None
-            and optional_string(item, "state") == TASK_CLAIMED
-            and optional_string(item, "attemptId") == claim.attempt_id
-            and optional_number(item, "fence") == claim.fence
-            and number_from_item(item, "leaseUntil", default=0) > now
+            and item.state == TASK_CLAIMED
+            and item.attempt_id == claim.attempt_id
+            and item.fence == claim.fence
+            and item.lease_until is not None
+            and item.lease_until > now
         )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from adapters.serialization import artifact_document
 from contracts.messages import (
@@ -26,8 +26,8 @@ from domain.capture import (
 )
 from topology.tables import RUNS_TABLE
 
-from ..values import envelope_matches, optional_number, optional_string, string_from_item
-from .common import outbox_put, transact_write_items, with_cursor
+from ..records import OutboxRecord, RecordPage, RunRecord, decode_run
+from .common import envelope_matches, outbox_put, transact_write_items, with_cursor
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -61,13 +61,16 @@ def pending_package_scan() -> dict[str, Any]:
     }
 
 
-def pending_package_from_item(item: dict[str, Any]) -> PendingPackage:
+def pending_package_from_record(record: RunRecord) -> PendingPackage:
+    if record.manifest_key is None or record.manifest_digest is None or record.closed_at is None:
+        raise RuntimeError("DynamoDB run record has incomplete manifest facts")
+
     return PendingPackage(
-        archive_id=string_from_item(item, "archiveId"),
-        manifest_key=string_from_item(item, "manifestKey"),
-        manifest_digest=string_from_item(item, "manifestDigest"),
-        closed_at=string_from_item(item, "closedAt"),
-        lease_owner=optional_string(item, "packageLeaseOwner") or "",
+        archive_id=record.archive_id,
+        manifest_key=record.manifest_key,
+        manifest_digest=record.manifest_digest,
+        closed_at=record.closed_at,
+        lease_owner=record.package_lease_owner or "",
     )
 
 
@@ -285,62 +288,61 @@ def compensation_transaction(
     )
 
 
-def is_prepared_message(item: dict[str, Any], archive_id: str, digest: str) -> bool:
+def is_prepared_message(item: OutboxRecord, archive_id: str, digest: str) -> bool:
     return envelope_matches(
         item,
         ARCHIVE_PREPARED_EVENT,
         archive_id,
         {
-            "archiveId": {"S": archive_id},
-            "packageDigest": {"S": digest},
+            "archiveId": archive_id,
+            "packageDigest": digest,
         },
     )
 
 
-def is_published_message(item: dict[str, Any], decision: PublicationDecision) -> bool:
+def is_published_message(item: OutboxRecord, decision: PublicationDecision) -> bool:
     return envelope_matches(
         item,
         ARCHIVE_PUBLISHED_EVENT,
         decision.archive_id,
         {
-            "archiveId": {"S": decision.archive_id},
-            "decisionVersion": {"N": str(decision.decision_version)},
-            "packageDigest": {"S": decision.package_digest},
+            "archiveId": decision.archive_id,
+            "decisionVersion": decision.decision_version,
+            "packageDigest": decision.package_digest,
         },
     )
 
 
-def is_compensated_message(item: dict[str, Any], decision: CompensationDecision) -> bool:
+def is_compensated_message(item: OutboxRecord, decision: CompensationDecision) -> bool:
     return envelope_matches(
         item,
         ARCHIVE_COMPENSATED_EVENT,
         decision.archive_id,
         {
-            "archiveId": {"S": decision.archive_id},
-            "decisionVersion": {"N": str(decision.decision_version)},
+            "archiveId": decision.archive_id,
+            "decisionVersion": decision.decision_version,
         },
     )
 
 
-def is_prepared_package(item: dict[str, Any], prepared: PreparedPackage) -> bool:
+def is_prepared_package(item: RunRecord, prepared: PreparedPackage) -> bool:
     return (
-        optional_string(item, "packageDigest") == prepared.artifact.sha256
-        and optional_string(item, "packageManifestDigest") == prepared.manifest_digest
+        item.package_digest == prepared.artifact.sha256
+        and item.package_manifest_digest == prepared.manifest_digest
     )
 
 
-def is_published_decision(item: dict[str, Any], decision: PublicationDecision) -> bool:
+def is_published_decision(item: RunRecord, decision: PublicationDecision) -> bool:
     return (
-        optional_string(item, "decision") == DECISION_PUBLISH
-        and optional_number(item, "decisionVersion") == decision.decision_version
-        and optional_string(item, "packageDigest") == decision.package_digest
+        item.decision == DECISION_PUBLISH
+        and item.decision_version == decision.decision_version
+        and item.package_digest == decision.package_digest
     )
 
 
-def is_compensating_decision(item: dict[str, Any], decision: CompensationDecision) -> bool:
+def is_compensating_decision(item: RunRecord, decision: CompensationDecision) -> bool:
     return (
-        optional_string(item, "decision") == DECISION_COMPENSATE
-        and optional_number(item, "decisionVersion") == decision.decision_version
+        item.decision == DECISION_COMPENSATE and item.decision_version == decision.decision_version
     )
 
 
@@ -348,11 +350,16 @@ def scan_pending_packages(
     client: DynamoDBClient,
     now: float,
     cursor: dict[str, Any] | None = None,
-) -> dict[str, Any]:
+) -> RecordPage[RunRecord]:
     request = pending_package_scan()
     request["ExpressionAttributeValues"][":now"] = {"N": str(now)}
 
-    return cast(dict[str, Any], client.scan(**with_cursor(request, cursor)))
+    response = client.scan(**with_cursor(request, cursor))
+
+    return RecordPage(
+        items=tuple(decode_run(item) for item in response.get("Items", ())),
+        cursor=response.get("LastEvaluatedKey"),
+    )
 
 
 def claim_package(

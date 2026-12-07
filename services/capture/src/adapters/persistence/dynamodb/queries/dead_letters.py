@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from domain.capture import DEAD_LETTER_PENDING, DEAD_LETTER_RECONCILED, DeadLetter
 from topology.tables import DEAD_LETTERS_TABLE
 
-from ..values import optional_string, string_from_item
+from ..records import decode_dead_letter
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -55,16 +55,16 @@ def find_dead_letter(
     if stored is None:
         return None
 
-    item = cast(dict[str, Any], stored)
+    record = decode_dead_letter(stored)
 
     return DeadLetter(
-        message_id=string_from_item(item, "messageId"),
-        message_type=string_from_item(item, "type"),
-        reason_code=string_from_item(item, "reasonCode"),
-        correlation_id=optional_string(item, "correlationId"),
-        archive_id=optional_string(item, "archiveId"),
-        resource_id=optional_string(item, "resourceId"),
-        status=string_from_item(item, "status"),
+        message_id=record.message_id,
+        message_type=record.message_type,
+        reason_code=record.reason_code,
+        correlation_id=record.correlation_id,
+        archive_id=record.archive_id,
+        resource_id=record.resource_id,
+        status=record.status,
     )
 
 

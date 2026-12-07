@@ -4,7 +4,7 @@ import asyncio
 import json
 import time
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from botocore.exceptions import ClientError
 
@@ -19,12 +19,12 @@ from .error_handling import is_conditional_failure
 from .queries.outbox import (
     claim_message,
     confirm_message,
-    message_from_item,
+    message_from_record,
     query_due_messages,
     reschedule_message,
 )
+from .records import OutboxRecord
 from .utils import new_lease_token
-from .values import optional_number_string, optional_string
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -48,21 +48,21 @@ class DynamoDBOutbox(OutboxRepository):
 
     async def claim(self, lease_duration: float) -> OutboxMessage | None:
         def try_claim(
-            item: dict[str, Any],
+            item: OutboxRecord,
             status: str,
             now: float,
         ) -> OutboxMessage | None:
-            message_id = optional_string(item, "messageId")
-            due_at = optional_number_string(item, "nextAttemptAt")
+            message_id = item.message_id
+            due_at = item.next_attempt_at
 
-            if not message_id or due_at is None:
+            if not message_id:
                 raise RuntimeError("DynamoDB returned an invalid outbox record")
 
             lease_token = new_lease_token()
             lease_until = now + lease_duration
 
             try:
-                updated = claim_message(
+                claimed = claim_message(
                     self.client,
                     message_id,
                     status,
@@ -77,12 +77,7 @@ class DynamoDBOutbox(OutboxRepository):
 
                 raise
 
-            claimed = updated.get("Attributes")
-
-            if not isinstance(claimed, dict):
-                raise RuntimeError("DynamoDB did not return the claimed outbox record")
-
-            message = message_from_item(cast(dict[str, Any], claimed))
+            message = message_from_record(claimed)
 
             return OutboxMessage(
                 message_id=message_id,
@@ -105,13 +100,13 @@ class DynamoDBOutbox(OutboxRepository):
                         cursor,
                     )
 
-                    for item in page.get("Items", []):
+                    for item in page.items:
                         message = try_claim(item, status, now)
 
                         if message is not None:
                             return message
 
-                    cursor = page.get("LastEvaluatedKey")
+                    cursor = page.cursor
 
                     if not cursor:
                         break

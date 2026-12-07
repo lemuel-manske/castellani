@@ -20,8 +20,16 @@ from domain.capture import (
 )
 from topology.tables import FRONTIER_TABLE, RUNS_TABLE, SNAPSHOTS_TABLE
 
-from ..values import envelope_matches, optional_string, plain_attributes
-from .common import outbox_put, with_cursor
+from ..records import (
+    FrontierRecord,
+    OutboxRecord,
+    RunRecord,
+    SnapshotRecord,
+    decode_frontier,
+    decode_run,
+    decode_snapshot,
+)
+from .common import envelope_matches, outbox_put, with_cursor
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -53,7 +61,7 @@ def pending_manifest_archives(client: DynamoDBClient) -> tuple[str, ...]:
         response = client.scan(**with_cursor(request, cursor))
 
         for item in response.get("Items", []):
-            archive_id = optional_string(item, "archiveId")
+            archive_id = decode_run(item).archive_id
 
             if archive_id:
                 archive_ids.append(archive_id)
@@ -66,13 +74,11 @@ def pending_manifest_archives(client: DynamoDBClient) -> tuple[str, ...]:
 
 def query_snapshots_for_frontier(
     client: DynamoDBClient,
-    frontier: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    snapshot_ids = [
-        str(item["snapshotId"]) for item in frontier if item.get("snapshotId") is not None
-    ]
+    frontier: list[FrontierRecord],
+) -> list[SnapshotRecord]:
+    snapshot_ids = [item.snapshot_id for item in frontier if item.snapshot_id is not None]
 
-    items: list[dict[str, Any]] = []
+    items: list[SnapshotRecord] = []
 
     for start in range(0, len(snapshot_ids), _BATCH_SIZE):
         batch = snapshot_ids[start : start + _BATCH_SIZE]
@@ -89,7 +95,7 @@ def query_snapshots_for_frontier(
             response = client.batch_get_item(**request)
 
             items.extend(
-                plain_attributes(item)
+                decode_snapshot(item)
                 for item in response.get("Responses", {}).get(SNAPSHOTS_TABLE, [])
             )
 
@@ -102,40 +108,27 @@ def query_snapshots_for_frontier(
 
     return sorted(
         items,
-        key=lambda item: (str(item.get("capturedAt", "")), str(item.get("snapshotId", ""))),
+        key=lambda item: (item.captured_at, item.snapshot_id),
     )
 
 
-def query_frontier(client: DynamoDBClient, archive_id: str) -> list[dict[str, Any]]:
-    return query_by_archive(client, FRONTIER_TABLE, archive_id)
-
-
-def query_by_archive(
-    client: DynamoDBClient,
-    table: str,
-    archive_id: str,
-    index: str | None = None,
-) -> list[dict[str, Any]]:
+def query_frontier(client: DynamoDBClient, archive_id: str) -> list[FrontierRecord]:
     request: dict[str, Any] = {
-        "TableName": table,
+        "TableName": FRONTIER_TABLE,
         "KeyConditionExpression": "#archive_id = :archive_id",
         "ExpressionAttributeNames": {"#archive_id": "archiveId"},
         "ExpressionAttributeValues": {":archive_id": {"S": archive_id}},
         "Limit": _PAGE_SIZE,
+        "ConsistentRead": True,
     }
 
-    if index is not None:
-        request["IndexName"] = index
-    else:
-        request["ConsistentRead"] = True
-
-    items: list[dict[str, Any]] = []
+    items: list[FrontierRecord] = []
     cursor: dict[str, Any] | None = None
 
     while True:
         response = client.query(**with_cursor(request, cursor))
 
-        items.extend(plain_attributes(item) for item in response.get("Items", []))
+        items.extend(decode_frontier(item) for item in response.get("Items", []))
 
         cursor = response.get("LastEvaluatedKey")
 
@@ -143,71 +136,67 @@ def query_by_archive(
             return items
 
 
-def seed_succeeded(run: dict[str, Any], frontier: list[dict[str, Any]]) -> bool:
-    seed_key = identify_url(run["seedUrl"]).url_key
+def seed_succeeded(run: RunRecord, frontier: list[FrontierRecord]) -> bool:
+    if run.seed_url is None:
+        raise RuntimeError("DynamoDB run record has an invalid seedUrl")
 
-    return any(
-        item.get("urlKey") == seed_key and item.get("state") == TASK_COMPLETED for item in frontier
-    )
+    seed_key = identify_url(run.seed_url).url_key
+
+    return any(item.url_key == seed_key and item.state == TASK_COMPLETED for item in frontier)
 
 
 def manifest_source(
-    run: dict[str, Any],
-    snapshots: list[dict[str, Any]],
-    frontier: list[dict[str, Any]],
+    run: RunRecord,
+    snapshots: list[SnapshotRecord],
+    frontier: list[FrontierRecord],
 ) -> ManifestSource:
-    depths = {
-        str(item["urlKey"]): int(item["depth"])
-        for item in frontier
-        if "urlKey" in item and "depth" in item
-    }
+    depths = {item.url_key: item.depth for item in frontier}
+
+    if run.seed_url is None or run.closed_at is None:
+        raise RuntimeError("DynamoDB run record has incomplete manifest facts")
 
     return ManifestSource(
         run=ManifestRun(
-            archive_id=str(run["archiveId"]),
-            seed_url=str(run["seedUrl"]),
-            closed_at=str(run["closedAt"]),
-            normalizer_version=run.get("normalizerVersion"),
-            collection_id=run.get("collectionId"),
+            archive_id=run.archive_id,
+            seed_url=run.seed_url,
+            closed_at=run.closed_at,
+            normalizer_version=run.normalizer_version,
+            collection_id=run.collection_id,
         ),
-        snapshots=tuple(
-            snapshot_from_item(item, depths.get(str(item["urlKey"]))) for item in snapshots
-        ),
+        snapshots=tuple(snapshot_from_record(item, depths.get(item.url_key)) for item in snapshots),
         failures=tuple(
-            failure for item in frontier if (failure := failure_from_item(item)) is not None
+            failure for item in frontier if (failure := failure_from_record(item)) is not None
         ),
         seed_succeeded=seed_succeeded(run, frontier),
     )
 
 
-def snapshot_from_item(item: dict[str, Any], depth: int | None) -> ManifestSnapshot:
+def snapshot_from_record(record: SnapshotRecord, depth: int | None) -> ManifestSnapshot:
     return ManifestSnapshot(
-        snapshot_id=str(item["snapshotId"]),
-        url_key=str(item["urlKey"]),
-        url=str(item["url"]),
-        final_url=str(item["finalUrl"]),
-        captured_at=str(item["capturedAt"]),
-        warc_artifacts=tuple(artifact_reference(ref) for ref in item["warcArtifacts"]),
-        redirect_chain=tuple(item["redirectChain"]) if "redirectChain" in item else None,
-        min_depth=(
-            depth if depth is not None else int(item["minDepth"]) if "minDepth" in item else None
-        ),
-        content_type=str(item["contentType"]) if "contentType" in item else None,
+        snapshot_id=record.snapshot_id,
+        url_key=record.url_key,
+        url=record.url,
+        final_url=record.final_url,
+        captured_at=record.captured_at,
+        warc_artifacts=tuple(artifact_reference(ref) for ref in record.warc_artifacts),
+        redirect_chain=record.redirect_chain,
+        min_depth=depth if depth is not None else record.min_depth,
+        content_type=record.content_type,
     )
 
 
-def failure_from_item(item: dict[str, Any]) -> ManifestFailure | None:
-    if item.get("state") != TASK_FAILED:
+def failure_from_record(record: FrontierRecord) -> ManifestFailure | None:
+    if record.state != TASK_FAILED:
         return None
 
     return ManifestFailure(
-        url_key=str(item["urlKey"]),
-        reason_code=str(item.get("failureReason") or "capture_failed"),
+        url_key=record.url_key,
+        reason_code=record.failure_reason or "capture_failed",
     )
 
 
 def is_crawl_completed_message(
-    item: dict[str, Any],
+    item: OutboxRecord,
     archive_id: str,
     manifest_digest: str,
 ) -> bool:
@@ -216,17 +205,14 @@ def is_crawl_completed_message(
         CRAWL_COMPLETED_EVENT,
         archive_id,
         {
-            "archiveId": {"S": archive_id},
-            "manifestDigest": {"S": manifest_digest},
+            "archiveId": archive_id,
+            "manifestDigest": manifest_digest,
         },
     )
 
 
-def is_published_manifest(item: dict[str, Any], digest: str) -> bool:
-    return (
-        optional_string(item, "manifestStatus") == MANIFEST_PUBLISHED
-        and optional_string(item, "manifestDigest") == digest
-    )
+def is_published_manifest(item: RunRecord, digest: str) -> bool:
+    return item.manifest_status == MANIFEST_PUBLISHED and item.manifest_digest == digest
 
 
 def finalize_transaction(

@@ -17,7 +17,8 @@ from domain.capture import (
 )
 from topology.tables import FRONTIER_TABLE, SNAPSHOTS_TABLE
 
-from ..values import number_from_item, optional_string, optional_string_list, string_from_item
+from ..codec import decode_item
+from ..records import FrontierRecord, decode_frontier, decode_snapshot
 from .common import with_cursor
 
 if TYPE_CHECKING:
@@ -51,7 +52,7 @@ def query_pages(
     response = client.query(**with_cursor(request, start_key))
 
     rows = tuple(response.get("Items", ()))
-    items = tuple(page_from_item(item) for item in rows[:limit])
+    items = tuple(page_from_record(decode_frontier(item)) for item in rows[:limit])
 
     next_cursor = None
 
@@ -80,36 +81,39 @@ def read_snapshot(
 
     item = response.get("Item")
 
-    if item is None or string_from_item(item, "archiveId") != archive_id:
+    if item is None:
+        return None
+
+    record = decode_snapshot(item)
+
+    if record.archive_id != archive_id:
         return None
 
     return SnapshotReference(
         archive_id=archive_id,
         snapshot_id=snapshot_id,
-        url=string_from_item(item, "url"),
-        final_url=optional_string(item, "finalUrl") or "",
-        captured_at=string_from_item(item, "capturedAt"),
-        content_type=optional_string(item, "contentType") or None,
+        url=record.url,
+        final_url=record.final_url,
+        captured_at=record.captured_at,
+        content_type=record.content_type or None,
     )
 
 
-def page_from_item(item: dict[str, Any]) -> ArchivePage:
-    state = string_from_item(item, "state")
-
+def page_from_record(record: FrontierRecord) -> ArchivePage:
     try:
-        status = PAGE_STATUSES[state]
+        status = PAGE_STATUSES[record.state]
     except KeyError as error:
-        raise RuntimeError(f"unknown page state: {state}") from error
+        raise RuntimeError(f"unknown page state: {record.state}") from error
 
     return ArchivePage(
-        url=string_from_item(item, "url"),
+        url=record.url,
         status=status,
-        snapshot_id=optional_string(item, "snapshotId") or None,
-        error_code=optional_string(item, "failureReason") or None,
-        captured_at=optional_string(item, "capturedAt") or None,
-        min_depth=int(number_from_item(item, "depth", default=0)),
-        outcome_code=optional_string(item, "outcomeCode"),
-        missing_resources=optional_string_list(item, "missingResources"),
+        snapshot_id=record.snapshot_id or None,
+        error_code=record.failure_reason or None,
+        captured_at=record.captured_at or None,
+        min_depth=record.depth,
+        outcome_code=record.outcome_code,
+        missing_resources=record.missing_resources,
     )
 
 
@@ -132,10 +136,15 @@ def decode_cursor(cursor: str, archive_id: str) -> dict[str, Any]:
 
     typed_key = cast(dict[str, Any], key)
 
-    if optional_string(typed_key, "archiveId") != archive_id:
+    try:
+        decoded = decode_item(typed_key)
+    except RuntimeError as error:
+        raise InvalidArchiveCursor from error
+
+    if decoded.get("archiveId") != archive_id:
         raise InvalidArchiveCursor
 
-    if not isinstance(optional_string(typed_key, "urlKey"), str):
+    if not isinstance(decoded.get("urlKey"), str):
         raise InvalidArchiveCursor
 
     return typed_key
