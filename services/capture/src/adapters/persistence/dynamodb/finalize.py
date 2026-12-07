@@ -19,7 +19,6 @@ from domain.capture import (
 from domain.capture.manifest import ManifestRepositoryStore
 
 from .error_handling import ConditionalWriteRejected, raise_unless_transaction_canceled
-from .queries.common import transact_write_items
 from .queries.finalize import (
     finalize_transaction,
     is_crawl_completed_message,
@@ -68,20 +67,19 @@ class DynamoDBArchiveFinalizationRepository(ManifestRepositoryStore):
 
     async def commit_manifest(self, finalization: ManifestFinalization) -> None:
         def commit() -> None:
-            transaction = finalize_transaction(
-                archive_id=finalization.archive_id,
-                artifact=artifact_document(finalization.artifact),
-                digest=finalization.digest,
-                occurred_at=finalization.occurred_at,
-                message_id=manifest_message_id(finalization.archive_id),
-                now=self.clock(),
-                seed_ok=finalization.seed_succeeded,
-                captured_count=finalization.captured_count,
-                failed_count=finalization.failed_count,
-            )
-
             try:
-                transact_write_items(self.client, transaction)
+                finalize_transaction(
+                    client=self.client,
+                    archive_id=finalization.archive_id,
+                    artifact=artifact_document(finalization.artifact),
+                    digest=finalization.digest,
+                    occurred_at=finalization.occurred_at,
+                    message_id=manifest_message_id(finalization.archive_id),
+                    now=self.clock(),
+                    seed_ok=finalization.seed_succeeded,
+                    captured_count=finalization.captured_count,
+                    failed_count=finalization.failed_count,
+                )
             except ClientError as error:
                 raise_unless_transaction_canceled(error)
 

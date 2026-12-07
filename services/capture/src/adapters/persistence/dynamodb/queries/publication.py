@@ -27,10 +27,11 @@ from domain.capture import (
 from topology.tables import RUNS_TABLE
 
 from ..records import OutboxRecord, RecordPage, RunRecord, decode_run
-from .common import envelope_matches, outbox_put, transact_write_items, with_cursor
+from .common import envelope_matches, outbox_put, with_cursor
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
+    from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
 
 
 def pending_package_scan() -> dict[str, Any]:
@@ -135,7 +136,7 @@ def prepare_package_transaction(
     message_id: str,
     occurred_at: str,
     now: float,
-) -> list[dict[str, Any]]:
+) -> list[TransactWriteItemTypeDef]:
     artifact = prepared.artifact
     payload: ArchivePreparedPayload = {
         "archiveId": prepared.archive_id,
@@ -202,7 +203,7 @@ def publication_transaction(
     decision: PublicationDecision,
     message_id: str,
     now: float,
-) -> list[dict[str, Any]]:
+) -> list[TransactWriteItemTypeDef]:
     payload: ArchivePublishedPayload = {
         "archiveId": decision.archive_id,
         "decisionVersion": decision.decision_version,
@@ -272,7 +273,7 @@ def compensation_transaction(
     decision: CompensationDecision,
     message_id: str,
     now: float,
-) -> dict[str, Any]:
+) -> TransactWriteItemTypeDef:
     payload: ArchiveCompensatedPayload = {
         "archiveId": decision.archive_id,
         "decisionVersion": decision.decision_version,
@@ -383,9 +384,8 @@ def prepare_package(
     occurred_at: str,
     now: float,
 ) -> None:
-    transact_write_items(
-        client,
-        prepare_package_transaction(prepared, message_id, occurred_at, now),
+    client.transact_write_items(
+        TransactItems=prepare_package_transaction(prepared, message_id, occurred_at, now),
     )
 
 
@@ -395,7 +395,7 @@ def publish_package(
     message_id: str,
     now: float,
 ) -> None:
-    transact_write_items(client, publication_transaction(decision, message_id, now))
+    client.transact_write_items(TransactItems=publication_transaction(decision, message_id, now))
 
 
 def begin_compensation(client: DynamoDBClient, decision: CompensationDecision) -> None:
@@ -408,4 +408,4 @@ def complete_compensation(
     message_id: str,
     now: float,
 ) -> None:
-    transact_write_items(client, [compensation_transaction(decision, message_id, now)])
+    client.transact_write_items(TransactItems=[compensation_transaction(decision, message_id, now)])

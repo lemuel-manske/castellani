@@ -216,6 +216,7 @@ def is_published_manifest(item: RunRecord, digest: str) -> bool:
 
 
 def finalize_transaction(
+    client: DynamoDBClient,
     archive_id: str,
     artifact: ArtifactReferenceContract,
     digest: str,
@@ -225,7 +226,7 @@ def finalize_transaction(
     seed_ok: bool,
     captured_count: int,
     failed_count: int,
-) -> list[dict[str, Any]]:
+) -> None:
     payload: CrawlCompletedPayload = {
         "archiveId": archive_id,
         "manifest": artifact,
@@ -253,23 +254,25 @@ def finalize_transaction(
         names["#package_status"] = "packageStatus"
         values[":package_pending"] = {"S": PACKAGE_PENDING}
 
-    return [
-        {
-            "Update": {
-                "TableName": RUNS_TABLE,
-                "Key": {"archiveId": {"S": archive_id}},
-                "UpdateExpression": update_expression,
-                "ConditionExpression": "#status = :pending",
-                "ExpressionAttributeNames": names,
-                "ExpressionAttributeValues": values,
-            }
-        },
-        outbox_put(
-            message_id=message_id,
-            correlation_id=archive_id,
-            message_type=CRAWL_COMPLETED_EVENT,
-            occurred_at=occurred_at,
-            payload=payload,
-            now=now,
-        ),
-    ]
+    client.transact_write_items(
+        TransactItems=[
+            {
+                "Update": {
+                    "TableName": RUNS_TABLE,
+                    "Key": {"archiveId": {"S": archive_id}},
+                    "UpdateExpression": update_expression,
+                    "ConditionExpression": "#status = :pending",
+                    "ExpressionAttributeNames": names,
+                    "ExpressionAttributeValues": values,
+                }
+            },
+            outbox_put(
+                message_id=message_id,
+                correlation_id=archive_id,
+                message_type=CRAWL_COMPLETED_EVENT,
+                occurred_at=occurred_at,
+                payload=payload,
+                now=now,
+            ),
+        ]
+    )

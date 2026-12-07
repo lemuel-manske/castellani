@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from topology.tables import OUTBOX_TABLE
 
@@ -9,7 +9,6 @@ from ..codec import encode_item
 from ..records import OutboxRecord
 
 if TYPE_CHECKING:
-    from mypy_boto3_dynamodb.client import DynamoDBClient
     from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
 
 
@@ -39,10 +38,6 @@ def envelope_matches(
     )
 
 
-def transact_write_items(client: DynamoDBClient, items: list[dict[str, Any]]) -> None:
-    client.transact_write_items(TransactItems=cast("list[TransactWriteItemTypeDef]", items))
-
-
 def outbox_put(
     message_id: str,
     correlation_id: str,
@@ -50,7 +45,7 @@ def outbox_put(
     occurred_at: str,
     payload: Mapping[str, object],
     now: float,
-) -> dict[str, Any]:
+) -> TransactWriteItemTypeDef:
     return {
         "Put": {
             "TableName": OUTBOX_TABLE,

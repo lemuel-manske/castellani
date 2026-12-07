@@ -1,5 +1,7 @@
+from __future__ import annotations
+
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from contracts.messages import CAPTURE_PAGE_EVENT, CapturePagePayload
 from domain.capture import ADMISSION_OPEN, TASK_PENDING, URL, StartCrawl
@@ -7,12 +9,17 @@ from topology.tables import FRONTIER_TABLE, RUNS_TABLE
 
 from .common import outbox_put
 
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.client import DynamoDBClient
+    from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
+
 
 def seed_run_transaction(
+    client: DynamoDBClient,
     start: StartCrawl,
     message_id: str,
     now: float,
-) -> list[dict[str, Any]]:
+) -> None:
     identity = URL.of(start.seed_url)
     occurred_at = datetime.fromtimestamp(now, UTC).isoformat().replace("+00:00", "Z")
 
@@ -44,7 +51,7 @@ def seed_run_transaction(
         "urlKey": identity.url_key,
     }
 
-    return [
+    transaction: list[TransactWriteItemTypeDef] = [
         {
             "Put": {
                 "TableName": RUNS_TABLE,
@@ -80,3 +87,5 @@ def seed_run_transaction(
             now=now,
         ),
     ]
+
+    client.transact_write_items(TransactItems=transaction)

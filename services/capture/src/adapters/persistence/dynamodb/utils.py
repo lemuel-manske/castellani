@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from botocore.exceptions import ClientError
@@ -14,6 +14,10 @@ from .error_handling import (
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
+    from mypy_boto3_dynamodb.type_defs import (
+        TransactWriteItemsInputTypeDef,
+        TransactWriteItemTypeDef,
+    )
 
 EXPONENTIAL_BACKOFF_ATTEMPTS = 5
 
@@ -25,10 +29,10 @@ def new_lease_token() -> str:
 
 
 def transaction_request(
-    items: list[dict[str, Any]],
+    items: list[TransactWriteItemTypeDef],
     request_token: str | None,
-) -> dict[str, Any]:
-    request: dict[str, Any] = {"TransactItems": items}
+) -> TransactWriteItemsInputTypeDef:
+    request: TransactWriteItemsInputTypeDef = {"TransactItems": items}
 
     if request_token is not None:
         request["ClientRequestToken"] = request_token
@@ -42,7 +46,7 @@ def exponential_backoff(attempt: int) -> None:
 
 def exponential_backoff_transact(
     client: DynamoDBClient,
-    items: list[dict[str, Any]],
+    items: list[TransactWriteItemTypeDef],
     request_token: str | None,
 ) -> None:
     for attempt in range(EXPONENTIAL_BACKOFF_ATTEMPTS):

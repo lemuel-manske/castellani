@@ -36,10 +36,11 @@ from ..records import (
     decode_outbox,
     decode_run,
 )
-from .common import envelope_matches, fence_condition, outbox_put, transact_write_items
+from .common import envelope_matches, fence_condition, outbox_put
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
+    from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
 
 
 def page_task_from_record(record: FrontierRecord) -> PageTask:
@@ -138,7 +139,7 @@ def claim_task_transaction(
     attempt_id: str,
     lease_until: float,
     now: float,
-) -> list[dict[str, Any]]:
+) -> list[TransactWriteItemTypeDef]:
     return [
         {
             "ConditionCheck": {
@@ -190,7 +191,7 @@ def renew_task_transaction(
     fence: int,
     lease_until: float,
     now: float,
-) -> list[dict[str, Any]]:
+) -> list[TransactWriteItemTypeDef]:
     condition, names, values = fence_condition(
         attempt_id,
         fence,
@@ -235,7 +236,7 @@ def completion_run_update(
     archive_id: str,
     now: float,
     close: bool,
-) -> dict[str, Any]:
+) -> TransactWriteItemTypeDef:
     names = {
         "#admission": "admission",
         "#outstanding": "outstandingPages",
@@ -262,7 +263,7 @@ def completion_run_update(
     }
 
 
-def failure_run_update(archive_id: str, now: float, close: bool) -> dict[str, Any]:
+def failure_run_update(archive_id: str, now: float, close: bool) -> TransactWriteItemTypeDef:
     names = {
         "#admission": "admission",
         "#outstanding": "outstandingPages",
@@ -295,7 +296,7 @@ def complete_task_transaction(
     message_id: str,
     now: float,
     close: bool = False,
-) -> list[dict[str, Any]]:
+) -> list[TransactWriteItemTypeDef]:
     capture = outcome.capture
     occurred_at = utc(datetime.fromtimestamp(now, UTC))
     captured_at = capture.captured_at
@@ -422,7 +423,7 @@ def admit_discoveries_transaction(
     admitted: int,
     expected_parent_depth: int,
     now: float,
-) -> list[dict[str, Any]]:
+) -> list[TransactWriteItemTypeDef]:
     archive_id = claim.task.archive_id
     occurred_at = utc(datetime.fromtimestamp(now, UTC))
     condition, names, values = fence_condition(claim.attempt_id, claim.fence, now)
@@ -434,7 +435,7 @@ def admit_discoveries_transaction(
         parent_names["#links"] = "outgoingLinks"
         parent_values[":links"] = {"SS": list(links)}
 
-        items: list[dict[str, Any]] = [
+        items: list[TransactWriteItemTypeDef] = [
             {
                 "Update": {
                     "TableName": FRONTIER_TABLE,
@@ -578,7 +579,7 @@ def release_task_transaction(
     claim: ClaimedTask,
     message_id: str,
     now: float,
-) -> list[dict[str, Any]]:
+) -> list[TransactWriteItemTypeDef]:
     occurred_at = utc(datetime.fromtimestamp(now, UTC))
     payload: CapturePagePayload = {
         "archiveId": claim.task.archive_id,
@@ -652,7 +653,7 @@ def finish_task(
             "#reason = :reason, #message = :message REMOVE #attempt, #lease"
         )
 
-    transaction: list[dict[str, Any]] = [
+    transaction: list[TransactWriteItemTypeDef] = [
         {
             "Update": {
                 "TableName": FRONTIER_TABLE,
@@ -666,7 +667,7 @@ def finish_task(
         failure_run_update(archive_id, now, close),
     ]
 
-    transact_write_items(client, transaction)
+    client.transact_write_items(TransactItems=transaction)
 
 
 def finish_pending_task(
@@ -678,9 +679,8 @@ def finish_pending_task(
     now: float,
     close: bool = False,
 ) -> None:
-    transact_write_items(
-        client,
-        [
+    client.transact_write_items(
+        TransactItems=[
             {
                 "Update": {
                     "TableName": FRONTIER_TABLE,

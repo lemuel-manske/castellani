@@ -11,7 +11,6 @@ from domain.capture import URL, StartCrawl, capture_page_message_id
 from domain.capture.crawl import CrawlStarterStore
 
 from .error_handling import extract_cancellation_reasons, raise_unless_transaction_canceled
-from .queries.common import transact_write_items
 from .queries.run import seed_run_transaction
 from .queries.task import read_run
 
@@ -38,10 +37,7 @@ class DynamoDBCrawlStarter(CrawlStarterStore):
             message_id = capture_page_message_id(start.archive_id, identity.url_key)
 
             try:
-                transact_write_items(
-                    self.client,
-                    seed_run_transaction(start, message_id, now),
-                )
+                seed_run_transaction(self.client, start, message_id, now)
             except ClientError as error:
                 raise_unless_transaction_canceled(error)
 
