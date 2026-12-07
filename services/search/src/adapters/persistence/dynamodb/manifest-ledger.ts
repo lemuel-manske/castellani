@@ -1,11 +1,14 @@
 import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+
 import { PublicationConflictError } from "../../../domain/index.js";
+
 import type {
   ArchiveManifest,
   ManifestLedger,
   ManifestLedgerEntry,
 } from "../../../ports/manifest-ledger.js";
 import type { OutboxEntry } from "../../../ports/outbox.js";
+
 import {
   getMetadata,
   getSnapshotDigest,

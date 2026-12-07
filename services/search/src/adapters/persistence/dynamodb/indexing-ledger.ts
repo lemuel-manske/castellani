@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+
 import {
   INDEXING_CLAIM_STATUS,
   INDEXING_OUTCOME,
   isTerminalIndexingOutcome,
   type TerminalIndexingOutcome,
 } from "../../../domain/index.js";
+
 import {
   IndexingClaimLostError,
   IndexingIdentityConflictError,
@@ -16,6 +18,7 @@ import type {
   IndexingLedgerEntry,
   SnapshotClaim,
 } from "../../../ports/indexing-ledger.js";
+
 import {
   claimIndexingEntry,
   completeIndexingEntry,
@@ -25,6 +28,7 @@ import {
   recordDeadLetterIndexingEntry,
   releaseIndexingEntry,
 } from "./indexing-ledger-queries.js";
+
 import { isConditionalCheckFailure } from "./error-handling.js";
 import { indexingEntryFromItem } from "./items.js";
 

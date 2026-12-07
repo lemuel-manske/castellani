@@ -1,4 +1,5 @@
 import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+
 import {
   PublicationConflictError,
   recordCompensationDecision,
@@ -7,8 +8,10 @@ import {
   type CompensationDecision,
   type PublicationIdentity,
 } from "../../../domain/index.js";
+
 import type { Outbox, OutboxEntry } from "../../../ports/outbox.js";
 import type { PublicationLedger } from "../../../ports/publication-ledger.js";
+
 import {
   getPublicationFacts,
   recordCompensationDecisionTransaction,

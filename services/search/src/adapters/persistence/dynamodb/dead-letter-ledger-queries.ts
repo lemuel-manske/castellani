@@ -16,20 +16,7 @@ async function putDeadLetter(
   await client.send(
     new PutCommand({
       TableName: DEAD_LETTERS,
-      Item: {
-        messageId: entry.messageId,
-        type: entry.type,
-        correlationId: entry.correlationId,
-        reasonCode: entry.reasonCode,
-        recordedAt: entry.recordedAt,
-        status: entry.status,
-        ...(entry.archiveId === undefined
-          ? {}
-          : { archiveId: entry.archiveId }),
-        ...(entry.snapshotId === undefined
-          ? {}
-          : { snapshotId: entry.snapshotId }),
-      },
+      Item: entry,
       ConditionExpression: "attribute_not_exists(messageId)",
     }),
   );

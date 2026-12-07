@@ -194,16 +194,9 @@ async function recordDeadLetterQuery(
 function serializeFact(
   value: PublicationIdentity | CompensationDecision,
 ): string {
-  return "packageDigest" in value
-    ? JSON.stringify({
-        archiveId: value.archiveId,
-        decisionVersion: value.decisionVersion,
-        packageDigest: value.packageDigest,
-      })
-    : JSON.stringify({
-        archiveId: value.archiveId,
-        decisionVersion: value.decisionVersion,
-      });
+  return JSON.stringify({
+      ...value,
+  });
 }
 
 export {
