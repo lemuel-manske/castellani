@@ -39,7 +39,9 @@ async def test_start_seeds_a_claimable_seed_page(
 
     claim = await task_repository.claim("archive-1", identity.url_key)
 
-    assert claim == ClaimedTask(
+    assert claim is not None
+
+    assert claim.ensure_claimed() == ClaimedTask(
         task=PageTask(
             archive_id="archive-1",
             url_key=identity.url_key,

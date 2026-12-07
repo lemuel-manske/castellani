@@ -9,10 +9,10 @@ from domain.capture import (
     ArtifactReference,
     CaptureOutcome,
     CaptureRunMissing,
-    ClaimedTask,
     Crawl,
     PageCapture,
     PendingPackage,
+    Task,
     manifest_key,
 )
 from domain.capture.crawl import CrawlStarterStore
@@ -143,10 +143,10 @@ async def test_finalizer_publishes_a_failed_seed_manifest(
     package = await publication_repository.claim_package(60.0)
 
     assert package is not None
-    assert package == PendingPackage(
+    assert package.ensure_pending() == PendingPackage(
         archive_id="archive-1",
-        manifest_key=manifest_key("archive-1", package.manifest_digest),
-        manifest_digest=package.manifest_digest,
+        manifest_key=manifest_key("archive-1", package.ensure_pending().manifest_digest),
+        manifest_digest=package.ensure_pending().manifest_digest,
         closed_at="2027-01-15T08:00:00Z",
         lease_owner="owner-1",
     )
@@ -181,11 +181,12 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
     assert claim is not None
 
     await task_repository.complete(
+        claim,
         CaptureOutcome(
             archive_id="archive-1",
             url_key=identity.url_key,
-            attempt_id=claim.attempt_id,
-            fence=claim.fence,
+            attempt_id=claim.ensure_claimed().attempt_id,
+            fence=claim.ensure_claimed().fence,
             snapshot_id="snapshot-1",
             capture=PageCapture(
                 requested_url=identity.navigation_url,
@@ -198,7 +199,7 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
                 discovered_urls=(),
             ),
             warc_artifacts=(artifact,),
-        )
+        ),
     )
 
     await manifest_finalizer("archive-1")
@@ -206,10 +207,10 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
     package = await publication_repository.claim_package(60.0)
 
     assert package is not None
-    assert package == PendingPackage(
+    assert package.ensure_pending() == PendingPackage(
         archive_id="archive-1",
-        manifest_key=manifest_key("archive-1", package.manifest_digest),
-        manifest_digest=package.manifest_digest,
+        manifest_key=manifest_key("archive-1", package.ensure_pending().manifest_digest),
+        manifest_digest=package.ensure_pending().manifest_digest,
         closed_at="2027-01-15T08:00:00Z",
         lease_owner="owner-1",
     )
@@ -240,7 +241,7 @@ async def test_repository_reads_every_completed_snapshot_after_closure(
 
     await task_repository.admit_discovered(seed_claim, (discovered_url,))
     await task_repository.complete(
-        outcome_for(seed_claim, "snapshot-1", datetime(2027, 1, 15, 8, 0, tzinfo=UTC))
+        seed_claim, outcome_for(seed_claim, "snapshot-1", datetime(2027, 1, 15, 8, 0, tzinfo=UTC))
     )
 
     discovered_claim = await task_repository.claim("archive-1", discovered_identity.url_key)
@@ -248,11 +249,12 @@ async def test_repository_reads_every_completed_snapshot_after_closure(
     assert discovered_claim is not None
 
     await task_repository.complete(
+        discovered_claim,
         outcome_for(
             discovered_claim,
             "snapshot-2",
             datetime(2027, 1, 15, 8, 1, tzinfo=UTC),
-        )
+        ),
     )
 
     source = await finalization_repository.read_manifest_source("archive-1")
@@ -274,19 +276,21 @@ WARC_ARTIFACT = ArtifactReference(
 
 
 def outcome_for(
-    claim: ClaimedTask,
+    claim: Task,
     snapshot_id: str,
     captured_at: datetime,
 ) -> CaptureOutcome:
+    claimed = claim.ensure_claimed()
+
     return CaptureOutcome(
-        archive_id=claim.task.archive_id,
-        url_key=claim.task.url_key,
-        attempt_id=claim.attempt_id,
-        fence=claim.fence,
+        archive_id=claimed.task.archive_id,
+        url_key=claimed.task.url_key,
+        attempt_id=claimed.attempt_id,
+        fence=claimed.fence,
         snapshot_id=snapshot_id,
         capture=PageCapture(
-            requested_url=claim.task.url,
-            final_url=claim.task.url,
+            requested_url=claimed.task.url,
+            final_url=claimed.task.url,
             redirect_chain=(),
             status_code=None,
             content_type=None,

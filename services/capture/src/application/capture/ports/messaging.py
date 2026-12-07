@@ -72,7 +72,7 @@ class ArchivePublicationMessage(Protocol):
     correlation_id: str
     decision_version: int
     package_digest: str
-    occurred_at: str
+    occurred_at: float
     message_id: str
     message_type: str
     retry_exhausted: bool
@@ -100,7 +100,7 @@ class ArchiveCompensationMessage(Protocol):
     correlation_id: str
     decision_version: int
     reason_code: str
-    occurred_at: str
+    occurred_at: float
     message_id: str
     message_type: str
     retry_exhausted: bool

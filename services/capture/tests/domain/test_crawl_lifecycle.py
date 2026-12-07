@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 import pytest
+import time
 
 from domain.capture.crawl import (
     MANIFEST_PENDING,
@@ -11,9 +12,8 @@ from domain.capture.crawl import (
 )
 from domain.capture.url import URL
 
-STARTED_AT = "2026-12-07T12:00:00Z"
-CLOSED_AT = "2026-12-07T12:01:00Z"
-
+STARTED_AT = 1781006400
+CLOSED_AT = 1781006460
 
 @pytest.fixture
 def started() -> StartedCrawl:
@@ -126,8 +126,9 @@ def test_completing_the_seed_closes_admission_and_schedules_a_manifest(
 
 def test_failed_seed_also_produces_a_pending_manifest(started: StartedCrawl) -> None:
     closed = started.page_failed(CLOSED_AT)
+    assert isinstance(closed, ClosedCrawl)
 
-    assert isinstance(closed, ClosedCrawl) and (
+    assert (
         closed.completed_pages,
         closed.failed_pages,
         closed.outstanding_pages,
@@ -146,8 +147,9 @@ def test_mixed_task_outcomes_close_only_when_all_work_is_accounted_for(
     assert isinstance(failed, StartedCrawl)
 
     closed = failed.page_completed(CLOSED_AT)
+    assert isinstance(closed, ClosedCrawl)
 
-    assert isinstance(closed, ClosedCrawl) and (
+    assert (
         closed.admitted_pages,
         closed.outstanding_pages,
         closed.completed_pages,

@@ -14,7 +14,6 @@ from domain.capture import (
     ArchivePage,
     ArtifactReference,
     CaptureOutcome,
-    ClaimedTask,
     Crawl,
     InvalidPageLimit,
     PageCapture,
@@ -22,6 +21,7 @@ from domain.capture import (
     PreparedPackage,
     PublishedPackage,
     SnapshotReference,
+    Task,
     WACZObject,
     WACZRangeNotSatisfiable,
 )
@@ -99,7 +99,7 @@ async def test_read_snapshot_returns_the_completed_snapshot(
 
     assert claim is not None
 
-    await task_repository.complete(outcome_for(claim))
+    await task_repository.complete(claim, outcome_for(claim))
 
     snapshot = await archive_retrieval.read_snapshot("archive-1", "snapshot-1")
 
@@ -324,16 +324,18 @@ async def start_archive(crawl_starter: CrawlStarterStore) -> None:
     )
 
 
-def outcome_for(claim: ClaimedTask) -> CaptureOutcome:
+def outcome_for(claim: Task) -> CaptureOutcome:
+    claimed = claim.ensure_claimed()
+
     return CaptureOutcome(
-        archive_id=claim.task.archive_id,
-        url_key=claim.task.url_key,
-        attempt_id=claim.attempt_id,
-        fence=claim.fence,
+        archive_id=claimed.task.archive_id,
+        url_key=claimed.task.url_key,
+        attempt_id=claimed.attempt_id,
+        fence=claimed.fence,
         snapshot_id="snapshot-1",
         capture=PageCapture(
-            requested_url=claim.task.url,
-            final_url=claim.task.url,
+            requested_url=claimed.task.url,
+            final_url=claimed.task.url,
             redirect_chain=(),
             status_code=None,
             content_type=None,
@@ -369,7 +371,7 @@ async def publish_archive(
 
     assert claim is not None
 
-    await task_repository.complete(outcome_for(claim))
+    await task_repository.complete(claim, outcome_for(claim))
     await manifest_finalizer("archive-1")
 
     package = await publication_repository.claim_package(60.0)
@@ -378,17 +380,18 @@ async def publish_archive(
 
     path = tmp_path / "archive.wacz"
     path.write_bytes(WACZ_BYTES)
-    artifact = await package_artifacts.persist_package(path, "archive-1", package.manifest_digest)
+    manifest_digest = package.ensure_pending().manifest_digest
+    artifact = await package_artifacts.persist_package(path, "archive-1", manifest_digest)
 
     await do_prepare_package(
         publication_repository,
-        package,
+        package.ensure_pending(),
         PreparedPackage(
             archive_id="archive-1",
             artifact=artifact,
-            manifest_digest=package.manifest_digest,
+            manifest_digest=package.ensure_pending().manifest_digest,
             occurred_at="2027-01-15T09:00:00Z",
-            lease_owner=package.lease_owner,
+            lease_owner=package.ensure_pending().lease_owner,
         ),
     )
 

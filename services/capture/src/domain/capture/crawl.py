@@ -38,7 +38,7 @@ class Crawl(Entity):
     def scope(self) -> CrawlScope:
         return CrawlScope.from_seed(self.seed_url, self.allowed_origins)
 
-    def start(self, occurred_at: str) -> StartedCrawl:
+    def start(self, occurred_at: float) -> StartedCrawl:
         return StartedCrawl(
             archive_id=self.archive_id,
             seed_url=self.seed_url,
@@ -62,7 +62,7 @@ class StartedCrawl(Crawl, DomainState):
     outstanding_pages: int
     completed_pages: int
     failed_pages: int
-    created_at: str
+    created_at: float
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -96,7 +96,7 @@ class StartedCrawl(Crawl, DomainState):
             outstanding_pages=self.outstanding_pages + count,
         )
 
-    def page_completed(self, occurred_at: str) -> StartedCrawl | ClosedCrawl:
+    def page_completed(self, occurred_at: float) -> StartedCrawl | ClosedCrawl:
         c = self.completed_pages + 1
         f = self.failed_pages
 
@@ -124,7 +124,7 @@ class StartedCrawl(Crawl, DomainState):
             auth_generation=self.auth_generation,
         )
 
-    def page_failed(self, occurred_at: str) -> StartedCrawl | ClosedCrawl:
+    def page_failed(self, occurred_at: float) -> StartedCrawl | ClosedCrawl:
         c = self.completed_pages
         f = self.failed_pages + 1
 
@@ -158,8 +158,8 @@ class ClosedCrawl(Crawl, DomainState):
     admitted_pages: int
     completed_pages: int
     failed_pages: int
-    created_at: str
-    closed_at: str = field(kw_only=True)
+    created_at: float
+    closed_at: float
     outstanding_pages: int = field(default=0, init=False)
     manifest_status: str = field(default=MANIFEST_PENDING, init=False)
 

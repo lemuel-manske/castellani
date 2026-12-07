@@ -85,7 +85,7 @@ def confirm_message(
     client: DynamoDBClient,
     message_id: str,
     lease_token: str,
-    published_at: str,
+    published_at: float,
     now: float,
 ) -> None:
     client.update_item(
@@ -105,7 +105,7 @@ def confirm_message(
             ":claimed": {"S": OUTBOX_CLAIMED},
             ":lease_token": {"S": lease_token},
             ":published": {"S": OUTBOX_PUBLISHED},
-            ":now": {"S": published_at},
+            ":now": {"S": str(published_at)},
             ":lease_now": {"N": str(now)},
         },
     )

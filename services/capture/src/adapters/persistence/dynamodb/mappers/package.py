@@ -84,7 +84,7 @@ def package_from_record(record: RunRecord, history: OutboxRecord | None) -> Pack
             if record.package_digest is None:
                 raise IncompletePackageState("published package has no digest")
 
-            return Package.restore(
+            return Package.of(
                 PublishedPackage(
                     archive_id=record.archive_id,
                     correlation_id=correlation_id,
@@ -106,7 +106,7 @@ def package_from_record(record: RunRecord, history: OutboxRecord | None) -> Pack
                 else CompensatingPackage
             )
 
-            return Package.restore(
+            return Package.of(
                 state(
                     archive_id=record.archive_id,
                     correlation_id=correlation_id,
@@ -119,13 +119,13 @@ def package_from_record(record: RunRecord, history: OutboxRecord | None) -> Pack
         raise IncompletePackageState(f"unknown stored package decision: {record.decision}")
 
     if record.package_digest is not None:
-        return Package.restore(prepared_package_from_record(record, history))
+        return Package.of(prepared_package_from_record(record, history))
 
     if record.manifest_status == MANIFEST_PUBLISHED and record.package_status in (
         PACKAGE_PENDING,
         PACKAGE_PREPARING,
         None,
     ):
-        return Package.restore(pending_package_from_record(record))
+        return Package.of(pending_package_from_record(record))
 
     return Package(record.archive_id)

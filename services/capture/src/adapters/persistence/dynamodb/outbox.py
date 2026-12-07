@@ -112,16 +112,12 @@ class DynamoDBOutbox(OutboxStore):
 
     async def confirm(self, message: OutboxMessage) -> None:
         def confirm() -> None:
-            published_at = (
-                datetime.fromtimestamp(self.clock(), UTC).isoformat().replace("+00:00", "Z")
-            )
-
             try:
                 confirm_message(
                     self.client,
                     message.message_id,
                     message.lease_token,
-                    published_at,
+                    self.clock(),
                     self.clock(),
                 )
             except ClientError as error:

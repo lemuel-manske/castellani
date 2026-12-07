@@ -79,8 +79,8 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationStore):
         self.client = client
         self.clock = clock
 
-    async def claim_package(self, lease_duration: float) -> PendingPackage | None:
-        def claim() -> PendingPackage | None:
+    async def claim_package(self, lease_duration: float) -> Package | None:
+        def claim() -> Package | None:
             now = self.clock()
             lease_until = now + lease_duration
             owner = str(uuid4())
@@ -105,7 +105,7 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationStore):
 
                         continue
 
-                    return replace(pending, lease_owner=owner)
+                    return Package.of(replace(pending, lease_owner=owner))
 
                 cursor = page.cursor
 
@@ -114,7 +114,9 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationStore):
 
         return await asyncio.to_thread(claim)
 
-    async def release_package(self, pending: PendingPackage) -> None:
+    async def release_package(self, package: Package) -> None:
+        pending = package.ensure_pending()
+
         def release() -> None:
             try:
                 release_package_query(self.client, pending.archive_id, pending.lease_owner)
@@ -124,8 +126,10 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationStore):
         await asyncio.to_thread(release)
 
     async def prepare(
-        self, pending: PendingPackage, artifact: ArtifactReference, occurred_at: str
+        self, package: Package, artifact: ArtifactReference, occurred_at: float
     ) -> None:
+        pending = package.ensure_pending()
+
         def commit() -> None:
             message_id = archive_prepared_message_id(
                 pending.archive_id,
@@ -168,7 +172,7 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationStore):
         package_digest: str,
         decision_version: int,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> None:
         def accept() -> None:
             message_id = archive_published_message_id(archive_id, decision_version)
@@ -226,7 +230,7 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationStore):
         decision_version: int,
         reason_code: str,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> None:
         def begin() -> None:
             current = read_run(self.client, archive_id)

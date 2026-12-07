@@ -3,6 +3,7 @@ from dataclasses import replace
 from domain.capture import (
     CompensatedPackage,
     CompensatingPackage,
+    Package,
     PendingPackage,
     PreparedPackage,
     PublishedPackage,
@@ -19,7 +20,7 @@ async def prepare_package(
         manifest_digest=prepared.manifest_digest,
         lease_owner=prepared.lease_owner,
     )
-    await store.prepare(claim, prepared.artifact, prepared.occurred_at)
+    await store.prepare(Package.of(claim), prepared.artifact, prepared.occurred_at)
 
 
 async def publish_package(store: ArchivePublicationStore, published: PublishedPackage) -> None:

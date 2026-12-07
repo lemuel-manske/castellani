@@ -31,6 +31,7 @@ from domain.capture import (
     CompensatingPackage,
     Crawl,
     InvalidArchiveDecision,
+    Package,
     PackageCommitRejected,
     PageCapture,
     PendingPackage,
@@ -112,7 +113,8 @@ async def test_claim_package_reclaims_after_the_lease_expires(
 
     reclaimed = await publication_repository.claim_package(60.0)
 
-    assert reclaimed == replace(package, lease_owner="owner-2")
+    assert reclaimed is not None
+    assert reclaimed.ensure_pending() == replace(package, lease_owner="owner-2")
 
 
 async def test_release_package_makes_the_package_claimable_again(
@@ -128,11 +130,12 @@ async def test_release_package_makes_the_package_claimable_again(
         publication_repository,
     )
 
-    await publication_repository.release_package(package)
+    await publication_repository.release_package(Package.of(package))
 
     released = await publication_repository.claim_package(60.0)
 
-    assert released == replace(package, lease_owner="owner-2")
+    assert released is not None
+    assert released.ensure_pending() == replace(package, lease_owner="owner-2")
 
 
 async def test_prepare_commits_the_package_and_emits_archive_prepared(
@@ -516,11 +519,12 @@ async def claim_pending_package(
     assert claim is not None
 
     await task_repository.complete(
+        claim,
         CaptureOutcome(
             archive_id="archive-1",
             url_key=identity.url_key,
-            attempt_id=claim.attempt_id,
-            fence=claim.fence,
+            attempt_id=claim.ensure_claimed().attempt_id,
+            fence=claim.ensure_claimed().fence,
             snapshot_id="snapshot-1",
             capture=PageCapture(
                 requested_url=identity.navigation_url,
@@ -540,7 +544,7 @@ async def claim_pending_package(
                     size_bytes=10,
                 ),
             ),
-        )
+        ),
     )
 
     await manifest_finalizer("archive-1")
@@ -549,4 +553,4 @@ async def claim_pending_package(
 
     assert package is not None
 
-    return package
+    return package.ensure_pending()

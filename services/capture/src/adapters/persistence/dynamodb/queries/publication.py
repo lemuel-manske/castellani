@@ -121,7 +121,7 @@ def release_package_update(archive_id: str, owner: str) -> dict[str, Any]:
 def prepare_package_transaction(
     prepared: PreparedPackage,
     message_id: str,
-    occurred_at: str,
+    occurred_at: float,
     now: float,
 ) -> list[TransactWriteItemTypeDef]:
     artifact = prepared.artifact
@@ -384,7 +384,7 @@ def prepare_package(
     client: DynamoDBClient,
     prepared: PreparedPackage,
     message_id: str,
-    occurred_at: str,
+    occurred_at: float,
     now: float,
 ) -> None:
     client.transact_write_items(

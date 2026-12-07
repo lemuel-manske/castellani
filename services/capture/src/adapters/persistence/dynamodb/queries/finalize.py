@@ -153,7 +153,7 @@ def finalize_transaction(
     archive_id: str,
     artifact: ArtifactReferenceContract,
     digest: str,
-    occurred_at: str,
+    occurred_at: float,
     message_id: str,
     now: float,
     seed_ok: bool,

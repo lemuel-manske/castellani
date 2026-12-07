@@ -8,6 +8,7 @@ from domain.capture import (
     InvalidTaskClaimRenewal,
     PageTask,
     ReservedCapture,
+    Task,
 )
 
 
@@ -21,7 +22,15 @@ def test_task_claim_accepts_a_renewal_that_preserves_ownership_and_extends_lease
 
     renewed = replace(claim, lease_until=200)
 
-    claim.verify_renewal(renewed, now=100)
+    Task.of(claim).verify_renewal(renewed, now=100)
+
+
+def test_pending_task_cannot_validate_claim_renewal() -> None:
+    page = PageTask("archive-1", "url-1", "https://example.org/", 0)
+    renewed = ClaimedTask(page, "attempt-1", 3, 200)
+
+    with pytest.raises(InvalidTaskClaimRenewal):
+        Task(page).verify_renewal(renewed, now=100)
 
 
 def test_task_claim_rejects_a_renewal_that_changes_its_fencing_generation() -> None:
@@ -33,7 +42,7 @@ def test_task_claim_rejects_a_renewal_that_changes_its_fencing_generation() -> N
     )
 
     with pytest.raises(InvalidTaskClaimRenewal):
-        claim.verify_renewal(replace(claim, fence=4, lease_until=200), now=100)
+        Task.of(claim).verify_renewal(replace(claim, fence=4, lease_until=200), now=100)
 
 
 def test_task_claim_rejects_a_renewal_that_does_not_extend_the_lease() -> None:
@@ -45,7 +54,7 @@ def test_task_claim_rejects_a_renewal_that_does_not_extend_the_lease() -> None:
     )
 
     with pytest.raises(InvalidTaskClaimRenewal):
-        claim.verify_renewal(replace(claim, lease_until=150), now=100)
+        Task.of(claim).verify_renewal(replace(claim, lease_until=150), now=100)
 
 
 def test_browser_reservation_accepts_a_renewal_that_preserves_ownership() -> None:

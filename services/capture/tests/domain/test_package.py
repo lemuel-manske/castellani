@@ -33,7 +33,7 @@ def pending() -> PendingPackage:
 
 @pytest.fixture
 def package(pending: PendingPackage) -> Package:
-    return Package.restore(pending)
+    return Package.of(pending)
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def test_preparation_returns_the_new_current_state(package: Package) -> None:
 
 
 def test_unclaimed_package_cannot_be_prepared(pending: PendingPackage) -> None:
-    package = Package.restore(replace(pending, lease_owner=""))
+    package = Package.of(replace(pending, lease_owner=""))
 
     with pytest.raises(PackageCommitRejected):
         package.prepare(ARTIFACT, PREPARED_AT)
@@ -216,7 +216,7 @@ def test_publication_revision_rejects_conflicts(
 
 @pytest.mark.parametrize("phase", ("unprepared", "pending", "prepared"))
 def test_compensation_can_begin_before_publication(pending: PendingPackage, phase: str) -> None:
-    package = Package("archive-1") if phase == "unprepared" else Package.restore(pending)
+    package = Package("archive-1") if phase == "unprepared" else Package.of(pending)
 
     if phase == "prepared":
         package.prepare(ARTIFACT, PREPARED_AT)

@@ -30,7 +30,7 @@ class ArchivePage(Databag):
     status: str
     snapshot_id: str | None = None
     error_code: str | None = None
-    captured_at: str | None = None
+    captured_at: float | None = None
     min_depth: int = 0
     outcome_code: str | None = None
     missing_resources: tuple[str, ...] = ()
@@ -48,7 +48,7 @@ class SnapshotReference(ValueObject):
     snapshot_id: str
     url: str
     final_url: str
-    captured_at: str
+    captured_at: float
     content_type: str | None = None
 
 

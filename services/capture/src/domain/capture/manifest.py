@@ -27,7 +27,7 @@ def manifest_message_id(archive_id: str) -> str:
 class ManifestRun:
     archive_id: str
     seed_url: str
-    closed_at: str
+    closed_at: float
     normalizer_version: str | None = None
     collection_id: str | None = None
 
@@ -38,7 +38,7 @@ class ManifestSnapshot:
     url_key: str
     url: str
     final_url: str
-    captured_at: str
+    captured_at: float
     warc_artifacts: tuple[ArtifactReference, ...]
     redirect_chain: tuple[str, ...] | None = None
     min_depth: int | None = None
@@ -64,7 +64,7 @@ class ManifestFinalization(Command):
     archive_id: str
     artifact: ArtifactReference
     digest: str
-    occurred_at: str
+    occurred_at: float
     seed_succeeded: bool
     captured_count: int
     failed_count: int

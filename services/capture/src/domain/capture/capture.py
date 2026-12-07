@@ -5,7 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..roles import ValueObject
-from .task import ClaimedTask
+from .task import Task
 
 OUTCOME_CAPTURED = "CAPTURED"
 OUTCOME_AUTH_BLOCKED = "AUTH_BLOCKED"
@@ -78,19 +78,19 @@ class CaptureOutcome(ValueObject):
 
 class CaptureAttemptStore(ABC):
     @abstractmethod
-    async def new_attempt(self, claim: ClaimedTask) -> Path: ...
+    async def new_attempt(self, task: Task) -> Path: ...
 
     @abstractmethod
     async def persist_attempt(
         self,
-        claim: ClaimedTask,
+        task: Task,
         directory: Path,
         snapshot_id: str,
         warc_files: tuple[Path, ...],
     ) -> tuple[ArtifactReference, ...]: ...
 
     @abstractmethod
-    async def discard_attempt(self, claim: ClaimedTask, directory: Path) -> None: ...
+    async def discard_attempt(self, task: Task, directory: Path) -> None: ...
 
     @abstractmethod
-    async def commit_attempt(self, claim: ClaimedTask, directory: Path) -> None: ...
+    async def commit_attempt(self, task: Task, directory: Path) -> None: ...

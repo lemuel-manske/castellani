@@ -29,12 +29,11 @@ from domain.capture import (
 )
 from domain.capture.crawl import ClosedCrawl
 from domain.capture.discovery import DiscoveryPlanner
-from domain.capture.task import TaskStore
-from utils.time import utc_from_timestamp
+from domain.capture.task import Task, TaskStore
 
 from .error_handling import ConditionalWriteRejected, raise_unless_canceled_or_conditional
 from .mappers.crawl import started_crawl_from_record
-from .mappers.task import claim_from_record
+from .mappers.task import claim_from_record, unclaimed_task_from_record
 from .queries.crawl import crawl_progress_update
 from .queries.task import (
     admit_discoveries_transaction,
@@ -73,7 +72,7 @@ def claim_is_owned(item: FrontierRecord | None, claim: ClaimedTask, now: float) 
     ):
         return False
 
-    current = claim_from_record(item)
+    current = Task.of(claim_from_record(item))
 
     return current.same_owner_as(claim) and not current.is_expired(now)
 
@@ -97,7 +96,7 @@ class DynamoDBTaskRepository(TaskStore):
         self.clock = clock
         self.finalize = finalize
 
-    async def claim(self, archive_id: str, url_key: str) -> ClaimedTask | None:
+    async def claim(self, archive_id: str, url_key: str) -> Task | None:
         def do_claim():
             now = self.clock()
             lease_until = now + self.lease_duration
@@ -124,13 +123,15 @@ class DynamoDBTaskRepository(TaskStore):
             if item is None or item.attempt_id != attempt_id:
                 return None
 
-            return claim_from_record(item)
+            return Task.of(claim_from_record(item))
 
         attempt_id = new_attempt_id()
 
         return await asyncio.to_thread(do_claim)
 
-    async def renew(self, claim: ClaimedTask) -> ClaimedTask:
+    async def renew(self, task: Task) -> Task:
+        claim = task.ensure_claimed()
+
         def do_renew():
             now = self.clock()
             lease_until = now + self.lease_duration
@@ -163,17 +164,26 @@ class DynamoDBTaskRepository(TaskStore):
             renewed = claim_from_record(item)
 
             try:
-                claim.verify_renewal(renewed, now)
+                task.verify_renewal(renewed, now)
             except InvalidTaskClaimRenewal as error:
                 raise TaskClaimLostError(
                     "page-task ownership changed after lease renewal"
                 ) from error
 
-            return renewed
+            return Task.of(renewed)
 
         return await asyncio.to_thread(do_renew)
 
-    async def complete(self, outcome: CaptureOutcome) -> None:
+    async def complete(self, task: Task, outcome: CaptureOutcome) -> None:
+        claim = task.ensure_claimed()
+        if (
+            claim.task.archive_id != outcome.archive_id
+            or claim.task.url_key != outcome.url_key
+            or claim.attempt_id != outcome.attempt_id
+            or claim.fence != outcome.fence
+        ):
+            raise TaskClaimLostError("capture outcome does not belong to the claimed task")
+
         def do_complete() -> bool:
             message_id = page_captured_message_id(outcome.archive_id, outcome.snapshot_id)
 
@@ -196,7 +206,7 @@ class DynamoDBTaskRepository(TaskStore):
                     raise TaskClaimLostError("page-task claim is no longer completable")
 
                 started = started_crawl_from_record(run)
-                updated = started.page_completed(utc_from_timestamp(now))
+                updated = started.page_completed(now)
 
                 transaction = complete_task_transaction(
                     outcome,
@@ -243,7 +253,9 @@ class DynamoDBTaskRepository(TaskStore):
         if closed:
             await self.finalize(outcome.archive_id)
 
-    async def fail(self, claim: ClaimedTask, reason_code: str, message: str) -> None:
+    async def fail(self, task: Task, reason_code: str, message: str) -> None:
+        claim = task.ensure_claimed()
+
         def do_fail() -> bool:
             for attempt in range(EXPONENTIAL_BACKOFF_ATTEMPTS):
                 now = self.clock()
@@ -257,7 +269,7 @@ class DynamoDBTaskRepository(TaskStore):
                     raise TaskClaimLostError("page-task claim is no longer owned")
 
                 started = started_crawl_from_record(run)
-                updated = started.page_failed(utc_from_timestamp(now))
+                updated = started.page_failed(now)
 
                 try:
                     finish_task(
@@ -318,22 +330,31 @@ class DynamoDBTaskRepository(TaskStore):
                 if run is None:
                     raise CaptureRunMissing("Capture run disappeared during failure")
 
+                existing = read_frontier(self.client, archive_id, url_key)
+
+                if existing is not None and existing.state in (TASK_FAILED, TASK_COMPLETED):
+                    return run.admission == ADMISSION_CLOSED
+
                 if run.admission != ADMISSION_OPEN:
-                    existing = read_frontier(self.client, archive_id, url_key)
-
-                    if existing is not None and existing.state in (TASK_FAILED, TASK_COMPLETED):
-                        return run.admission == ADMISSION_CLOSED
-
                     raise TaskClaimLostError("page-task failure could not be committed")
 
+                if existing is None:
+                    raise TaskClaimLostError("page-task failure could not be committed")
+
+                try:
+                    task = unclaimed_task_from_record(existing)
+                    task.fail_unclaimed(now, reason_code, message)
+                except ValueError as error:
+                    raise TaskClaimLostError("page-task failure could not be committed") from error
+
                 started = started_crawl_from_record(run)
-                updated = started.page_failed(utc_from_timestamp(now))
+                updated = started.page_failed(now)
 
                 try:
                     finish_pending_task(
                         self.client,
-                        archive_id,
-                        url_key,
+                        task.page.archive_id,
+                        task.page.url_key,
                         reason_code,
                         message,
                         now,
@@ -393,11 +414,13 @@ class DynamoDBTaskRepository(TaskStore):
 
     async def admit_discovered(
         self,
-        claim: ClaimedTask,
+        task: Task,
         discovered_urls: tuple[str, ...],
         final_url: str | None = None,
         redirect_chain: tuple[str, ...] = (),
     ) -> None:
+        claim = task.ensure_claimed()
+
         def do_admit_discovered() -> None:
             archive_id = claim.task.archive_id
             retries = 0
@@ -494,7 +517,9 @@ class DynamoDBTaskRepository(TaskStore):
 
         await asyncio.to_thread(do_admit_discovered)
 
-    async def release(self, claim: ClaimedTask) -> None:
+    async def release(self, task: Task) -> None:
+        claim = task.ensure_claimed()
+
         def do_release():
             now = self.clock()
 

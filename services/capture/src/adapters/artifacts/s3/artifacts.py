@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from domain.capture import ArtifactReference, ClaimedTask
+from domain.capture import ArtifactReference, Task
 from domain.capture.capture import CaptureAttemptStore
 from topology.buckets import ARCHIVE_ARTIFACTS_BUCKET
 
@@ -31,8 +31,8 @@ class S3AttemptStore(CaptureAttemptStore):
 
         self.staging_root = staging_root
 
-    async def new_attempt(self, claim: ClaimedTask) -> Path:
-        directory = self.staging_root / quote(claim.attempt_id, safe="")
+    async def new_attempt(self, task: Task) -> Path:
+        directory = self.staging_root / quote(task.ensure_claimed().attempt_id, safe="")
 
         await asyncio.to_thread(directory.mkdir, parents=True, exist_ok=True)
 
@@ -40,11 +40,13 @@ class S3AttemptStore(CaptureAttemptStore):
 
     async def persist_attempt(
         self,
-        claim: ClaimedTask,
+        task: Task,
         directory: Path,
         snapshot_id: str,
         warc_files: tuple[Path, ...],
     ) -> tuple[ArtifactReference, ...]:
+        claim = task.ensure_claimed()
+
         def upload_artifacts() -> tuple[ArtifactReference, ...]:
             if not warc_files:
                 raise ValueError("a capture must produce at least one WARC file")
@@ -104,12 +106,12 @@ class S3AttemptStore(CaptureAttemptStore):
 
         return await asyncio.to_thread(upload_artifacts)
 
-    async def discard_attempt(self, claim: ClaimedTask, directory: Path) -> None:
-        del claim
+    async def discard_attempt(self, task: Task, directory: Path) -> None:
+        del task
 
         await asyncio.to_thread(shutil.rmtree, directory, True)
 
-    async def commit_attempt(self, claim: ClaimedTask, directory: Path) -> None:
-        del claim
+    async def commit_attempt(self, task: Task, directory: Path) -> None:
+        del task
 
         await asyncio.to_thread(shutil.rmtree, directory, True)

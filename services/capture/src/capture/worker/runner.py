@@ -9,14 +9,13 @@ from application.capture.ports.runtime import HostRateLimiter
 from application.capture.ports.worker import CaptureArtifact, CaptureRunner, LeaseLostError
 from domain.capture import (
     CaptureOutcome,
-    ClaimedTask,
     PageCapture,
     ReservedCapture,
     new_snapshot_id,
 )
 from domain.capture.allocation import CaptureAllocatorStore
 from domain.capture.capture import CaptureAttemptStore
-from domain.capture.task import TaskStore
+from domain.capture.task import Task, TaskStore
 from utils.fn import awaitable, noop
 
 
@@ -84,12 +83,12 @@ class ConcreteCaptureWorker(CaptureRunner):
 
         return True
 
-    async def _execute_claim(self, claim: ClaimedTask) -> None:
+    async def _execute_claim(self, claim: Task) -> None:
         claim_state = [claim]
 
         reservation_state: list[ReservedCapture | None] = [None]
         directory_state: list[Path | None] = [None]
-        artifact_claim_state: list[ClaimedTask | None] = [None]
+        artifact_claim_state: list[Task | None] = [None]
 
         terminal_state = [False]
 
@@ -178,7 +177,7 @@ class ConcreteCaptureWorker(CaptureRunner):
 
             if directory is not None and artifact_claim is not None and not terminal_state[0]:
                 try:
-                    await self.artifacts.discard_attempt(claim, directory)
+                    await self.artifacts.discard_attempt(artifact_claim, directory)
                 except Exception as error:
                     await self.on_error(error)
 
@@ -192,19 +191,21 @@ class ConcreteCaptureWorker(CaptureRunner):
 
     async def _run_claim(
         self,
-        claim_state: list[ClaimedTask],
+        claim_state: list[Task],
         reservation_state: list[ReservedCapture | None],
         directory_state: list[Path | None],
-        artifact_claim_state: list[ClaimedTask | None],
+        artifact_claim_state: list[Task | None],
         terminal_state: list[bool],
         lease_changed: asyncio.Event,
     ) -> None:
         await self.host_rate_limiter.wait(
-            claim_state[0].task.url,
-            claim_state[0].attempt_id,
+            claim_state[0].page.url,
+            claim_state[0].ensure_claimed().attempt_id,
         )
 
-        reservation = await self.capacity_allocator.reserve(claim_state[0].attempt_id)
+        reservation = await self.capacity_allocator.reserve(
+            claim_state[0].ensure_claimed().attempt_id
+        )
 
         if reservation is None:
             await self.task_repository.release(claim_state[0])
@@ -225,7 +226,7 @@ class ConcreteCaptureWorker(CaptureRunner):
         directory_state[0] = directory
 
         artifact: CaptureArtifact = await self.executor.execute(
-            claim_state[0].task.url,
+            claim_state[0].page.url,
             directory,
         )
 
@@ -236,12 +237,12 @@ class ConcreteCaptureWorker(CaptureRunner):
             artifact.capture.redirect_chain,
         )
 
-        claim = claim_state[0]
+        claim = claim_state[0].ensure_claimed()
 
         snapshot_id = new_snapshot_id()
 
         warc_artifacts = await self.artifacts.persist_attempt(
-            claim,
+            claim_state[0],
             directory,
             snapshot_id,
             artifact.warc_files,
@@ -258,15 +259,15 @@ class ConcreteCaptureWorker(CaptureRunner):
             missing_resources=artifact.blocked_urls,
         )
 
-        await self.task_repository.complete(outcome)
+        await self.task_repository.complete(claim_state[0], outcome)
 
         terminal_state[0] = True
 
-        await self.artifacts.commit_attempt(claim, directory)
+        await self.artifacts.commit_attempt(claim_state[0], directory)
 
     async def _maintain_leases(
         self,
-        claim_state: list[ClaimedTask],
+        claim_state: list[Task],
         reservation_state: list[ReservedCapture | None],
         stop: asyncio.Event,
         lease_changed: asyncio.Event,
@@ -275,7 +276,7 @@ class ConcreteCaptureWorker(CaptureRunner):
             claim = claim_state[0]
             reservation = reservation_state[0]
 
-            expiries = [claim.lease_until]
+            expiries = [claim.ensure_claimed().lease_until]
 
             if reservation is not None:
                 expiries.append(reservation.lease_until)
@@ -303,7 +304,7 @@ class ConcreteCaptureWorker(CaptureRunner):
 
             remaining = (
                 min(
-                    [claim.lease_until]
+                    [claim.ensure_claimed().lease_until]
                     + ([reservation.lease_until] if reservation is not None else [])
                 )
                 - time.time()
@@ -319,7 +320,7 @@ class ConcreteCaptureWorker(CaptureRunner):
                         timeout=remaining * 0.8,
                     )
 
-                    claim.verify_renewal(renewed_claim, time.time())
+                    claim.verify_renewal(renewed_claim.ensure_claimed(), time.time())
 
                     claim_state[0] = renewed_claim
 
@@ -337,7 +338,7 @@ class ConcreteCaptureWorker(CaptureRunner):
                 renewed_claim, renewed_reservation = renewals
 
                 if not isinstance(renewed_claim, BaseException):
-                    claim.verify_renewal(renewed_claim, time.time())
+                    claim.verify_renewal(renewed_claim.ensure_claimed(), time.time())
 
                     claim_state[0] = renewed_claim
 

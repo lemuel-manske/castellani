@@ -19,6 +19,7 @@ from domain.capture import (
     OutOfScopeRedirect,
     PageCapture,
     PageTask,
+    Task,
     TaskClaimLostError,
 )
 from domain.capture.crawl import CrawlStarterStore
@@ -26,6 +27,55 @@ from domain.capture.outbox import OutboxStore
 from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
+
+
+async def test_unclaimed_failure_cannot_override_a_live_claim(
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = URL.of(seed_url)
+
+    await crawl_starter(Crawl("archive-1", seed_url, max_depth=1, max_pages=10))
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+    assert claim is not None
+
+    with pytest.raises(TaskClaimLostError):
+        await task_repository.fail_pending(
+            "archive-1", identity.url_key, "failed", "delivery failed"
+        )
+
+    assert await task_repository.claim("archive-1", identity.url_key) is None
+
+
+async def test_unclaimed_failure_can_close_an_expired_claim(
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
+    archive_retrieval: ArchiveRetrieval,
+    clock: SimpleClock,
+) -> None:
+    seed_url = "https://example.org/"
+    identity = URL.of(seed_url)
+
+    await crawl_starter(Crawl("archive-1", seed_url, max_depth=1, max_pages=10))
+
+    claim = await task_repository.claim("archive-1", identity.url_key)
+    assert claim is not None
+
+    clock.advance(60)
+
+    await task_repository.fail_pending("archive-1", identity.url_key, "failed", "delivery failed")
+
+    listing = await archive_retrieval.list_pages("archive-1", 10, None)
+    assert listing.items == (
+        ArchivePage(
+            url=identity.navigation_url,
+            status="FAILED",
+            error_code="failed",
+            outcome_code="CAPTURE_FAILED",
+        ),
+    )
 
 
 async def test_claim_returns_the_seeded_page_task(
@@ -46,7 +96,9 @@ async def test_claim_returns_the_seeded_page_task(
 
     claim = await task_repository.claim("archive-1", identity.url_key)
 
-    assert claim == ClaimedTask(
+    assert claim is not None
+
+    assert claim.ensure_claimed() == ClaimedTask(
         task=PageTask(
             archive_id="archive-1",
             url_key=identity.url_key,
@@ -100,7 +152,7 @@ async def test_renew_extends_the_lease_without_changing_ownership(
 
     renewed = await task_repository.renew(claim)
 
-    assert renewed == replace(claim, lease_until=1_800_000_070.0)
+    assert renewed.ensure_claimed() == replace(claim.ensure_claimed(), lease_until=1_800_000_070.0)
 
 
 async def test_renew_rejects_a_released_claim(
@@ -151,9 +203,12 @@ async def test_release_requeues_the_task_for_a_new_attempt(
 
     await task_repository.release(claim)
 
-    requeued = await task_repository.claim("archive-1", claim.task.url_key)
+    requeued = await task_repository.claim("archive-1", claim.page.url_key)
 
-    assert requeued == replace(claim, attempt_id="attempt-2", fence=2)
+    assert requeued is not None
+    assert requeued.ensure_claimed() == replace(
+        claim.ensure_claimed(), attempt_id="attempt-2", fence=2
+    )
 
 
 async def test_complete_emits_page_captured(
@@ -177,7 +232,7 @@ async def test_complete_emits_page_captured(
 
     assert claim is not None
 
-    await task_repository.complete(outcome_for(claim))
+    await task_repository.complete(claim, outcome_for(claim))
 
     message = await claim_outbox_message(outbox_repository, PAGE_CAPTURED_EVENT)
 
@@ -190,9 +245,9 @@ async def test_complete_emits_page_captured(
         "payload": {
             "archiveId": "archive-1",
             "snapshotId": "snapshot-1",
-            "urlKey": claim.task.url_key,
-            "url": claim.task.url,
-            "finalUrl": claim.task.url,
+            "urlKey": claim.page.url_key,
+            "url": claim.page.url,
+            "finalUrl": claim.page.url,
             "redirectChain": [],
             "capturedAt": "2027-01-15T08:00:00Z",
             "warcArtifacts": [
@@ -229,7 +284,7 @@ async def test_complete_persists_a_partial_capture_outcome(
 
     assert claim is not None
 
-    await task_repository.complete(outcome_for(claim, missing_resources=(missing,)))
+    await task_repository.complete(claim, outcome_for(claim, missing_resources=(missing,)))
 
     listing = await archive_retrieval.list_pages("archive-1", 10, None)
 
@@ -266,7 +321,7 @@ async def test_complete_persists_an_unsupported_content_outcome(
 
     assert claim is not None
 
-    await task_repository.complete(outcome_for(claim, content_type="application/pdf"))
+    await task_repository.complete(claim, outcome_for(claim, content_type="application/pdf"))
 
     listing = await archive_retrieval.list_pages("archive-1", 10, None)
 
@@ -307,7 +362,8 @@ async def test_complete_admits_discovered_pages(
     identity = URL.of(discovered_url)
     discovered = await task_repository.claim("archive-1", identity.url_key)
 
-    assert discovered == ClaimedTask(
+    assert discovered is not None
+    assert discovered.ensure_claimed() == ClaimedTask(
         task=PageTask(
             archive_id="archive-1",
             url_key=identity.url_key,
@@ -343,7 +399,7 @@ async def test_complete_rejects_a_stale_claim(
     await task_repository.release(claim)
 
     with pytest.raises(TaskClaimLostError):
-        await task_repository.complete(outcome_for(claim))
+        await task_repository.complete(claim, outcome_for(claim))
 
 
 async def test_fail_marks_the_task_as_failed(
@@ -368,7 +424,7 @@ async def test_fail_marks_the_task_as_failed(
 
     await task_repository.fail(claim, "capture_failed", "capture failed")
 
-    assert await task_repository.claim("archive-1", claim.task.url_key) is None
+    assert await task_repository.claim("archive-1", claim.page.url_key) is None
 
 
 async def test_fail_persists_a_capture_failed_outcome(
@@ -628,7 +684,7 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
 
     await task_repository.admit_discovered(a_claim, (b_url,))
     await task_repository.complete(
-        outcome_for(a_claim, snapshot_id="snapshot-a", discovered_urls=(b_url,))
+        a_claim, outcome_for(a_claim, snapshot_id="snapshot-a", discovered_urls=(b_url,))
     )
     await drain_outbox(outbox_repository)
 
@@ -638,7 +694,7 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
 
     await task_repository.admit_discovered(b_claim, (c_url,))
     await task_repository.complete(
-        outcome_for(b_claim, snapshot_id="snapshot-b", discovered_urls=(c_url,))
+        b_claim, outcome_for(b_claim, snapshot_id="snapshot-b", discovered_urls=(c_url,))
     )
     await drain_outbox(outbox_repository)
 
@@ -648,7 +704,7 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
 
     await task_repository.admit_discovered(c_claim, (d_url,))
     await task_repository.complete(
-        outcome_for(c_claim, snapshot_id="snapshot-c", discovered_urls=(d_url,))
+        c_claim, outcome_for(c_claim, snapshot_id="snapshot-c", discovered_urls=(d_url,))
     )
     await drain_outbox(outbox_repository)
 
@@ -739,22 +795,24 @@ async def drain_outbox(outbox_repository: OutboxStore) -> None:
 
 
 def outcome_for(
-    claim: ClaimedTask,
+    claim: Task,
     *,
     snapshot_id: str = "snapshot-1",
     discovered_urls: tuple[str, ...] = (),
     content_type: str | None = None,
     missing_resources: tuple[str, ...] = (),
 ) -> CaptureOutcome:
+    claimed = claim.ensure_claimed()
+
     return CaptureOutcome(
-        archive_id=claim.task.archive_id,
-        url_key=claim.task.url_key,
-        attempt_id=claim.attempt_id,
-        fence=claim.fence,
+        archive_id=claimed.task.archive_id,
+        url_key=claimed.task.url_key,
+        attempt_id=claimed.attempt_id,
+        fence=claimed.fence,
         snapshot_id=snapshot_id,
         capture=PageCapture(
-            requested_url=claim.task.url,
-            final_url=claim.task.url,
+            requested_url=claimed.task.url,
+            final_url=claimed.task.url,
             redirect_chain=(),
             status_code=None,
             content_type=content_type,

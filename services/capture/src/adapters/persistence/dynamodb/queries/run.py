@@ -22,9 +22,8 @@ def seed_run_transaction(
     now: float,
 ) -> None:
     identity = URL.of(crawl.seed_url)
-    occurred_at = datetime.fromtimestamp(now, UTC).isoformat().replace("+00:00", "Z")
 
-    run_item = started_crawl_item(crawl.start(occurred_at))
+    run_item = started_crawl_item(crawl.start(now))
 
     payload: CapturePagePayload = {
         "archiveId": crawl.archive_id,

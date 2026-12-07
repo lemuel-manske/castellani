@@ -79,7 +79,7 @@ def outbox_put(
     message_id: str,
     correlation_id: str,
     message_type: str,
-    occurred_at: str,
+    occurred_at: float,
     payload: Mapping[str, object],
     now: float,
 ) -> TransactWriteItemTypeDef:
@@ -91,7 +91,7 @@ def outbox_put(
                 "correlationId": {"S": correlation_id},
                 "type": {"S": message_type},
                 "version": {"N": "1"},
-                "occurredAt": {"S": occurred_at},
+                "occurredAt": {"S": str(occurred_at)},
                 "payload": {"M": encode_item(payload)},
                 "status": {"S": "PENDING"},
                 "attempts": {"N": "0"},

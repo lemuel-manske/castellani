@@ -1,14 +1,12 @@
 import asyncio
 import tempfile
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 
 from crawler.wacz import create_wacz, validate_wacz
 
 from adapters.serialization import artifact_references
 from application.capture.ports.clock import Clock
-from domain.capture import PendingPackage
 from domain.capture.manifest import ManifestArtifactsStore
 from domain.capture.package import ArchivePublicationStore, PackageArtifactsStore
 
@@ -55,52 +53,52 @@ class ArchivePackager:
                 await asyncio.sleep(self.poll_interval)
 
     async def _package_once(self) -> bool:
-        pending = await self.repository.claim_package(self.lease_duration)
+        package = await self.repository.claim_package(self.lease_duration)
 
-        if pending is None:
+        if package is None:
             return False
 
         try:
-            await self._package(pending)
+            pending = package.ensure_pending()
+
+            body, manifest_reference = await self.manifests.read_manifest(
+                pending.manifest_key,
+            )
+
+            if manifest_reference.sha256 != pending.manifest_digest:
+                raise RuntimeError(f"manifest digest mismatch for {pending.archive_id}")
+
+            references = artifact_references(body, pending.archive_id)
+
+            with tempfile.TemporaryDirectory(dir=self.root) as directory:
+                root = Path(directory)
+                war_files = [
+                    await self.artifacts.download_artifact(
+                        reference,
+                        root / f"warc-{index}.warc.gz",
+                    )
+                    for index, reference in enumerate(references)
+                ]
+
+                package_path = root / "package.wacz"
+
+                create_wacz(war_files, package_path)
+                validate_wacz(package_path, [path.name for path in war_files])
+
+                artifact = await self.artifacts.persist_package(
+                    package_path,
+                    pending.archive_id,
+                    pending.manifest_digest,
+                )
+
+            await self.repository.prepare(
+                package,
+                artifact,
+                self.clock(),
+            )
         except Exception:
-            await self.repository.release_package(pending)
+            await self.repository.release_package(package)
+
             raise
 
         return True
-
-    async def _package(self, pending: PendingPackage) -> None:
-        body, manifest_reference = await self.manifests.read_manifest(
-            pending.manifest_key,
-        )
-
-        if manifest_reference.sha256 != pending.manifest_digest:
-            raise RuntimeError(f"manifest digest mismatch for {pending.archive_id}")
-
-        references = artifact_references(body, pending.archive_id)
-
-        with tempfile.TemporaryDirectory(dir=self.root) as directory:
-            root = Path(directory)
-            war_files = [
-                await self.artifacts.download_artifact(
-                    reference,
-                    root / f"warc-{index}.warc.gz",
-                )
-                for index, reference in enumerate(references)
-            ]
-
-            package_path = root / "package.wacz"
-
-            create_wacz(war_files, package_path)
-            validate_wacz(package_path, [path.name for path in war_files])
-
-            artifact = await self.artifacts.persist_package(
-                package_path,
-                pending.archive_id,
-                pending.manifest_digest,
-            )
-
-        await self.repository.prepare(
-            pending,
-            artifact,
-            datetime.fromtimestamp(self.clock(), UTC).isoformat().replace("+00:00", "Z"),
-        )

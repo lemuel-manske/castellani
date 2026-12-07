@@ -44,7 +44,7 @@ class PackageCommitRejected(RuntimeError):
 class PackageState(DomainState):
     archive_id: str
 
-    def prepare(self, artifact: ArtifactReference, occurred_at: str) -> PreparedPackage:
+    def prepare(self, artifact: ArtifactReference, occurred_at: float) -> PreparedPackage:
         noop(artifact, occurred_at)
 
         raise PackageCommitRejected(f"cannot prepare a package in {type(self).__name__}")
@@ -55,7 +55,7 @@ class PackageState(DomainState):
         package_digest: str,
         decision_version: int,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> PublishedPackage:
         noop(package_digest, decision_version, correlation_id, occurred_at)
 
@@ -67,7 +67,7 @@ class PackageState(DomainState):
         decision_version: int,
         reason_code: str,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> CompensatingPackage:
         return CompensatingPackage(
             archive_id=self.archive_id,
@@ -92,10 +92,10 @@ class PendingPackage(PackageState):
 
     manifest_key: str
     manifest_digest: str
-    closed_at: str
+    closed_at: float
     lease_owner: str
 
-    def prepare(self, artifact: ArtifactReference, occurred_at: str) -> PreparedPackage:
+    def prepare(self, artifact: ArtifactReference, occurred_at: float) -> PreparedPackage:
         if not self.lease_owner:
             raise PackageCommitRejected("package preparation requires an owner")
 
@@ -114,7 +114,7 @@ class PreparedPackage(PackageState):
 
     artifact: ArtifactReference
     manifest_digest: str
-    occurred_at: str
+    occurred_at: float
     lease_owner: str
 
     def matches_preparation(self, package_digest: str, manifest_digest: str) -> bool:
@@ -126,7 +126,7 @@ class PreparedPackage(PackageState):
         package_digest: str,
         decision_version: int,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> PublishedPackage:
         if package_digest != self.artifact.sha256:
             raise InvalidArchiveDecision("publication decision conflicts with local package facts")
@@ -145,7 +145,7 @@ class PublishedPackage(PackageState):
     correlation_id: str
     decision_version: int
     package_digest: str
-    occurred_at: str
+    occurred_at: float
 
     def revise(
         self,
@@ -153,7 +153,7 @@ class PublishedPackage(PackageState):
         package_digest: str,
         decision_version: int,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> PublishedPackage:
         if package_digest != self.package_digest:
             raise InvalidArchiveDecision("publication conflicts with the published package")
@@ -177,7 +177,7 @@ class PublishedPackage(PackageState):
         decision_version: int,
         reason_code: str,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> CompensatingPackage:
         raise InvalidArchiveDecision("compensation cannot replace publication")
 
@@ -187,7 +187,7 @@ class CompensatingPackage(PackageState):
     correlation_id: str
     decision_version: int
     reason_code: str
-    occurred_at: str
+    occurred_at: float
 
     def compensate(
         self,
@@ -195,7 +195,7 @@ class CompensatingPackage(PackageState):
         decision_version: int,
         reason_code: str,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> CompensatingPackage:
         if decision_version < self.decision_version:
             raise InvalidArchiveDecision("compensation decision version cannot decrease")
@@ -236,13 +236,19 @@ class Package(Entity):
         self.state = UnpreparedPackage(self.archive_id)
 
     @classmethod
-    def restore(cls, state: PackageState) -> Package:
+    def of(cls, state: PackageState) -> Package:
         package = cls(state.archive_id)
         package.state = state
 
         return package
 
-    def prepare(self, artifact: ArtifactReference, occurred_at: str) -> PreparedPackage:
+    def ensure_pending(self) -> PendingPackage:
+        if not isinstance(self.state, PendingPackage):
+            raise PackageCommitRejected("package is not pending preparation")
+
+        return self.state
+
+    def prepare(self, artifact: ArtifactReference, occurred_at: float) -> PreparedPackage:
         prepared = self.state.prepare(artifact, occurred_at)
 
         self.state = prepared
@@ -255,7 +261,7 @@ class Package(Entity):
         package_digest: str,
         decision_version: int,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> PublishedPackage:
         published = self.state.publish(
             package_digest=package_digest,
@@ -273,7 +279,7 @@ class Package(Entity):
         decision_version: int,
         reason_code: str,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> CompensatingPackage:
         compensating = self.state.compensate(
             decision_version=decision_version,
@@ -295,14 +301,14 @@ class Package(Entity):
 
 class ArchivePublicationStore(ABC):
     @abstractmethod
-    async def claim_package(self, lease_duration: float) -> PendingPackage | None: ...
+    async def claim_package(self, lease_duration: float) -> Package | None: ...
 
     @abstractmethod
-    async def release_package(self, pending: PendingPackage) -> None: ...
+    async def release_package(self, package: Package) -> None: ...
 
     @abstractmethod
     async def prepare(
-        self, pending: PendingPackage, artifact: ArtifactReference, occurred_at: str
+        self, package: Package, artifact: ArtifactReference, occurred_at: float
     ) -> None: ...
 
     @abstractmethod
@@ -312,7 +318,7 @@ class ArchivePublicationStore(ABC):
         package_digest: str,
         decision_version: int,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> None: ...
 
     @abstractmethod
@@ -322,7 +328,7 @@ class ArchivePublicationStore(ABC):
         decision_version: int,
         reason_code: str,
         correlation_id: str,
-        occurred_at: str,
+        occurred_at: float,
     ) -> None: ...
 
     @abstractmethod

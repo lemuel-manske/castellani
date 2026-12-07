@@ -8,9 +8,9 @@ from domain.capture import (
     URL,
     ArtifactReference,
     CaptureOutcome,
-    ClaimedTask,
     Crawl,
     PageCapture,
+    Task,
     manifest_key,
 )
 from domain.capture.crawl import CrawlStarterStore
@@ -45,7 +45,7 @@ async def test_pending_manifest_processor_recovers_a_missed_finalization(
     assert claim is not None
 
     await task_repository.complete(
-        outcome_for(claim, "snapshot-1", datetime(2027, 1, 15, 8, tzinfo=UTC))
+        claim, outcome_for(claim, "snapshot-1", datetime(2027, 1, 15, 8, tzinfo=UTC))
     )
 
     assert await finalization_repository.pending_manifest_archives() == ("archive-1",)
@@ -64,23 +64,27 @@ async def test_pending_manifest_processor_recovers_a_missed_finalization(
 
     assert package is not None
     assert package.archive_id == "archive-1"
-    assert package.manifest_key == manifest_key("archive-1", package.manifest_digest)
+    pending = package.ensure_pending()
+
+    assert pending.manifest_key == manifest_key("archive-1", pending.manifest_digest)
 
 
 def outcome_for(
-    claim: ClaimedTask,
+    claim: Task,
     snapshot_id: str,
     captured_at: datetime,
 ) -> CaptureOutcome:
+    claimed = claim.ensure_claimed()
+
     return CaptureOutcome(
-        archive_id=claim.task.archive_id,
-        url_key=claim.task.url_key,
-        attempt_id=claim.attempt_id,
-        fence=claim.fence,
+        archive_id=claimed.task.archive_id,
+        url_key=claimed.task.url_key,
+        attempt_id=claimed.attempt_id,
+        fence=claimed.fence,
         snapshot_id=snapshot_id,
         capture=PageCapture(
-            requested_url=claim.task.url,
-            final_url=claim.task.url,
+            requested_url=claimed.task.url,
+            final_url=claimed.task.url,
             redirect_chain=(),
             status_code=None,
             content_type=None,

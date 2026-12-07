@@ -24,7 +24,6 @@ from domain.capture import (
 )
 from domain.capture.discovery import DiscoveryPlan
 from topology.tables import FRONTIER_TABLE, OUTBOX_TABLE, RUNS_TABLE, SNAPSHOTS_TABLE
-from utils.time import utc
 
 from ..mappers.artifact import artifact_attribute
 from ..mappers.task import page_task_from_record
@@ -212,13 +211,11 @@ def complete_task_transaction(
     crawl_update: TransactWriteItemTypeDef,
 ) -> list[TransactWriteItemTypeDef]:
     capture = outcome.capture
-    occurred_at = utc(datetime.fromtimestamp(now, UTC))
     captured_at = capture.captured_at
 
     if captured_at.tzinfo is None:
         captured_at = captured_at.replace(tzinfo=UTC)
 
-    captured_at_text = utc(captured_at)
     artifacts = [artifact_attribute(item) for item in outcome.warc_artifacts]
     snapshot_item: dict[str, Any] = {
         "snapshotId": {"S": outcome.snapshot_id},
@@ -226,7 +223,7 @@ def complete_task_transaction(
         "urlKey": {"S": outcome.url_key},
         "url": {"S": capture.requested_url},
         "finalUrl": {"S": capture.final_url},
-        "capturedAt": {"S": captured_at_text},
+        "capturedAt": {"S": str(captured_at)},
         "minDepth": {"N": str(depth)},
         "redirectChain": {"L": [{"S": url} for url in capture.redirect_chain]},
         "warcArtifacts": {"L": artifacts},
@@ -248,7 +245,7 @@ def complete_task_transaction(
         "url": capture.requested_url,
         "finalUrl": capture.final_url,
         "redirectChain": list(capture.redirect_chain),
-        "capturedAt": captured_at_text,
+        "capturedAt": str(captured_at),
         "warcArtifacts": [artifact_document(item) for item in outcome.warc_artifacts],
     }
 
@@ -277,7 +274,7 @@ def complete_task_transaction(
             ":snapshot": {"S": outcome.snapshot_id},
             ":capture_url": {"S": capture.requested_url},
             ":final_url": {"S": capture.final_url},
-            ":captured_at": {"S": captured_at_text},
+            ":captured_at": {"S": str(captured_at)},
             ":redirects": {"L": [{"S": url} for url in capture.redirect_chain]},
             ":artifacts": {"L": artifacts},
             ":min_depth": {"N": str(depth)},
@@ -322,7 +319,7 @@ def complete_task_transaction(
             message_id=message_id,
             correlation_id=outcome.archive_id,
             message_type=PAGE_CAPTURED_EVENT,
-            occurred_at=occurred_at,
+            occurred_at=now,
             payload=payload,
             now=now,
         ),
@@ -339,7 +336,6 @@ def admit_discoveries_transaction(
     now: float,
 ) -> list[TransactWriteItemTypeDef]:
     archive_id = claim.task.archive_id
-    occurred_at = utc(datetime.fromtimestamp(now, UTC))
     condition, names, values = fence_condition(claim.attempt_id, claim.fence, now)
     parent_condition = f"{condition} AND #depth = :expected_depth"
     parent_names = {**names, "#depth": "depth"}
@@ -424,7 +420,7 @@ def admit_discoveries_transaction(
                     message_id=message_ids[url_key],
                     correlation_id=archive_id,
                     message_type=CAPTURE_PAGE_EVENT,
-                    occurred_at=occurred_at,
+                    occurred_at=now,
                     payload={"archiveId": archive_id, "urlKey": url_key},
                     now=now,
                 ),
@@ -441,7 +437,6 @@ def release_task_transaction(
     message_id: str,
     now: float,
 ) -> list[TransactWriteItemTypeDef]:
-    occurred_at = utc(datetime.fromtimestamp(now, UTC))
     payload: CapturePagePayload = {
         "archiveId": claim.task.archive_id,
         "urlKey": claim.task.url_key,
@@ -476,7 +471,7 @@ def release_task_transaction(
             message_id=message_id,
             correlation_id=claim.task.archive_id,
             message_type=CAPTURE_PAGE_EVENT,
-            occurred_at=occurred_at,
+            occurred_at=now,
             payload=payload,
             now=now,
         ),
