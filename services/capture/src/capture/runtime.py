@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 
 from application.capture.archive_decisions import ArchiveDecisionProcessor
-from application.capture.archive_finalization import PendingManifestProcessor
+from application.capture.archive_finalization import PendingManifestRecover
 from application.capture.archive_preparation import ArchivePackager
 from application.capture.outbox import OutboxDispatcher
 from application.capture.page_tasks import PageTaskProcessor
@@ -26,7 +26,7 @@ class CaptureRuntime:
         packager: ArchivePackager,
         decision_processor: ArchiveDecisionProcessor,
         dispatcher: OutboxDispatcher,
-        pending_manifest_processor: PendingManifestProcessor,
+        pending_manifest_processor: PendingManifestRecover,
     ) -> None:
         self.page_processor = page_processor
         self.start_processor = start_processor

@@ -50,7 +50,7 @@ class ArchiveManifestFinalizer(CrawlFinalizer):
         )
 
 
-class PendingManifestProcessor:
+class PendingManifestRecover:
     """Recovers finalization that was not committed by a page-task worker."""
 
     def __init__(
@@ -59,11 +59,9 @@ class PendingManifestProcessor:
         finalizer: CrawlFinalizer,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
     ) -> None:
-        if poll_interval <= 0:
-            raise ValueError("poll interval must be positive")
-
         self.repository = repository
         self.finalizer = finalizer
+
         self.poll_interval = poll_interval
 
     async def run(self) -> None:

@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from application.capture.archive_finalization import PendingManifestProcessor
+from application.capture.archive_finalization import PendingManifestRecover
 from application.capture.ports.runtime import CrawlFinalizer
 from domain.capture import (
     URL,
@@ -50,7 +50,7 @@ async def test_pending_manifest_processor_recovers_a_missed_finalization(
 
     assert await finalization_repository.pending_manifest_archives() == ("archive-1",)
 
-    processor = PendingManifestProcessor(
+    processor = PendingManifestRecover(
         repository=finalization_repository,
         finalizer=manifest_finalizer,
     )

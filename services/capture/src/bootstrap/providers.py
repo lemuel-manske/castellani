@@ -38,7 +38,7 @@ from adapters.persistence.dynamodb.task import DynamoDBTaskRepository
 from application.capture.archive_decisions import ArchiveDecisionProcessor
 from application.capture.archive_finalization import (
     ArchiveManifestFinalizer,
-    PendingManifestProcessor,
+    PendingManifestRecover,
 )
 from application.capture.archive_preparation import ArchivePackager
 from application.capture.archive_retrieval import ArchiveRetrieval
@@ -322,8 +322,8 @@ class ApplicationProvider(Provider):
         settings: CaptureSettings,
         repository: ManifestRepositoryStore,
         finalizer: CrawlFinalizer,
-    ) -> PendingManifestProcessor:
-        return PendingManifestProcessor(
+    ) -> PendingManifestRecover:
+        return PendingManifestRecover(
             repository=repository,
             finalizer=finalizer,
             poll_interval=settings.outbox_poll_interval,

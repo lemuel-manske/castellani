@@ -16,9 +16,6 @@ class ConsumerSupervisor:
         processor: Processor,
         restart_delay: float = DEFAULT_RESTART_DELAY_SECONDS,
     ) -> None:
-        if restart_delay <= 0:
-            raise ValueError("restart_delay must be positive")
-
         self.name = name
         self.restart_delay = restart_delay
 

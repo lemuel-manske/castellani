@@ -29,22 +29,15 @@ class DynamoDBHostRateLimiter(HostRateLimiter):
         clock: Clock = time.time,
         sleeper: Sleeper = asyncio.sleep,
     ) -> None:
-        if interval_seconds < 0:
-            raise ValueError("interval_seconds must not be negative")
-
         self.client = client
         self.interval_seconds = interval_seconds
         self.clock = clock
         self.sleeper = sleeper
 
     async def wait(self, url: str, attempt_id: str) -> None:
-        if not attempt_id:
-            raise ValueError("attempt_id must not be empty")
-
         host = urlsplit(url).hostname
 
-        if not host:
-            raise ValueError("url must include a host")
+        assert host
 
         host = host.lower()
 
@@ -80,8 +73,3 @@ class DynamoDBHostRateLimiter(HostRateLimiter):
 
         if delay > 0:
             await self.sleeper(delay)
-
-
-__all__ = [
-    "DynamoDBHostRateLimiter",
-]

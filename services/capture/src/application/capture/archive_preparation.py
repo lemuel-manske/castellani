@@ -29,18 +29,15 @@ class ArchivePackager:
         poll_interval: float = DEFAULT_POLL_INTERVAL,
         clock: Clock = time.time,
     ) -> None:
-        if lease_duration <= 0:
-            raise ValueError("lease_duration must be positive")
-
-        if poll_interval <= 0:
-            raise ValueError("poll_interval must be positive")
-
         self.repository = repository
         self.artifacts = artifacts
         self.manifests = manifests
+
         self.root = root
+
         self.lease_duration = lease_duration
         self.poll_interval = poll_interval
+
         self.clock = clock
 
     async def run(self) -> None:
