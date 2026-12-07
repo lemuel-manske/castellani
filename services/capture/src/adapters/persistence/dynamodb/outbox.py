@@ -13,7 +13,7 @@ from domain.capture import (
     OutboxLeaseLostError,
     OutboxMessage,
 )
-from domain.capture.outbox import OutboxStore
+from domain.capture.outbox import OutboxStore, OUTBOX_PENDING, OUTBOX_CLAIMED
 
 from .error_handling import is_conditional_failure
 from .mappers.outbox import message_from_record
@@ -28,10 +28,6 @@ from .utils import new_lease_token
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
-
-OUTBOX_PENDING = "PENDING"
-OUTBOX_CLAIMED = "CLAIMED"
-OUTBOX_PUBLISHED = "PUBLISHED"
 
 
 class DynamoDBOutbox(OutboxStore):
@@ -66,7 +62,6 @@ class DynamoDBOutbox(OutboxStore):
                     self.client,
                     message_id,
                     status,
-                    OUTBOX_CLAIMED,
                     due_at,
                     lease_token,
                     lease_until,
@@ -126,8 +121,6 @@ class DynamoDBOutbox(OutboxStore):
                     self.client,
                     message.message_id,
                     message.lease_token,
-                    OUTBOX_CLAIMED,
-                    OUTBOX_PUBLISHED,
                     published_at,
                     self.clock(),
                 )
@@ -148,8 +141,6 @@ class DynamoDBOutbox(OutboxStore):
                     self.client,
                     message.message_id,
                     message.lease_token,
-                    OUTBOX_CLAIMED,
-                    OUTBOX_PENDING,
                     next_attempt_at,
                     self.clock(),
                 )

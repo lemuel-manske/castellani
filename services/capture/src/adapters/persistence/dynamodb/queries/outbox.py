@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING, Any
 
 from topology.tables import OUTBOX_TABLE
 
+from domain.capture.outbox import OUTBOX_PENDING, OUTBOX_CLAIMED, OUTBOX_PUBLISHED
+
 from ..records import OutboxRecord, RecordPage, decode_outbox
 from .common import with_cursor
 
@@ -48,7 +50,6 @@ def claim_message(
     client: DynamoDBClient,
     message_id: str,
     status: str,
-    claimed_status: str,
     due_at: Decimal,
     lease_token: str,
     lease_until: float,
@@ -70,7 +71,7 @@ def claim_message(
         ExpressionAttributeValues={
             ":status": {"S": status},
             ":due_at": {"N": str(due_at)},
-            ":claimed": {"S": claimed_status},
+            ":claimed": {"S": OUTBOX_CLAIMED},
             ":lease_token": {"S": lease_token},
             ":lease_until": {"N": str(lease_until)},
             ":one": {"N": "1"},
@@ -85,8 +86,6 @@ def confirm_message(
     client: DynamoDBClient,
     message_id: str,
     lease_token: str,
-    claimed_status: str,
-    published_status: str,
     published_at: str,
     now: float,
 ) -> None:
@@ -104,9 +103,9 @@ def confirm_message(
             "#next_attempt": "nextAttemptAt",
         },
         ExpressionAttributeValues={
-            ":claimed": {"S": claimed_status},
+            ":claimed": {"S": OUTBOX_CLAIMED},
             ":lease_token": {"S": lease_token},
-            ":published": {"S": published_status},
+            ":published": {"S": OUTBOX_PUBLISHED},
             ":now": {"S": published_at},
             ":lease_now": {"N": str(now)},
         },
@@ -117,8 +116,6 @@ def reschedule_message(
     client: DynamoDBClient,
     message_id: str,
     lease_token: str,
-    claimed_status: str,
-    pending_status: str,
     next_attempt_at: float,
     now: float,
 ) -> None:
@@ -137,9 +134,9 @@ def reschedule_message(
             "#next_attempt": "nextAttemptAt",
         },
         ExpressionAttributeValues={
-            ":claimed": {"S": claimed_status},
+            ":claimed": {"S": OUTBOX_CLAIMED},
             ":lease_token": {"S": lease_token},
-            ":pending": {"S": pending_status},
+            ":pending": {"S": OUTBOX_PENDING},
             ":next_attempt": {"N": str(next_attempt_at)},
             ":now": {"N": str(now)},
         },

@@ -1,11 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+import base64
+import binascii
+import json
 
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, cast
+
+from domain.capture import InvalidArchiveCursor
 from topology.tables import OUTBOX_TABLE
 
-from ..codec import encode_item
+from ..codec import decode_item, encode_item
 from ..records import OutboxRecord
 
 if TYPE_CHECKING:
@@ -20,6 +25,39 @@ def with_cursor(
         return request
 
     return {**request, "ExclusiveStartKey": cursor}
+
+
+def encode_cursor(key: dict[str, Any]) -> str:
+    data = json.dumps(key, sort_keys=True, separators=(",", ":")).encode()
+
+    return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+
+def decode_cursor(cursor: str, archive_id: str) -> dict[str, Any]:
+    try:
+        padding = "=" * (-len(cursor) % 4)
+        data = base64.urlsafe_b64decode(cursor + padding)
+        key: Any = json.loads(data)
+    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
+        raise InvalidArchiveCursor from error
+
+    if not isinstance(key, dict):
+        raise InvalidArchiveCursor
+
+    typed_key = cast(dict[str, Any], key)
+
+    try:
+        decoded = decode_item(typed_key)
+    except RuntimeError as error:
+        raise InvalidArchiveCursor from error
+
+    if decoded.get("archiveId") != archive_id:
+        raise InvalidArchiveCursor
+
+    if not isinstance(decoded.get("urlKey"), str):
+        raise InvalidArchiveCursor
+
+    return typed_key
 
 
 def envelope_matches(

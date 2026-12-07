@@ -3,6 +3,10 @@ from dataclasses import dataclass
 
 from ..roles import Databag
 
+OUTBOX_PENDING = "PENDING"
+OUTBOX_CLAIMED = "CLAIMED"
+OUTBOX_PUBLISHED = "PUBLISHED"
+
 
 class OutboxLeaseLostError(RuntimeError):
     """Raised when an outbox message is no longer owned by this dispatcher."""

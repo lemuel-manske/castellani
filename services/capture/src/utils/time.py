@@ -17,3 +17,11 @@ def utc_now(delta: timedelta | None = None) -> str:
     """
 
     return utc(datetime.now(UTC), delta)
+
+
+def utc_from_timestamp(ts: float) -> str:
+    """
+    Convert a POSIX timestamp to a UTC ISO 8601 string.
+    """
+
+    return utc(datetime.fromtimestamp(ts, UTC))

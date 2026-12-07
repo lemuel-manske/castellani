@@ -1,21 +1,16 @@
 from __future__ import annotations
 
-import base64
-import binascii
-import json
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from domain.capture import (
-    InvalidArchiveCursor,
     PageListing,
     SnapshotReference,
 )
 from topology.tables import FRONTIER_TABLE, SNAPSHOTS_TABLE
 
-from ..codec import decode_item
 from ..mappers.archive import page_from_record, snapshot_reference_from_record
 from ..records import decode_frontier, decode_snapshot
-from .common import with_cursor
+from .common import with_cursor, decode_cursor, encode_cursor
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -79,36 +74,3 @@ def read_snapshot(
         return None
 
     return snapshot_reference_from_record(record)
-
-
-def encode_cursor(key: dict[str, Any]) -> str:
-    data = json.dumps(key, sort_keys=True, separators=(",", ":")).encode()
-
-    return base64.urlsafe_b64encode(data).decode().rstrip("=")
-
-
-def decode_cursor(cursor: str, archive_id: str) -> dict[str, Any]:
-    try:
-        padding = "=" * (-len(cursor) % 4)
-        data = base64.urlsafe_b64decode(cursor + padding)
-        key: Any = json.loads(data)
-    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
-        raise InvalidArchiveCursor from error
-
-    if not isinstance(key, dict):
-        raise InvalidArchiveCursor
-
-    typed_key = cast(dict[str, Any], key)
-
-    try:
-        decoded = decode_item(typed_key)
-    except RuntimeError as error:
-        raise InvalidArchiveCursor from error
-
-    if decoded.get("archiveId") != archive_id:
-        raise InvalidArchiveCursor
-
-    if not isinstance(decoded.get("urlKey"), str):
-        raise InvalidArchiveCursor
-
-    return typed_key
