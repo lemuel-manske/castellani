@@ -5,8 +5,9 @@ const (
 	ArchivesPath     = "/archives"
 	ArchiveAbortPath = "/archives/{archiveId}/abort"
 	ArchivePath      = "/archives/{archiveId}"
-	HealthLivePath   = "/health/live"
-	HealthReadyPath  = "/health/ready"
+
+	HealthLivePath  = "/health/live"
+	HealthReadyPath = "/health/ready"
 
 	ArchivePathPrefix = "/archives/"
 
