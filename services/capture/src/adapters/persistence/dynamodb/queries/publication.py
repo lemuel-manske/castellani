@@ -19,9 +19,10 @@ from domain.capture import (
     PACKAGE_PREPARED,
     PACKAGE_PREPARING,
     REPLAY_READY,
-    CompensationDecision,
+    CompensatedPackage,
+    CompensatingPackage,
     PreparedPackage,
-    PublicationDecision,
+    PublishedPackage,
 )
 from topology.tables import RUNS_TABLE
 
@@ -139,14 +140,15 @@ def prepare_package_transaction(
                 "UpdateExpression": (
                     "SET #status = :prepared, #bucket = :bucket, #key = :key, "
                     "#digest = :digest, #size = :size, "
-                    "#manifest_digest = :manifest_digest REMOVE #lease, #owner"
+                    "#manifest_digest = :manifest_digest, #prepared_at = :prepared_at, "
+                    "#prepared_owner = :owner REMOVE #lease, #owner"
                 ),
                 "ConditionExpression": (
                     "#manifest_status = :published "
                     "AND (#status = :preparing OR #status = :pending) "
                     "AND attribute_not_exists(#digest) "
                     "AND attribute_not_exists(#decision) "
-                    "AND #owner = :owner"
+                    "AND #owner = :owner AND #crawl_manifest = :manifest_digest"
                 ),
                 "ExpressionAttributeNames": {
                     "#manifest_status": "manifestStatus",
@@ -159,6 +161,9 @@ def prepare_package_transaction(
                     "#decision": "decision",
                     "#lease": "packageLeaseUntil",
                     "#owner": "packageLeaseOwner",
+                    "#prepared_at": "packagePreparedAt",
+                    "#prepared_owner": "packagePreparedOwner",
+                    "#crawl_manifest": "manifestDigest",
                 },
                 "ExpressionAttributeValues": {
                     ":published": {"S": MANIFEST_PUBLISHED},
@@ -171,6 +176,7 @@ def prepare_package_transaction(
                     ":digest": {"S": artifact.sha256},
                     ":size": {"N": str(artifact.size_bytes)},
                     ":manifest_digest": {"S": prepared.manifest_digest},
+                    ":prepared_at": {"S": prepared.occurred_at},
                 },
             }
         },
@@ -186,7 +192,7 @@ def prepare_package_transaction(
 
 
 def publication_transaction(
-    decision: PublicationDecision,
+    decision: PublishedPackage,
     message_id: str,
     now: float,
 ) -> list[TransactWriteItemTypeDef]:
@@ -203,24 +209,28 @@ def publication_transaction(
                 "Key": {"archiveId": {"S": decision.archive_id}},
                 "UpdateExpression": (
                     "SET #decision = :publish, #decision_version = :version, "
-                    "#replay_status = :ready"
+                    "#replay_status = :ready, #correlation = :correlation, #occurred = :occurred"
                 ),
                 "ConditionExpression": (
                     "#package_digest = :package_digest "
                     "AND (attribute_not_exists(#decision) OR #decision = :publish) "
-                    "AND (attribute_not_exists(#decision_version) OR #decision_version <= :version)"
+                    "AND (attribute_not_exists(#decision_version) OR #decision_version < :version)"
                 ),
                 "ExpressionAttributeNames": {
                     "#decision": "decision",
                     "#decision_version": "decisionVersion",
                     "#replay_status": "replayStatus",
                     "#package_digest": "packageDigest",
+                    "#correlation": "decisionCorrelationId",
+                    "#occurred": "decisionOccurredAt",
                 },
                 "ExpressionAttributeValues": {
                     ":publish": {"S": DECISION_PUBLISH},
                     ":version": {"N": str(decision.decision_version)},
                     ":ready": {"S": REPLAY_READY},
                     ":package_digest": {"S": decision.package_digest},
+                    ":correlation": {"S": decision.correlation_id},
+                    ":occurred": {"S": decision.occurred_at},
                 },
             }
         },
@@ -235,44 +245,72 @@ def publication_transaction(
     ]
 
 
-def compensation_update(decision: CompensationDecision) -> dict[str, Any]:
+def compensation_update(decision: CompensatingPackage) -> dict[str, Any]:
     return {
         "TableName": RUNS_TABLE,
         "Key": {"archiveId": {"S": decision.archive_id}},
-        "UpdateExpression": "SET #decision = :compensate, #decision_version = :version",
+        "UpdateExpression": (
+            "SET #decision = :compensate, #decision_version = :version, "
+            "#correlation = :correlation, #occurred = :occurred, #reason = :reason"
+        ),
         "ConditionExpression": (
             "(attribute_not_exists(#decision) OR #decision = :compensate) "
-            "AND (attribute_not_exists(#decision_version) OR #decision_version <= :version)"
+            "AND (attribute_not_exists(#decision_version) OR #decision_version < :version)"
         ),
         "ExpressionAttributeNames": {
             "#decision": "decision",
             "#decision_version": "decisionVersion",
+            "#correlation": "decisionCorrelationId",
+            "#occurred": "decisionOccurredAt",
+            "#reason": "decisionReasonCode",
         },
         "ExpressionAttributeValues": {
             ":compensate": {"S": DECISION_COMPENSATE},
             ":version": {"N": str(decision.decision_version)},
+            ":correlation": {"S": decision.correlation_id},
+            ":occurred": {"S": decision.occurred_at},
+            ":reason": {"S": decision.reason_code},
         },
     }
 
 
 def compensation_transaction(
-    decision: CompensationDecision,
+    decision: CompensatedPackage,
     message_id: str,
     now: float,
-) -> TransactWriteItemTypeDef:
+) -> list[TransactWriteItemTypeDef]:
     payload: ArchiveCompensatedPayload = {
         "archiveId": decision.archive_id,
         "decisionVersion": decision.decision_version,
     }
 
-    return outbox_put(
-        message_id=message_id,
-        correlation_id=decision.archive_id,
-        message_type=ARCHIVE_COMPENSATED_EVENT,
-        occurred_at=decision.occurred_at,
-        payload=payload,
-        now=now,
-    )
+    return [
+        {
+            "Update": {
+                "TableName": RUNS_TABLE,
+                "Key": {"archiveId": {"S": decision.archive_id}},
+                "UpdateExpression": "SET #completed = :version",
+                "ConditionExpression": "#decision = :compensate AND #version = :version",
+                "ExpressionAttributeNames": {
+                    "#completed": "compensatedVersion",
+                    "#decision": "decision",
+                    "#version": "decisionVersion",
+                },
+                "ExpressionAttributeValues": {
+                    ":compensate": {"S": DECISION_COMPENSATE},
+                    ":version": {"N": str(decision.decision_version)},
+                },
+            }
+        },
+        outbox_put(
+            message_id=message_id,
+            correlation_id=decision.archive_id,
+            message_type=ARCHIVE_COMPENSATED_EVENT,
+            occurred_at=decision.occurred_at,
+            payload=payload,
+            now=now,
+        ),
+    ]
 
 
 def is_prepared_message(item: OutboxRecord, archive_id: str, digest: str) -> bool:
@@ -287,7 +325,7 @@ def is_prepared_message(item: OutboxRecord, archive_id: str, digest: str) -> boo
     )
 
 
-def is_published_message(item: OutboxRecord, decision: PublicationDecision) -> bool:
+def is_published_message(item: OutboxRecord, decision: PublishedPackage) -> bool:
     return envelope_matches(
         item,
         ARCHIVE_PUBLISHED_EVENT,
@@ -300,7 +338,7 @@ def is_published_message(item: OutboxRecord, decision: PublicationDecision) -> b
     )
 
 
-def is_compensated_message(item: OutboxRecord, decision: CompensationDecision) -> bool:
+def is_compensated_message(item: OutboxRecord, decision: CompensatedPackage) -> bool:
     return envelope_matches(
         item,
         ARCHIVE_COMPENSATED_EVENT,
@@ -309,27 +347,6 @@ def is_compensated_message(item: OutboxRecord, decision: CompensationDecision) -
             "archiveId": decision.archive_id,
             "decisionVersion": decision.decision_version,
         },
-    )
-
-
-def is_prepared_package(item: RunRecord, prepared: PreparedPackage) -> bool:
-    return (
-        item.package_digest == prepared.artifact.sha256
-        and item.package_manifest_digest == prepared.manifest_digest
-    )
-
-
-def is_published_decision(item: RunRecord, decision: PublicationDecision) -> bool:
-    return (
-        item.decision == DECISION_PUBLISH
-        and item.decision_version == decision.decision_version
-        and item.package_digest == decision.package_digest
-    )
-
-
-def is_compensating_decision(item: RunRecord, decision: CompensationDecision) -> bool:
-    return (
-        item.decision == DECISION_COMPENSATE and item.decision_version == decision.decision_version
     )
 
 
@@ -377,21 +394,21 @@ def prepare_package(
 
 def publish_package(
     client: DynamoDBClient,
-    decision: PublicationDecision,
+    decision: PublishedPackage,
     message_id: str,
     now: float,
 ) -> None:
     client.transact_write_items(TransactItems=publication_transaction(decision, message_id, now))
 
 
-def begin_compensation(client: DynamoDBClient, decision: CompensationDecision) -> None:
+def begin_compensation(client: DynamoDBClient, decision: CompensatingPackage) -> None:
     client.update_item(**compensation_update(decision))
 
 
 def complete_compensation(
     client: DynamoDBClient,
-    decision: CompensationDecision,
+    decision: CompensatedPackage,
     message_id: str,
     now: float,
 ) -> None:
-    client.transact_write_items(TransactItems=[compensation_transaction(decision, message_id, now)])
+    client.transact_write_items(TransactItems=compensation_transaction(decision, message_id, now))

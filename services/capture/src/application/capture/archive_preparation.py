@@ -8,7 +8,7 @@ from crawler.wacz import create_wacz, validate_wacz
 
 from adapters.serialization import artifact_references
 from application.capture.ports.clock import Clock
-from domain.capture import PendingPackage, PreparedPackage
+from domain.capture import PendingPackage
 from domain.capture.manifest import ManifestArtifactsStore
 from domain.capture.package import ArchivePublicationStore, PackageArtifactsStore
 
@@ -100,13 +100,7 @@ class ArchivePackager:
             )
 
         await self.repository.prepare(
-            PreparedPackage(
-                archive_id=pending.archive_id,
-                artifact=artifact,
-                manifest_digest=pending.manifest_digest,
-                occurred_at=datetime.fromtimestamp(self.clock(), UTC)
-                .isoformat()
-                .replace("+00:00", "Z"),
-                lease_owner=pending.lease_owner,
-            )
+            pending,
+            artifact,
+            datetime.fromtimestamp(self.clock(), UTC).isoformat().replace("+00:00", "Z"),
         )

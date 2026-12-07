@@ -5,6 +5,18 @@ from datetime import UTC, datetime
 import pytest
 from support.clock import SimpleClock
 from support.fn import claim_outbox_message
+from support.package_transitions import (
+    compensate_package as do_compensate_package,
+)
+from support.package_transitions import (
+    complete_compensation as do_complete_compensation,
+)
+from support.package_transitions import (
+    prepare_package as do_prepare_package,
+)
+from support.package_transitions import (
+    publish_package as do_publish_package,
+)
 
 from application.capture.ports.runtime import CrawlFinalizer
 from contracts.messages import (
@@ -16,14 +28,14 @@ from domain.capture import (
     URL,
     ArtifactReference,
     CaptureOutcome,
-    CompensationDecision,
+    CompensatingPackage,
     Crawl,
     InvalidArchiveDecision,
     PackageCommitRejected,
     PageCapture,
     PendingPackage,
     PreparedPackage,
-    PublicationDecision,
+    PublishedPackage,
     archive_compensated_message_id,
     archive_prepared_message_id,
     archive_published_message_id,
@@ -35,13 +47,6 @@ from domain.capture.package import ArchivePublicationStore
 from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
-
-WARC_ARTIFACT = ArtifactReference(
-    bucket="warcs",
-    key="warcs/seed.warc.gz",
-    sha256="1" * 64,
-    size_bytes=10,
-)
 
 PACKAGE_ARTIFACT = ArtifactReference(
     bucket="packages",
@@ -144,14 +149,16 @@ async def test_prepare_commits_the_package_and_emits_archive_prepared(
         publication_repository,
     )
 
-    await publication_repository.prepare(
+    await do_prepare_package(
+        publication_repository,
+        package,
         PreparedPackage(
             archive_id="archive-1",
             artifact=PACKAGE_ARTIFACT,
             manifest_digest=package.manifest_digest,
             occurred_at="2027-01-15T09:00:00Z",
             lease_owner=package.lease_owner,
-        )
+        ),
     )
 
     message = await claim_outbox_message(outbox_repository, ARCHIVE_PREPARED_EVENT)
@@ -196,8 +203,8 @@ async def test_prepare_accepts_a_replay(
         lease_owner=package.lease_owner,
     )
 
-    await publication_repository.prepare(prepared)
-    await publication_repository.prepare(prepared)
+    await do_prepare_package(publication_repository, package, prepared)
+    await do_prepare_package(publication_repository, package, prepared)
 
     assert await publication_repository.claim_package(60.0) is None
 
@@ -214,6 +221,7 @@ async def test_prepare_rejects_a_stale_lease_owner(
         manifest_finalizer,
         publication_repository,
     )
+
     prepared = PreparedPackage(
         archive_id="archive-1",
         artifact=PACKAGE_ARTIFACT,
@@ -223,7 +231,29 @@ async def test_prepare_rejects_a_stale_lease_owner(
     )
 
     with pytest.raises(PackageCommitRejected):
-        await publication_repository.prepare(prepared)
+        await do_prepare_package(publication_repository, package, prepared)
+
+
+async def test_prepare_rejects_a_manifest_other_than_the_claimed_manifest(
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
+    manifest_finalizer: CrawlFinalizer,
+    publication_repository: ArchivePublicationStore,
+) -> None:
+    pending = await claim_pending_package(
+        crawl_starter, task_repository, manifest_finalizer, publication_repository
+    )
+
+    prepared = PreparedPackage(
+        archive_id=pending.archive_id,
+        artifact=PACKAGE_ARTIFACT,
+        manifest_digest="other-manifest",
+        occurred_at="2027-01-15T09:00:00Z",
+        lease_owner=pending.lease_owner,
+    )
+
+    with pytest.raises(PackageCommitRejected):
+        await do_prepare_package(publication_repository, pending, prepared)
 
 
 async def test_accept_publication_emits_archive_published(
@@ -239,17 +269,20 @@ async def test_accept_publication_emits_archive_published(
         manifest_finalizer,
         publication_repository,
     )
-    await publication_repository.prepare(
+
+    await do_prepare_package(
+        publication_repository,
+        package,
         PreparedPackage(
             archive_id="archive-1",
             artifact=PACKAGE_ARTIFACT,
             manifest_digest=package.manifest_digest,
             occurred_at="2027-01-15T09:00:00Z",
             lease_owner=package.lease_owner,
-        )
+        ),
     )
 
-    decision = PublicationDecision(
+    decision = PublishedPackage(
         archive_id="archive-1",
         correlation_id="coordinator-1",
         decision_version=1,
@@ -257,7 +290,7 @@ async def test_accept_publication_emits_archive_published(
         occurred_at="2027-01-15T10:00:00Z",
     )
 
-    await publication_repository.accept_publication(decision)
+    await do_publish_package(publication_repository, decision)
 
     message = await claim_outbox_message(outbox_repository, ARCHIVE_PUBLISHED_EVENT)
 
@@ -287,35 +320,79 @@ async def test_accept_publication_rejects_a_conflicting_digest(
         manifest_finalizer,
         publication_repository,
     )
-    await publication_repository.prepare(
+
+    await do_prepare_package(
+        publication_repository,
+        package,
         PreparedPackage(
             archive_id="archive-1",
             artifact=PACKAGE_ARTIFACT,
             manifest_digest=package.manifest_digest,
             occurred_at="2027-01-15T09:00:00Z",
             lease_owner=package.lease_owner,
-        )
+        ),
     )
-    await publication_repository.accept_publication(
-        PublicationDecision(
+
+    await do_publish_package(
+        publication_repository,
+        PublishedPackage(
             archive_id="archive-1",
             correlation_id="coordinator-1",
             decision_version=1,
             package_digest=PACKAGE_ARTIFACT.sha256,
             occurred_at="2027-01-15T10:00:00Z",
-        )
+        ),
     )
 
     with pytest.raises(InvalidArchiveDecision):
-        await publication_repository.accept_publication(
-            PublicationDecision(
+        await do_publish_package(
+            publication_repository,
+            PublishedPackage(
                 archive_id="archive-1",
                 correlation_id="coordinator-2",
                 decision_version=1,
                 package_digest="3" * 64,
                 occurred_at="2027-01-15T11:00:00Z",
-            )
+            ),
         )
+
+
+async def test_publication_replay_and_newer_decisions_keep_monotonic_versions(
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
+    manifest_finalizer: CrawlFinalizer,
+    publication_repository: ArchivePublicationStore,
+) -> None:
+    pending = await claim_pending_package(
+        crawl_starter, task_repository, manifest_finalizer, publication_repository
+    )
+
+    await do_prepare_package(
+        publication_repository,
+        pending,
+        PreparedPackage(
+            archive_id="archive-1",
+            artifact=PACKAGE_ARTIFACT,
+            manifest_digest=pending.manifest_digest,
+            occurred_at="2027-01-15T09:00:00Z",
+            lease_owner=pending.lease_owner,
+        ),
+    )
+
+    published = PublishedPackage(
+        archive_id="archive-1",
+        correlation_id="archive-1",
+        decision_version=1,
+        package_digest=PACKAGE_ARTIFACT.sha256,
+        occurred_at="2027-01-15T10:00:00Z",
+    )
+
+    await do_publish_package(publication_repository, published)
+    await do_publish_package(publication_repository, published)
+    await do_publish_package(publication_repository, replace(published, decision_version=2))
+
+    with pytest.raises(InvalidArchiveDecision):
+        await do_publish_package(publication_repository, published)
 
 
 async def test_compensation_emits_archive_compensated(
@@ -331,7 +408,8 @@ async def test_compensation_emits_archive_compensated(
             max_pages=10,
         )
     )
-    decision = CompensationDecision(
+
+    decision = CompensatingPackage(
         archive_id="archive-1",
         correlation_id="coordinator-1",
         decision_version=1,
@@ -339,8 +417,8 @@ async def test_compensation_emits_archive_compensated(
         occurred_at="2027-01-15T10:00:00Z",
     )
 
-    await publication_repository.begin_compensation(decision)
-    await publication_repository.complete_compensation(decision)
+    await do_compensate_package(publication_repository, decision)
+    await do_complete_compensation(publication_repository, decision.complete())
 
     message = await claim_outbox_message(outbox_repository, ARCHIVE_COMPENSATED_EVENT)
 
@@ -369,26 +447,50 @@ async def test_compensation_rejects_a_conflicting_publication(
             max_pages=10,
         )
     )
-    await publication_repository.begin_compensation(
-        CompensationDecision(
+
+    await do_compensate_package(
+        publication_repository,
+        CompensatingPackage(
             archive_id="archive-1",
             correlation_id="coordinator-1",
             decision_version=1,
             reason_code="rejected",
             occurred_at="2027-01-15T10:00:00Z",
-        )
+        ),
     )
 
     with pytest.raises(InvalidArchiveDecision):
-        await publication_repository.accept_publication(
-            PublicationDecision(
+        await do_publish_package(
+            publication_repository,
+            PublishedPackage(
                 archive_id="archive-1",
                 correlation_id="coordinator-2",
                 decision_version=2,
                 package_digest=PACKAGE_ARTIFACT.sha256,
                 occurred_at="2027-01-15T11:00:00Z",
-            )
+            ),
         )
+
+
+async def test_compensation_completion_rejects_an_outdated_version(
+    crawl_starter: CrawlStarterStore,
+    publication_repository: ArchivePublicationStore,
+) -> None:
+    await crawl_starter(Crawl("archive-1", "https://example.org/", max_depth=1, max_pages=10))
+
+    first = CompensatingPackage(
+        archive_id="archive-1",
+        correlation_id="archive-1",
+        decision_version=1,
+        reason_code="rejected",
+        occurred_at="2027-01-15T10:00:00Z",
+    )
+
+    await do_compensate_package(publication_repository, first)
+    await do_compensate_package(publication_repository, replace(first, decision_version=2))
+
+    with pytest.raises(InvalidArchiveDecision):
+        await do_complete_compensation(publication_repository, first.complete())
 
 
 async def claim_pending_package(
@@ -430,7 +532,14 @@ async def claim_pending_package(
                 captured_at=datetime(2027, 1, 15, 8, tzinfo=UTC),
                 discovered_urls=(),
             ),
-            warc_artifacts=(WARC_ARTIFACT,),
+            warc_artifacts=(
+                ArtifactReference(
+                    bucket="warcs",
+                    key="warcs/seed.warc.gz",
+                    sha256="1" * 64,
+                    size_bytes=10,
+                ),
+            ),
         )
     )
 

@@ -4,6 +4,8 @@ from hashlib import md5
 from pathlib import Path
 
 import pytest
+from support.package_transitions import prepare_package as do_prepare_package
+from support.package_transitions import publish_package as do_publish_package
 
 from application.capture.archive_retrieval import ArchiveRetrieval
 from application.capture.ports.runtime import CrawlFinalizer
@@ -18,7 +20,7 @@ from domain.capture import (
     PageCapture,
     PageListing,
     PreparedPackage,
-    PublicationDecision,
+    PublishedPackage,
     SnapshotReference,
     WACZObject,
     WACZRangeNotSatisfiable,
@@ -378,24 +380,27 @@ async def publish_archive(
     path.write_bytes(WACZ_BYTES)
     artifact = await package_artifacts.persist_package(path, "archive-1", package.manifest_digest)
 
-    await publication_repository.prepare(
+    await do_prepare_package(
+        publication_repository,
+        package,
         PreparedPackage(
             archive_id="archive-1",
             artifact=artifact,
             manifest_digest=package.manifest_digest,
             occurred_at="2027-01-15T09:00:00Z",
             lease_owner=package.lease_owner,
-        )
+        ),
     )
 
-    await publication_repository.accept_publication(
-        PublicationDecision(
+    await do_publish_package(
+        publication_repository,
+        PublishedPackage(
             archive_id="archive-1",
             correlation_id="coordinator-1",
             decision_version=1,
             package_digest=artifact.sha256,
             occurred_at="2027-01-15T10:00:00Z",
-        )
+        ),
     )
 
     return artifact

@@ -7,9 +7,7 @@ from application.capture.ports.messaging import (
     ArchivePublicationMessage,
 )
 from domain.capture import (
-    CompensationDecision,
     InvalidArchiveDecision,
-    PublicationDecision,
 )
 from domain.capture.dead_letter import (
     REASON_INVALID_DECISION,
@@ -67,16 +65,14 @@ class ArchiveDecisionProcessor(Processor):
 
             return
 
-        decision = PublicationDecision(
-            archive_id=message.archive_id,
-            correlation_id=message.correlation_id,
-            decision_version=message.decision_version,
-            package_digest=message.package_digest,
-            occurred_at=message.occurred_at,
-        )
-
         try:
-            await self.repository.accept_publication(decision)
+            await self.repository.accept_publication(
+                message.archive_id,
+                message.package_digest,
+                message.decision_version,
+                message.correlation_id,
+                message.occurred_at,
+            )
         except InvalidArchiveDecision:
             await message.dead_letter(REASON_INVALID_DECISION)
         except Exception:
@@ -94,16 +90,14 @@ class ArchiveDecisionProcessor(Processor):
 
             return
 
-        decision = CompensationDecision(
-            archive_id=message.archive_id,
-            correlation_id=message.correlation_id,
-            decision_version=message.decision_version,
-            reason_code=message.reason_code,
-            occurred_at=message.occurred_at,
-        )
-
         try:
-            await self.repository.begin_compensation(decision)
+            await self.repository.begin_compensation(
+                message.archive_id,
+                message.decision_version,
+                message.reason_code,
+                message.correlation_id,
+                message.occurred_at,
+            )
         except InvalidArchiveDecision:
             await message.dead_letter(REASON_INVALID_DECISION)
 
@@ -114,8 +108,10 @@ class ArchiveDecisionProcessor(Processor):
             return
 
         try:
-            await self.artifacts.delete_archive_objects(decision.archive_id)
-            await self.repository.complete_compensation(decision)
+            await self.artifacts.delete_archive_objects(message.archive_id)
+            await self.repository.complete_compensation(
+                message.archive_id, message.decision_version
+            )
         except InvalidArchiveDecision:
             await message.dead_letter(REASON_INVALID_DECISION)
         except Exception:

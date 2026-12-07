@@ -60,8 +60,14 @@ class RunRecord:
     package_manifest_digest: str | None = None
     package_lease_owner: str | None = None
     package_lease_until: float | None = None
+    package_prepared_at: str | None = None
+    package_prepared_owner: str | None = None
     decision: str | None = None
     decision_version: int | None = None
+    decision_correlation_id: str | None = None
+    decision_occurred_at: str | None = None
+    decision_reason_code: str | None = None
+    compensated_version: int | None = None
     replay_status: str | None = None
 
 
@@ -193,8 +199,14 @@ def decode_run(item: DynamoDBItem) -> RunRecord:
         package_manifest_digest=optional_string(values, "packageManifestDigest"),
         package_lease_owner=optional_string(values, "packageLeaseOwner"),
         package_lease_until=optional_timestamp(values, "packageLeaseUntil"),
+        package_prepared_at=optional_string(values, "packagePreparedAt"),
+        package_prepared_owner=optional_string(values, "packagePreparedOwner"),
         decision=optional_string(values, "decision"),
         decision_version=optional_integer(values, "decisionVersion"),
+        decision_correlation_id=optional_string(values, "decisionCorrelationId"),
+        decision_occurred_at=optional_string(values, "decisionOccurredAt"),
+        decision_reason_code=optional_string(values, "decisionReasonCode"),
+        compensated_version=optional_integer(values, "compensatedVersion"),
         replay_status=optional_string(values, "replayStatus"),
     )
 

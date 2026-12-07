@@ -1,9 +1,13 @@
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-from ..roles import Command, DomainState
+from utils.fn import noop
+
+from ..roles import DomainState, Entity
 from .capture import ArtifactReference
 
 PACKAGE_PENDING = "PENDING"
@@ -37,63 +41,232 @@ class PackageCommitRejected(RuntimeError):
 
 
 @dataclass(frozen=True)
-class PendingPackage(DomainState):
+class PackageState(DomainState):
+    archive_id: str
+
+    def prepare(self, artifact: ArtifactReference, occurred_at: str) -> PreparedPackage:
+        noop(artifact, occurred_at)
+
+        raise PackageCommitRejected(f"cannot prepare a package in {type(self).__name__}")
+
+    def publish(
+        self,
+        *,
+        package_digest: str,
+        decision_version: int,
+        correlation_id: str,
+        occurred_at: str,
+    ) -> PublishedPackage:
+        noop(package_digest, decision_version, correlation_id, occurred_at)
+
+        raise InvalidArchiveDecision(f"cannot publish a package in {type(self).__name__}")
+
+    def compensate(
+        self,
+        *,
+        decision_version: int,
+        reason_code: str,
+        correlation_id: str,
+        occurred_at: str,
+    ) -> CompensatingPackage:
+        return CompensatingPackage(
+            archive_id=self.archive_id,
+            correlation_id=correlation_id,
+            decision_version=decision_version,
+            reason_code=reason_code,
+            occurred_at=occurred_at,
+        )
+
+    def complete(self) -> CompensatedPackage:
+        raise InvalidArchiveDecision(f"cannot complete package cleanup in {type(self).__name__}")
+
+
+@dataclass(frozen=True)
+class UnpreparedPackage(PackageState):
+    pass
+
+
+@dataclass(frozen=True)
+class PendingPackage(PackageState):
     """A committed crawl manifest awaiting WACZ packaging."""
 
-    archive_id: str
     manifest_key: str
     manifest_digest: str
     closed_at: str
     lease_owner: str
 
-    def verify_prepared(self, prepared: "PreparedPackage") -> None:
-        if (
-            not self.lease_owner
-            or prepared.archive_id != self.archive_id
-            or prepared.manifest_digest != self.manifest_digest
-            or prepared.lease_owner != self.lease_owner
-        ):
-            raise PackageCommitRejected("prepared package does not match its preparation claim")
+    def prepare(self, artifact: ArtifactReference, occurred_at: str) -> PreparedPackage:
+        if not self.lease_owner:
+            raise PackageCommitRejected("package preparation requires an owner")
+
+        return PreparedPackage(
+            archive_id=self.archive_id,
+            artifact=artifact,
+            manifest_digest=self.manifest_digest,
+            occurred_at=occurred_at,
+            lease_owner=self.lease_owner,
+        )
 
 
 @dataclass(frozen=True)
-class PreparedPackage(DomainState):
+class PreparedPackage(PackageState):
     """The immutable package that satisfies a pending crawl."""
 
-    archive_id: str
     artifact: ArtifactReference
     manifest_digest: str
     occurred_at: str
     lease_owner: str
 
-    def verify_publication(self, decision: "PublicationDecision") -> None:
-        if (
-            decision.archive_id != self.archive_id
-            or decision.package_digest != self.artifact.sha256
-        ):
+    def matches_preparation(self, package_digest: str, manifest_digest: str) -> bool:
+        return self.artifact.sha256 == package_digest and self.manifest_digest == manifest_digest
+
+    def publish(
+        self,
+        *,
+        package_digest: str,
+        decision_version: int,
+        correlation_id: str,
+        occurred_at: str,
+    ) -> PublishedPackage:
+        if package_digest != self.artifact.sha256:
             raise InvalidArchiveDecision("publication decision conflicts with local package facts")
+
+        return PublishedPackage(
+            archive_id=self.archive_id,
+            correlation_id=correlation_id,
+            decision_version=decision_version,
+            package_digest=package_digest,
+            occurred_at=occurred_at,
+        )
 
 
 @dataclass(frozen=True)
-class PublicationDecision(Command):
-    """A durable Coordinator decision to expose a prepared package."""
-
-    archive_id: str
+class PublishedPackage(PackageState):
     correlation_id: str
     decision_version: int
     package_digest: str
     occurred_at: str
 
+    def compensate(
+        self,
+        *,
+        decision_version: int,
+        reason_code: str,
+        correlation_id: str,
+        occurred_at: str,
+    ) -> CompensatingPackage:
+        raise InvalidArchiveDecision("compensation cannot replace publication")
+
 
 @dataclass(frozen=True)
-class CompensationDecision(Command):
-    """A durable Coordinator decision to abort and clean up a run."""
-
-    archive_id: str
+class CompensatingPackage(PackageState):
     correlation_id: str
     decision_version: int
     reason_code: str
     occurred_at: str
+
+    def compensate(
+        self,
+        *,
+        decision_version: int,
+        reason_code: str,
+        correlation_id: str,
+        occurred_at: str,
+    ) -> CompensatingPackage:
+        if decision_version < self.decision_version:
+            raise InvalidArchiveDecision("compensation decision version cannot decrease")
+
+        if decision_version == self.decision_version:
+            return self
+
+        return super().compensate(
+            decision_version=decision_version,
+            reason_code=reason_code,
+            correlation_id=correlation_id,
+            occurred_at=occurred_at,
+        )
+
+    def complete(self) -> CompensatedPackage:
+        return CompensatedPackage(
+            archive_id=self.archive_id,
+            correlation_id=self.correlation_id,
+            decision_version=self.decision_version,
+            reason_code=self.reason_code,
+            occurred_at=self.occurred_at,
+        )
+
+
+@dataclass(frozen=True)
+class CompensatedPackage(CompensatingPackage):
+    def complete(self) -> CompensatedPackage:
+        return self
+
+
+@dataclass
+class Package(Entity):
+    archive_id: str
+
+    state: PackageState = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.state = UnpreparedPackage(self.archive_id)
+
+    @classmethod
+    def restore(cls, state: PackageState) -> Package:
+        package = cls(state.archive_id)
+        package.state = state
+
+        return package
+
+    def prepare(self, artifact: ArtifactReference, occurred_at: str) -> PreparedPackage:
+        prepared = self.state.prepare(artifact, occurred_at)
+
+        self.state = prepared
+
+        return prepared
+
+    def publish(
+        self,
+        *,
+        package_digest: str,
+        decision_version: int,
+        correlation_id: str,
+        occurred_at: str,
+    ) -> PublishedPackage:
+        published = self.state.publish(
+            package_digest=package_digest,
+            decision_version=decision_version,
+            correlation_id=correlation_id,
+            occurred_at=occurred_at,
+        )
+        self.state = published
+
+        return published
+
+    def compensate(
+        self,
+        *,
+        decision_version: int,
+        reason_code: str,
+        correlation_id: str,
+        occurred_at: str,
+    ) -> CompensatingPackage:
+        compensating = self.state.compensate(
+            decision_version=decision_version,
+            reason_code=reason_code,
+            correlation_id=correlation_id,
+            occurred_at=occurred_at,
+        )
+        self.state = compensating
+
+        return compensating
+
+    def complete(self) -> CompensatedPackage:
+        compensated = self.state.complete()
+
+        self.state = compensated
+
+        return compensated
 
 
 class ArchivePublicationStore(ABC):
@@ -104,16 +277,32 @@ class ArchivePublicationStore(ABC):
     async def release_package(self, pending: PendingPackage) -> None: ...
 
     @abstractmethod
-    async def prepare(self, prepared: PreparedPackage) -> None: ...
+    async def prepare(
+        self, pending: PendingPackage, artifact: ArtifactReference, occurred_at: str
+    ) -> None: ...
 
     @abstractmethod
-    async def accept_publication(self, decision: PublicationDecision) -> None: ...
+    async def accept_publication(
+        self,
+        archive_id: str,
+        package_digest: str,
+        decision_version: int,
+        correlation_id: str,
+        occurred_at: str,
+    ) -> None: ...
 
     @abstractmethod
-    async def begin_compensation(self, decision: CompensationDecision) -> None: ...
+    async def begin_compensation(
+        self,
+        archive_id: str,
+        decision_version: int,
+        reason_code: str,
+        correlation_id: str,
+        occurred_at: str,
+    ) -> None: ...
 
     @abstractmethod
-    async def complete_compensation(self, decision: CompensationDecision) -> None: ...
+    async def complete_compensation(self, archive_id: str, decision_version: int) -> None: ...
 
 
 class PackageArtifactsStore(ABC):
