@@ -56,6 +56,9 @@ class CrawlScope(ValueObject):
         except ValueError:
             return False
 
+    def filter_links(self, urls: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(url for url in urls if self.contains(url)))
+
     def validate_navigation(
         self,
         final_url: str | None,

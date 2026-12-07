@@ -3,6 +3,21 @@ import pytest
 from domain.capture import CrawlScope, OutOfScopeRedirect, PageTask
 
 
+def test_scope_filters_invalid_and_out_of_scope_links_without_normalizing_them() -> None:
+    scope = CrawlScope.from_seed("https://example.org/")
+
+    assert scope.filter_links(
+        (
+            "mailto:person@example.org",
+            "https://example.org:invalid/path",
+            "https://elsewhere.test/",
+            "https://EXAMPLE.org:443/a/../b",
+            "https://example.org/b#section",
+            "https://EXAMPLE.org:443/a/../b",
+        )
+    ) == ("https://EXAMPLE.org:443/a/../b", "https://example.org/b#section")
+
+
 def test_discover_keeps_valid_in_scope_urls() -> None:
     scope = CrawlScope.from_seed("https://example.org/", ("https://other.example/",))
     parent = PageTask("archive-1", "parent", "https://example.org/", 0)
