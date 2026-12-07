@@ -81,6 +81,21 @@ class StartedCrawl(Crawl, DomainState):
         if self.admitted_pages > self.max_pages:
             raise ValueError("crawl page quota exceeded")
 
+    def admit(self, pages: tuple[DiscoveredPage, ...]) -> StartedCrawl:
+        count = len(pages)
+
+        if self.admitted_pages + count > self.max_pages:
+            raise ValueError("crawl page quota exceeded")
+
+        if not pages:
+            return self
+
+        return replace(
+            self,
+            admitted_pages=self.admitted_pages + count,
+            outstanding_pages=self.outstanding_pages + count,
+        )
+
     def page_completed(self, occurred_at: str) -> StartedCrawl | ClosedCrawl:
         c = self.completed_pages + 1
         f = self.failed_pages

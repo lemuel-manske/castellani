@@ -39,6 +39,7 @@ async def test_list_pages_returns_the_seeded_page(
 ) -> None:
     seed_url = "https://example.org/"
     identity = URL.of(seed_url)
+
     await start_archive(crawl_starter)
 
     listing = await archive_retrieval.list_pages("archive-1", 10, None)
@@ -89,7 +90,9 @@ async def test_read_snapshot_returns_the_completed_snapshot(
 ) -> None:
     seed_url = "https://example.org/"
     identity = URL.of(seed_url)
+
     await start_archive(crawl_starter)
+
     claim = await task_repository.claim("archive-1", identity.url_key)
 
     assert claim is not None
@@ -357,7 +360,9 @@ async def publish_archive(
 ) -> ArtifactReference:
     seed_url = "https://example.org/"
     identity = URL.of(seed_url)
+
     await start_archive(crawl_starter)
+
     claim = await task_repository.claim("archive-1", identity.url_key)
 
     assert claim is not None

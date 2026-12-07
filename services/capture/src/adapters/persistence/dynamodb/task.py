@@ -19,7 +19,6 @@ from domain.capture import (
     CaptureOutcome,
     CaptureRunMissing,
     ClaimedTask,
-    CrawlScope,
     InvalidTaskClaimRenewal,
     TaskClaimLostError,
     capture_page_message_id,
@@ -415,10 +414,11 @@ class DynamoDBTaskRepository(TaskStore):
                 if not is_supported_normalizer_version(run.normalizer_version):
                     raise RuntimeError("unsupported URL normalizer version")
 
-                if run.seed_url is None or run.max_depth is None or run.max_pages is None:
-                    raise RuntimeError("DynamoDB run record has incomplete crawl limits")
+                if run.admission != ADMISSION_OPEN:
+                    raise TaskClaimLostError("Capture run admission is closed")
 
-                scope = CrawlScope.from_seed(run.seed_url, run.allowed_origins)
+                started = started_crawl_from_record(run)
+                scope = started.scope
 
                 scope.validate_navigation(final_url, redirect_chain)
 
@@ -427,9 +427,9 @@ class DynamoDBTaskRepository(TaskStore):
                 if parent is None:
                     raise TaskClaimLostError("parent page-task disappeared")
 
-                max_depth = run.max_depth
-                maximum = run.max_pages
-                admitted = run.admitted_pages
+                max_depth = started.max_depth
+                maximum = started.max_pages
+                admitted = started.admitted_pages
                 discovered = parent.discover(discovered_urls, scope, max_depth)
                 links = scope.filter_links(discovered_urls)
 
@@ -452,12 +452,14 @@ class DynamoDBTaskRepository(TaskStore):
                     if links_written or not links:
                         return
 
+                updated = started.admit(plan.new_pages)
+
                 transaction = admit_discoveries_transaction(
                     claim,
                     plan,
                     () if links_written else links,
                     message_ids,
-                    admitted,
+                    crawl_progress_update(started, updated),
                     parent.depth,
                     now,
                 )

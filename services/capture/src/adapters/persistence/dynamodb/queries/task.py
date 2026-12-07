@@ -334,7 +334,7 @@ def admit_discoveries_transaction(
     plan: DiscoveryPlan,
     links: tuple[str, ...],
     message_ids: Mapping[str, str],
-    admitted: int,
+    crawl_update: TransactWriteItemTypeDef,
     expected_parent_depth: int,
     now: float,
 ) -> list[TransactWriteItemTypeDef]:
@@ -431,60 +431,7 @@ def admit_discoveries_transaction(
             ]
         )
 
-    run_names = {
-        "#admission": "admission",
-        "#admitted": "admittedPages",
-        "#maximum": "maxPages",
-        "#outstanding": "outstandingPages",
-    }
-
-    run_values: dict[str, Any] = {
-        ":open": {"S": ADMISSION_OPEN},
-    }
-
-    run_condition = "#admission = :open"
-
-    if plan.new_pages:
-        count = len(plan.new_pages)
-        run_values.update(
-            {
-                ":old_admitted": {"N": str(admitted)},
-                ":new_admitted": {"N": str(admitted + count)},
-                ":count": {"N": str(count)},
-            }
-        )
-        run_condition += " AND #admitted = :old_admitted AND :new_admitted <= #maximum"
-
-        items.append(
-            {
-                "Update": {
-                    "TableName": RUNS_TABLE,
-                    "Key": {"archiveId": {"S": archive_id}},
-                    "UpdateExpression": (
-                        "SET #admitted = :new_admitted, #outstanding = #outstanding + :count"
-                    ),
-                    "ConditionExpression": run_condition,
-                    "ExpressionAttributeNames": run_names,
-                    "ExpressionAttributeValues": run_values,
-                }
-            }
-        )
-    else:
-        items.append(
-            {
-                "ConditionCheck": {
-                    "TableName": RUNS_TABLE,
-                    "Key": {"archiveId": {"S": archive_id}},
-                    "ConditionExpression": run_condition,
-                    "ExpressionAttributeNames": {
-                        "#admission": "admission",
-                    },
-                    "ExpressionAttributeValues": {
-                        ":open": {"S": ADMISSION_OPEN},
-                    },
-                }
-            }
-        )
+    items.append(crawl_update)
 
     return items
 

@@ -27,13 +27,6 @@ from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
 
-WARC_ARTIFACT = ArtifactReference(
-    bucket="warcs",
-    key="warcs/seed.warc.gz",
-    sha256="0" * 64,
-    size_bytes=10,
-)
-
 
 async def test_claim_returns_the_seeded_page_task(
     crawl_starter: CrawlStarterStore,
@@ -204,10 +197,10 @@ async def test_complete_emits_page_captured(
             "capturedAt": "2027-01-15T08:00:00Z",
             "warcArtifacts": [
                 {
-                    "bucket": WARC_ARTIFACT.bucket,
-                    "key": WARC_ARTIFACT.key,
-                    "sha256": WARC_ARTIFACT.sha256,
-                    "sizeBytes": WARC_ARTIFACT.size_bytes,
+                    "bucket": "warcs",
+                    "key": "warcs/seed.warc.gz",
+                    "sha256": "0" * 64,
+                    "size_bytes": 10,
                 }
             ],
         },
@@ -769,6 +762,13 @@ def outcome_for(
             captured_at=datetime(2027, 1, 15, 8, tzinfo=UTC),
             discovered_urls=discovered_urls,
         ),
-        warc_artifacts=(WARC_ARTIFACT,),
+        warc_artifacts=(
+            ArtifactReference(
+                bucket="warcs",
+                key="warcs/seed.warc.gz",
+                sha256="0" * 64,
+                size_bytes=10,
+            ),
+        ),
         missing_resources=missing_resources,
     )

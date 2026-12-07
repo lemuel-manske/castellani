@@ -13,6 +13,17 @@ def crawl_progress_update(
     previous: StartedCrawl,
     updated: StartedCrawl | ClosedCrawl,
 ) -> TransactWriteItemTypeDef:
+    if updated == previous:
+        return {
+            "ConditionCheck": {
+                "TableName": RUNS_TABLE,
+                "Key": {"archiveId": {"S": previous.archive_id}},
+                "ConditionExpression": "#admission = :open",
+                "ExpressionAttributeNames": {"#admission": "admission"},
+                "ExpressionAttributeValues": {":open": {"S": ADMISSION_OPEN}},
+            }
+        }
+
     names = {
         "#admission": "admission",
         "#admitted": "admittedPages",
@@ -29,8 +40,21 @@ def crawl_progress_update(
         ":outstanding": {"N": str(updated.outstanding_pages)},
         ":completed": {"N": str(updated.completed_pages)},
         ":failed": {"N": str(updated.failed_pages)},
+        ":admitted": {"N": str(updated.admitted_pages)},
     }
-    expression = "SET #outstanding = :outstanding, #completed = :completed, #failed = :failed"
+    expression = (
+        "SET #admitted = :admitted, #outstanding = :outstanding, "
+        "#completed = :completed, #failed = :failed"
+    )
+    condition = (
+        "#admission = :open AND #admitted = :expected_admitted "
+        "AND #outstanding = :expected_outstanding "
+        "AND #completed = :expected_completed AND #failed = :expected_failed"
+    )
+
+    if updated.admitted_pages > previous.admitted_pages:
+        names["#maximum"] = "maxPages"
+        condition += " AND :admitted <= #maximum"
 
     if isinstance(updated, ClosedCrawl):
         expression += ", #admission = :closed, #closed_at = :closed_at, #manifest = :manifest"
@@ -48,11 +72,7 @@ def crawl_progress_update(
             "TableName": RUNS_TABLE,
             "Key": {"archiveId": {"S": previous.archive_id}},
             "UpdateExpression": expression,
-            "ConditionExpression": (
-                "#admission = :open AND #admitted = :expected_admitted "
-                "AND #outstanding = :expected_outstanding "
-                "AND #completed = :expected_completed AND #failed = :expected_failed"
-            ),
+            "ConditionExpression": condition,
             "ExpressionAttributeNames": names,
             "ExpressionAttributeValues": values,
         }

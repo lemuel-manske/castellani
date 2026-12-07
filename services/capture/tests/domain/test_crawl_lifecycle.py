@@ -2,7 +2,14 @@ from dataclasses import replace
 
 import pytest
 
-from domain.capture.crawl import MANIFEST_PENDING, ClosedCrawl, Crawl, StartedCrawl
+from domain.capture.crawl import (
+    MANIFEST_PENDING,
+    ClosedCrawl,
+    Crawl,
+    DiscoveredPage,
+    StartedCrawl,
+)
+from domain.capture.url import URL
 
 STARTED_AT = "2026-12-07T12:00:00Z"
 CLOSED_AT = "2026-12-07T12:01:00Z"
@@ -35,6 +42,51 @@ def test_start_admits_the_seed_as_outstanding_work(started: StartedCrawl) -> Non
 
 def test_started_crawl_preserves_its_scope(started: StartedCrawl) -> None:
     assert started.scope.origins == frozenset(("https://example.org", "https://other.example"))
+
+
+def test_admission_accounts_for_new_pages_as_outstanding_work(started: StartedCrawl) -> None:
+    pages = (
+        DiscoveredPage(URL.of("https://example.org/a"), 1),
+        DiscoveredPage(URL.of("https://example.org/b"), 1),
+    )
+
+    assert started.admit(pages) == replace(started, admitted_pages=3, outstanding_pages=3)
+
+
+def test_admission_can_fill_the_remaining_capacity(started: StartedCrawl) -> None:
+    started = replace(started, max_pages=2)
+    pages = (DiscoveredPage(URL.of("https://example.org/a"), 1),)
+
+    assert started.admit(pages) == replace(started, admitted_pages=2, outstanding_pages=2)
+
+
+def test_admission_rejects_a_plan_exceeding_remaining_capacity(started: StartedCrawl) -> None:
+    started = replace(started, max_pages=1)
+    pages = (DiscoveredPage(URL.of("https://example.org/a"), 1),)
+
+    with pytest.raises(ValueError, match="crawl page quota exceeded"):
+        started.admit(pages)
+
+
+def test_no_new_pages_leave_counters_unchanged_even_when_quota_is_full(
+    started: StartedCrawl,
+) -> None:
+    started = replace(started, max_pages=1)
+
+    assert started.admit(()) is started
+
+
+def test_admission_preserves_previous_task_outcomes(started: StartedCrawl) -> None:
+    started = replace(
+        started,
+        admitted_pages=3,
+        outstanding_pages=1,
+        completed_pages=1,
+        failed_pages=1,
+    )
+    pages = (DiscoveredPage(URL.of("https://example.org/a"), 1),)
+
+    assert started.admit(pages) == replace(started, admitted_pages=4, outstanding_pages=2)
 
 
 def test_completing_a_task_keeps_a_crawl_with_more_work_started(started: StartedCrawl) -> None:
