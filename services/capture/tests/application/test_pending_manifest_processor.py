@@ -3,35 +3,33 @@ from datetime import UTC, datetime
 import pytest
 
 from application.capture.archive_finalization import PendingManifestProcessor
+from application.capture.ports.runtime import CrawlFinalizer
 from domain.capture import (
+    URL,
     ArtifactReference,
     CaptureOutcome,
+    ClaimedTask,
     PageCapture,
     StartCrawl,
-    TaskClaim,
-    identify_url,
     manifest_key,
 )
-from ports.capture import (
-    ArchiveFinalizationRepository,
-    ArchivePublicationRepository,
-    CrawlFinalizer,
-    CrawlStarter,
-    TaskRepository,
-)
+from domain.capture.crawl import CrawlStarterStore
+from domain.capture.manifest import ManifestRepositoryStore
+from domain.capture.package import ArchivePublicationStore
+from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
 
 
 async def test_pending_manifest_processor_recovers_a_missed_finalization(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    finalization_repository: ArchiveFinalizationRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
+    finalization_repository: ManifestRepositoryStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -78,7 +76,7 @@ WARC_ARTIFACT = ArtifactReference(
 
 
 def outcome_for(
-    claim: TaskClaim,
+    claim: ClaimedTask,
     snapshot_id: str,
     captured_at: datetime,
 ) -> CaptureOutcome:

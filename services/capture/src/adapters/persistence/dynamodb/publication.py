@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
+from application.capture.ports.clock import Clock
 from domain.capture import (
     CompensationDecision,
     InvalidArchiveDecision,
@@ -19,8 +20,7 @@ from domain.capture import (
     archive_prepared_message_id,
     archive_published_message_id,
 )
-from ports.capture import ArchivePublicationRepository
-from ports.clock import Clock
+from domain.capture.package import ArchivePublicationStore
 
 from .error_handling import (
     ConditionalWriteRejected,
@@ -61,7 +61,7 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 
-class DynamoDBArchivePublicationRepository(ArchivePublicationRepository):
+class DynamoDBArchivePublicationRepository(ArchivePublicationStore):
     """Durable run state for WACZ preparation and Coordinator decisions."""
 
     def __init__(

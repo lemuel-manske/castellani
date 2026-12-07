@@ -1,12 +1,14 @@
 import asyncio
 from contextlib import aclosing
 
-from domain.capture import REASON_RETRIES_EXHAUSTED
-from ports.messaging import PageTaskConsumer
-from ports.worker import CaptureRunner
+from application.capture.ports.messaging import PageTaskConsumer
+from application.capture.ports.worker import CaptureRunner
+from domain.capture.dead_letter import REASON_RETRIES_EXHAUSTED
+
+from .types import Processor
 
 
-class PageTaskProcessor:
+class PageTaskProcessor(Processor):
     """Drives validated page-task deliveries through a capture runner."""
 
     def __init__(

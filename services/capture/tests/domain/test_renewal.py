@@ -3,16 +3,16 @@ from dataclasses import replace
 import pytest
 
 from domain.capture import (
-    CaptureReservation,
+    ClaimedTask,
     InvalidReservationRenewal,
     InvalidTaskClaimRenewal,
     PageTask,
-    TaskClaim,
+    ReservedCapture,
 )
 
 
 def test_task_claim_accepts_a_renewal_that_preserves_ownership_and_extends_lease() -> None:
-    claim = TaskClaim(
+    claim = ClaimedTask(
         task=PageTask("archive-1", "url-1", "https://example.org/", 0),
         attempt_id="attempt-1",
         fence=3,
@@ -25,7 +25,7 @@ def test_task_claim_accepts_a_renewal_that_preserves_ownership_and_extends_lease
 
 
 def test_task_claim_rejects_a_renewal_that_changes_its_fencing_generation() -> None:
-    claim = TaskClaim(
+    claim = ClaimedTask(
         task=PageTask("archive-1", "url-1", "https://example.org/", 0),
         attempt_id="attempt-1",
         fence=3,
@@ -37,7 +37,7 @@ def test_task_claim_rejects_a_renewal_that_changes_its_fencing_generation() -> N
 
 
 def test_task_claim_rejects_a_renewal_that_does_not_extend_the_lease() -> None:
-    claim = TaskClaim(
+    claim = ClaimedTask(
         task=PageTask("archive-1", "url-1", "https://example.org/", 0),
         attempt_id="attempt-1",
         fence=3,
@@ -49,7 +49,7 @@ def test_task_claim_rejects_a_renewal_that_does_not_extend_the_lease() -> None:
 
 
 def test_browser_reservation_accepts_a_renewal_that_preserves_ownership() -> None:
-    reservation = CaptureReservation(
+    reservation = ReservedCapture(
         attempt_id="attempt-1",
         reservation_id="reservation-1",
         slot_id="slot-2",
@@ -63,7 +63,7 @@ def test_browser_reservation_accepts_a_renewal_that_preserves_ownership() -> Non
 
 
 def test_browser_reservation_rejects_a_renewal_for_a_different_slot() -> None:
-    reservation = CaptureReservation(
+    reservation = ReservedCapture(
         attempt_id="attempt-1",
         reservation_id="reservation-1",
         slot_id="slot-2",
@@ -79,7 +79,7 @@ def test_browser_reservation_rejects_a_renewal_for_a_different_slot() -> None:
 
 
 def test_browser_reservation_rejects_a_renewal_with_an_expired_lease() -> None:
-    reservation = CaptureReservation(
+    reservation = ReservedCapture(
         attempt_id="attempt-1",
         reservation_id="reservation-1",
         slot_id="slot-2",

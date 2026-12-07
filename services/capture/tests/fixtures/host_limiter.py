@@ -3,7 +3,7 @@ from mypy_boto3_dynamodb.client import DynamoDBClient
 from support.clock import SimpleClock, SimpleSleeper
 
 from adapters.persistence.dynamodb.host_limiter import DynamoDBHostRateLimiter
-from ports.capture import HostRateLimiter
+from application.capture.ports.runtime import HostRateLimiter
 
 
 @pytest.fixture

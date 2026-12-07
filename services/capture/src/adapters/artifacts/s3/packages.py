@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from domain.capture import ArtifactReference
-from ports.artifacts import PackageArtifacts
+from domain.capture.package import PackageArtifactsStore
 from topology.buckets import ARCHIVE_ARTIFACTS_BUCKET
 
 from .common import file_digest, read_object
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from mypy_boto3_s3.client import S3Client
 
 
-class S3PackageArtifacts(PackageArtifacts):
+class S3PackageArtifacts(PackageArtifactsStore):
     def __init__(self, client: S3Client) -> None:
         self.client = client
 

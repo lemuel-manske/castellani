@@ -2,9 +2,9 @@ import asyncio
 import json
 
 from adapters.serialization import manifest_document
+from application.capture.ports.runtime import CrawlFinalizer
 from domain.capture import ManifestFinalization, ManifestSource
-from ports.artifacts import ManifestArtifacts
-from ports.capture import ArchiveFinalizationRepository, CrawlFinalizer
+from domain.capture.manifest import ManifestArtifactsStore, ManifestRepositoryStore
 
 DEFAULT_POLL_INTERVAL = 0.5
 
@@ -20,8 +20,8 @@ class ArchiveManifestFinalizer(CrawlFinalizer):
 
     def __init__(
         self,
-        repository: ArchiveFinalizationRepository,
-        artifacts: ManifestArtifacts,
+        repository: ManifestRepositoryStore,
+        artifacts: ManifestArtifactsStore,
     ) -> None:
         self.repository = repository
         self.artifacts = artifacts
@@ -55,7 +55,7 @@ class PendingManifestProcessor:
 
     def __init__(
         self,
-        repository: ArchiveFinalizationRepository,
+        repository: ManifestRepositoryStore,
         finalizer: CrawlFinalizer,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
     ) -> None:

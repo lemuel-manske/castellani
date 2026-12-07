@@ -1,6 +1,7 @@
 import aio_pika
 from aio_pika.abc import AbstractChannel, AbstractExchange, AbstractRobustConnection
 
+from application.capture.ports.messaging import MessagePublisher
 from contracts.messages import (
     ARCHIVE_COMPENSATED_EVENT,
     ARCHIVE_PREPARED_EVENT,
@@ -9,7 +10,6 @@ from contracts.messages import (
     CRAWL_COMPLETED_EVENT,
     PAGE_CAPTURED_EVENT,
 )
-from ports.messaging import MessagePublisher
 from topology.messaging import CAPTURE_EXCHANGE_NAME, EVENTS_EXCHANGE_NAME
 
 ROUTES = {

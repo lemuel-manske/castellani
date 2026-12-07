@@ -2,8 +2,8 @@ import pytest
 from mypy_boto3_dynamodb.client import DynamoDBClient
 
 from adapters.persistence.dynamodb.task import DynamoDBTaskRepository
-from ports.capture import TaskRepository
-from ports.clock import Clock
+from application.capture.ports.clock import Clock
+from domain.capture.task import TaskStore
 
 LEASE_DURATION = 60.0
 
@@ -12,8 +12,7 @@ LEASE_DURATION = 60.0
 def task_repository(
     dynamodb: DynamoDBClient,
     clock: Clock,
-    deterministic_attempt_ids: None,
-) -> TaskRepository:
+) -> TaskStore:
     return DynamoDBTaskRepository(
         dynamodb,
         lease_duration=LEASE_DURATION,

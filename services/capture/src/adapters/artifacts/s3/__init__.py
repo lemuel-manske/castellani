@@ -5,7 +5,7 @@ from .packages import S3PackageArtifacts
 from .wacz import S3WACZArtifacts
 
 __all__ = [
-    "S3ArtifactStore",
+    "S3AttemptStore",
     "S3DecisionArtifacts",
     "S3ManifestArtifacts",
     "S3PackageArtifacts",

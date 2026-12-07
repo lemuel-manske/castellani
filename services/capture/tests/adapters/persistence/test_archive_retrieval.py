@@ -6,10 +6,13 @@ from pathlib import Path
 import pytest
 
 from application.capture.archive_retrieval import ArchiveRetrieval
+from application.capture.ports.runtime import CrawlFinalizer
 from domain.capture import (
+    URL,
     ArchivePage,
     ArtifactReference,
     CaptureOutcome,
+    ClaimedTask,
     InvalidPageLimit,
     PageCapture,
     PageListing,
@@ -17,18 +20,12 @@ from domain.capture import (
     PublicationDecision,
     SnapshotReference,
     StartCrawl,
-    TaskClaim,
     WACZObject,
     WACZRangeNotSatisfiable,
-    identify_url,
 )
-from ports.artifacts import PackageArtifacts
-from ports.capture import (
-    ArchivePublicationRepository,
-    CrawlFinalizer,
-    CrawlStarter,
-    TaskRepository,
-)
+from domain.capture.crawl import CrawlStarterStore
+from domain.capture.package import ArchivePublicationStore, PackageArtifactsStore
+from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
 
@@ -37,11 +34,11 @@ WACZ_FINGERPRINT = f'"{md5(WACZ_BYTES).hexdigest()}"'
 
 
 async def test_list_pages_returns_the_seeded_page(
-    crawl_starter: CrawlStarter,
+    crawl_starter: CrawlStarterStore,
     archive_retrieval: ArchiveRetrieval,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
     await start_archive(crawl_starter)
 
     listing = await archive_retrieval.list_pages("archive-1", 10, None)
@@ -53,14 +50,14 @@ async def test_list_pages_returns_the_seeded_page(
 
 
 async def test_list_pages_paginates_over_discovered_pages(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     archive_retrieval: ArchiveRetrieval,
 ) -> None:
     seed_url = "https://example.org/"
     discovered_url = "https://example.org/next"
     await start_archive(crawl_starter)
-    claim = await task_repository.claim("archive-1", identify_url(seed_url).url_key)
+    claim = await task_repository.claim("archive-1", URL.of(seed_url).url_key)
 
     assert claim is not None
 
@@ -86,12 +83,12 @@ async def test_list_pages_rejects_an_invalid_limit(
 
 
 async def test_read_snapshot_returns_the_completed_snapshot(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     archive_retrieval: ArchiveRetrieval,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
     await start_archive(crawl_starter)
     claim = await task_repository.claim("archive-1", identity.url_key)
 
@@ -118,11 +115,11 @@ async def test_read_snapshot_returns_none_for_an_unknown_snapshot(
 
 
 async def test_read_wacz_returns_the_published_object(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
-    package_artifacts: PackageArtifacts,
+    publication_repository: ArchivePublicationStore,
+    package_artifacts: PackageArtifactsStore,
     archive_retrieval: ArchiveRetrieval,
     tmp_path: Path,
 ) -> None:
@@ -153,11 +150,11 @@ async def test_read_wacz_returns_the_published_object(
 
 
 async def test_read_wacz_returns_metadata_only(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
-    package_artifacts: PackageArtifacts,
+    publication_repository: ArchivePublicationStore,
+    package_artifacts: PackageArtifactsStore,
     archive_retrieval: ArchiveRetrieval,
     tmp_path: Path,
 ) -> None:
@@ -184,11 +181,11 @@ async def test_read_wacz_returns_metadata_only(
 
 
 async def test_read_wacz_returns_a_byte_range(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
-    package_artifacts: PackageArtifacts,
+    publication_repository: ArchivePublicationStore,
+    package_artifacts: PackageArtifactsStore,
     archive_retrieval: ArchiveRetrieval,
     tmp_path: Path,
 ) -> None:
@@ -221,11 +218,11 @@ async def test_read_wacz_returns_a_byte_range(
 
 
 async def test_read_wacz_honors_a_matching_if_range(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
-    package_artifacts: PackageArtifacts,
+    publication_repository: ArchivePublicationStore,
+    package_artifacts: PackageArtifactsStore,
     archive_retrieval: ArchiveRetrieval,
     tmp_path: Path,
 ) -> None:
@@ -250,11 +247,11 @@ async def test_read_wacz_honors_a_matching_if_range(
 
 
 async def test_read_wacz_ignores_a_range_with_a_stale_if_range(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
-    package_artifacts: PackageArtifacts,
+    publication_repository: ArchivePublicationStore,
+    package_artifacts: PackageArtifactsStore,
     archive_retrieval: ArchiveRetrieval,
     tmp_path: Path,
 ) -> None:
@@ -273,11 +270,11 @@ async def test_read_wacz_ignores_a_range_with_a_stale_if_range(
 
 
 async def test_read_wacz_rejects_an_unsatisfiable_range(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
-    package_artifacts: PackageArtifacts,
+    publication_repository: ArchivePublicationStore,
+    package_artifacts: PackageArtifactsStore,
     archive_retrieval: ArchiveRetrieval,
     tmp_path: Path,
 ) -> None:
@@ -297,7 +294,7 @@ async def test_read_wacz_rejects_an_unsatisfiable_range(
 
 
 async def test_read_wacz_returns_none_before_publication(
-    crawl_starter: CrawlStarter,
+    crawl_starter: CrawlStarterStore,
     archive_retrieval: ArchiveRetrieval,
 ) -> None:
     await start_archive(crawl_starter)
@@ -311,7 +308,7 @@ async def test_read_wacz_returns_none_for_an_unknown_archive(
     assert await archive_retrieval.read_wacz("missing") is None
 
 
-async def start_archive(crawl_starter: CrawlStarter) -> None:
+async def start_archive(crawl_starter: CrawlStarterStore) -> None:
     await crawl_starter(
         StartCrawl(
             archive_id="archive-1",
@@ -322,7 +319,7 @@ async def start_archive(crawl_starter: CrawlStarter) -> None:
     )
 
 
-def outcome_for(claim: TaskClaim) -> CaptureOutcome:
+def outcome_for(claim: ClaimedTask) -> CaptureOutcome:
     return CaptureOutcome(
         archive_id=claim.task.archive_id,
         url_key=claim.task.url_key,
@@ -351,15 +348,15 @@ def outcome_for(claim: TaskClaim) -> CaptureOutcome:
 
 
 async def publish_archive(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
-    package_artifacts: PackageArtifacts,
+    publication_repository: ArchivePublicationStore,
+    package_artifacts: PackageArtifactsStore,
     tmp_path: Path,
 ) -> ArtifactReference:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
     await start_archive(crawl_starter)
     claim = await task_repository.claim("archive-1", identity.url_key)
 

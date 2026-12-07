@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from ports.artifacts import DecisionArtifacts
+from domain.capture.package import ArchiveDecisionStore
 from topology.buckets import ARCHIVE_ARTIFACTS_BUCKET
 
 from .common import delete_objects_by_prefix
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 DELETE_BATCH_SIZE = 1000
 
 
-class S3DecisionArtifacts(DecisionArtifacts):
+class S3DecisionArtifacts(ArchiveDecisionStore):
     def __init__(self, client: S3Client) -> None:
         self.client = client
 

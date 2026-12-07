@@ -1,5 +1,8 @@
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from hashlib import sha256
+
+from ..roles import DomainState
 
 
 def new_reservation_id(attempt_id: str) -> str:
@@ -17,7 +20,7 @@ class CaptureReservationLostError(RuntimeError):
 
 
 @dataclass(frozen=True)
-class CaptureReservation:
+class ReservedCapture(DomainState):
     """A fenced, time-limited reservation of one global browser-capacity slot."""
 
     attempt_id: str
@@ -26,7 +29,7 @@ class CaptureReservation:
     fence: int
     lease_until: float
 
-    def verify_renewal(self, renewed: "CaptureReservation", now: float) -> None:
+    def verify_renewal(self, renewed: "ReservedCapture", now: float) -> None:
         if (
             renewed.attempt_id != self.attempt_id
             or renewed.reservation_id != self.reservation_id
@@ -37,3 +40,14 @@ class CaptureReservation:
             raise InvalidReservationRenewal(
                 "browser reservation renewal returned an invalid reservation"
             )
+
+
+class CaptureAllocatorStore(ABC):
+    @abstractmethod
+    async def reserve(self, attempt_id: str) -> ReservedCapture | None: ...
+
+    @abstractmethod
+    async def renew(self, reservation: ReservedCapture) -> ReservedCapture: ...
+
+    @abstractmethod
+    async def release(self, reservation: ReservedCapture) -> None: ...

@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 
 from botocore.exceptions import ClientError
 
-from domain.capture import StartCrawl, capture_page_message_id, identify_url
-from ports.capture import CrawlStarter
-from ports.clock import Clock
+from application.capture.ports.clock import Clock
+from domain.capture import URL, StartCrawl, capture_page_message_id
+from domain.capture.crawl import CrawlStarterStore
 
 from .error_handling import extract_cancellation_reasons, raise_unless_transaction_canceled
 from .queries.common import transact_write_items
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 
-class DynamoDBCrawlStarter(CrawlStarter):
+class DynamoDBCrawlStarter(CrawlStarterStore):
     """Seeds a crawl run, its seed page, and the first CapturePage outbox record."""
 
     def __init__(
@@ -34,7 +34,7 @@ class DynamoDBCrawlStarter(CrawlStarter):
         def do_start() -> None:
             now = self.clock()
 
-            identity = identify_url(start.seed_url)
+            identity = URL.of(start.seed_url)
             message_id = capture_page_message_id(start.archive_id, identity.url_key)
 
             try:

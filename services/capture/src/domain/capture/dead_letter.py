@@ -1,4 +1,7 @@
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
+
+from ..roles import Entity
 
 DEAD_LETTER_PENDING = "PENDING"
 DEAD_LETTER_RECONCILED = "RECONCILED"
@@ -10,7 +13,7 @@ REASON_INVALID_DECISION = "INVALID_DECISION"
 
 
 @dataclass(frozen=True)
-class DeadLetter:
+class DeadLetter(Entity):
     message_id: str
     message_type: str
     reason_code: str
@@ -18,3 +21,14 @@ class DeadLetter:
     archive_id: str | None = None
     resource_id: str | None = None
     status: str = DEAD_LETTER_PENDING
+
+
+class DeadLetterStore(ABC):
+    @abstractmethod
+    async def record(self, letter: DeadLetter) -> None: ...
+
+    @abstractmethod
+    async def find(self, message_id: str) -> DeadLetter | None: ...
+
+    @abstractmethod
+    async def resolve(self, message_id: str) -> None: ...

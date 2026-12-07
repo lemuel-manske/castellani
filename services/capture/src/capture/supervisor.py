@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
 
-ConsumerLoop = Callable[[asyncio.Event | None], Awaitable[None]]
+from application.capture.types import Processor
 
 DEFAULT_RESTART_DELAY_SECONDS = 1.0
 
@@ -14,22 +13,23 @@ class ConsumerSupervisor:
     def __init__(
         self,
         name: str,
-        consume_: ConsumerLoop,
+        processor: Processor,
         restart_delay: float = DEFAULT_RESTART_DELAY_SECONDS,
     ) -> None:
         if restart_delay <= 0:
             raise ValueError("restart_delay must be positive")
 
         self.name = name
-        self.consume_ = consume_
         self.restart_delay = restart_delay
+
+        self.processor = processor
 
         self._stopping = asyncio.Event()
 
     async def run(self, ready: asyncio.Event | None = None) -> None:
         while not self._stopping.is_set():
             try:
-                await self.consume_(ready)
+                await self.processor.run(ready)
             except asyncio.CancelledError:
                 raise
             else:

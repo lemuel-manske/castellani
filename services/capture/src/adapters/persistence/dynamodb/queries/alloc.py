@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from domain.capture import CaptureReservation
+from domain.capture import ReservedCapture
 from topology.tables import BROWSER_SLOTS_TABLE
 
 from ..records import BrowserSlotRecord, decode_browser_slot
@@ -24,7 +24,7 @@ def read_slot(client: DynamoDBClient, slot_id: str) -> BrowserSlotRecord | None:
     return decode_browser_slot(item) if item else None
 
 
-def reservation_from_record(record: BrowserSlotRecord) -> CaptureReservation:
+def reservation_from_record(record: BrowserSlotRecord) -> ReservedCapture:
     if (
         record.owner_attempt_id is None
         or record.reservation_id is None
@@ -33,7 +33,7 @@ def reservation_from_record(record: BrowserSlotRecord) -> CaptureReservation:
     ):
         raise RuntimeError("DynamoDB returned an invalid browser slot")
 
-    return CaptureReservation(
+    return ReservedCapture(
         attempt_id=record.owner_attempt_id,
         reservation_id=record.reservation_id,
         slot_id=record.slot_id,

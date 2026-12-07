@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from contracts.messages import CAPTURE_PAGE_EVENT, CapturePagePayload
-from domain.capture import ADMISSION_OPEN, TASK_PENDING, StartCrawl, identify_url
+from domain.capture import ADMISSION_OPEN, TASK_PENDING, URL, StartCrawl
 from topology.tables import FRONTIER_TABLE, RUNS_TABLE
 
 from .common import outbox_put
@@ -13,7 +13,7 @@ def seed_run_transaction(
     message_id: str,
     now: float,
 ) -> list[dict[str, Any]]:
-    identity = identify_url(start.seed_url)
+    identity = URL.of(start.seed_url)
     occurred_at = datetime.fromtimestamp(now, UTC).isoformat().replace("+00:00", "Z")
 
     run_item: dict[str, Any] = {

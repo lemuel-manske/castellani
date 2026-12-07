@@ -6,12 +6,14 @@ import pytest
 from support.clock import SimpleClock
 from support.fn import claim_outbox_message
 
+from application.capture.ports.runtime import CrawlFinalizer
 from contracts.messages import (
     ARCHIVE_COMPENSATED_EVENT,
     ARCHIVE_PREPARED_EVENT,
     ARCHIVE_PUBLISHED_EVENT,
 )
 from domain.capture import (
+    URL,
     ArtifactReference,
     CaptureOutcome,
     CompensationDecision,
@@ -25,16 +27,12 @@ from domain.capture import (
     archive_compensated_message_id,
     archive_prepared_message_id,
     archive_published_message_id,
-    identify_url,
     manifest_key,
 )
-from ports.capture import (
-    ArchivePublicationRepository,
-    CrawlFinalizer,
-    CrawlStarter,
-    OutboxRepository,
-    TaskRepository,
-)
+from domain.capture.crawl import CrawlStarterStore
+from domain.capture.outbox import OutboxStore
+from domain.capture.package import ArchivePublicationStore
+from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
 
@@ -54,10 +52,10 @@ PACKAGE_ARTIFACT = ArtifactReference(
 
 
 async def test_claim_package_returns_the_fenced_pending_package(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
 ) -> None:
     package = await claim_pending_package(
         crawl_starter,
@@ -76,10 +74,10 @@ async def test_claim_package_returns_the_fenced_pending_package(
 
 
 async def test_claim_package_ignores_an_active_lease(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
 ) -> None:
     await claim_pending_package(
         crawl_starter,
@@ -92,10 +90,10 @@ async def test_claim_package_ignores_an_active_lease(
 
 
 async def test_claim_package_reclaims_after_the_lease_expires(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
     clock: SimpleClock,
 ) -> None:
     package = await claim_pending_package(
@@ -113,10 +111,10 @@ async def test_claim_package_reclaims_after_the_lease_expires(
 
 
 async def test_release_package_makes_the_package_claimable_again(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
 ) -> None:
     package = await claim_pending_package(
         crawl_starter,
@@ -133,11 +131,11 @@ async def test_release_package_makes_the_package_claimable_again(
 
 
 async def test_prepare_commits_the_package_and_emits_archive_prepared(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
-    outbox_repository: OutboxRepository,
+    publication_repository: ArchivePublicationStore,
+    outbox_repository: OutboxStore,
 ) -> None:
     package = await claim_pending_package(
         crawl_starter,
@@ -179,10 +177,10 @@ async def test_prepare_commits_the_package_and_emits_archive_prepared(
 
 
 async def test_prepare_accepts_a_replay(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
 ) -> None:
     package = await claim_pending_package(
         crawl_starter,
@@ -205,10 +203,10 @@ async def test_prepare_accepts_a_replay(
 
 
 async def test_prepare_rejects_a_stale_lease_owner(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
 ) -> None:
     package = await claim_pending_package(
         crawl_starter,
@@ -229,11 +227,11 @@ async def test_prepare_rejects_a_stale_lease_owner(
 
 
 async def test_accept_publication_emits_archive_published(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
-    outbox_repository: OutboxRepository,
+    publication_repository: ArchivePublicationStore,
+    outbox_repository: OutboxStore,
 ) -> None:
     package = await claim_pending_package(
         crawl_starter,
@@ -278,10 +276,10 @@ async def test_accept_publication_emits_archive_published(
 
 
 async def test_accept_publication_rejects_a_conflicting_digest(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
 ) -> None:
     package = await claim_pending_package(
         crawl_starter,
@@ -321,9 +319,9 @@ async def test_accept_publication_rejects_a_conflicting_digest(
 
 
 async def test_compensation_emits_archive_compensated(
-    crawl_starter: CrawlStarter,
-    publication_repository: ArchivePublicationRepository,
-    outbox_repository: OutboxRepository,
+    crawl_starter: CrawlStarterStore,
+    publication_repository: ArchivePublicationStore,
+    outbox_repository: OutboxStore,
 ) -> None:
     await crawl_starter(
         StartCrawl(
@@ -360,8 +358,8 @@ async def test_compensation_emits_archive_compensated(
 
 
 async def test_compensation_rejects_a_conflicting_publication(
-    crawl_starter: CrawlStarter,
-    publication_repository: ArchivePublicationRepository,
+    crawl_starter: CrawlStarterStore,
+    publication_repository: ArchivePublicationStore,
 ) -> None:
     await crawl_starter(
         StartCrawl(
@@ -394,13 +392,13 @@ async def test_compensation_rejects_a_conflicting_publication(
 
 
 async def claim_pending_package(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
 ) -> PendingPackage:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(

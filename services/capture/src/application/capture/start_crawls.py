@@ -1,23 +1,27 @@
 import asyncio
 from contextlib import aclosing
 
+from application.capture.ports.messaging import StartCrawlConsumer
 from domain.capture import (
-    REASON_RETRIES_EXHAUSTED,
-    REASON_UNSUPPORTED_VERSION,
     StartCrawl,
     is_supported_normalizer_version,
 )
-from ports.capture import CrawlStarter
-from ports.messaging import StartCrawlConsumer
+from domain.capture.crawl import CrawlStarterStore
+from domain.capture.dead_letter import (
+    REASON_RETRIES_EXHAUSTED,
+    REASON_UNSUPPORTED_VERSION,
+)
+
+from .types import Processor
 
 
-class StartCrawlProcessor:
+class StartCrawlProcessor(Processor):
     """Drives validated StartCrawl deliveries through a crawl starter."""
 
     def __init__(
         self,
         consumer: StartCrawlConsumer,
-        starter: CrawlStarter,
+        starter: CrawlStarterStore,
     ) -> None:
         self.consumer = consumer
         self.starter = starter

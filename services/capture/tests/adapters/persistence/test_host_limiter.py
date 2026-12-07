@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from support.clock import SimpleClock, SimpleSleeper
 
-from ports.capture import HostRateLimiter
+from application.capture.ports.runtime import HostRateLimiter
 
 pytestmark = pytest.mark.integration
 

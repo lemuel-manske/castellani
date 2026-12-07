@@ -1,4 +1,7 @@
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
+
+from ..roles import Databag
 
 
 class OutboxLeaseLostError(RuntimeError):
@@ -6,10 +9,21 @@ class OutboxLeaseLostError(RuntimeError):
 
 
 @dataclass(frozen=True)
-class OutboxMessage:
+class OutboxMessage(Databag):
     """A durable message claimed for publication."""
 
     message_id: str
     message_type: str
     envelope: bytes
     lease_token: str
+
+
+class OutboxStore(ABC):
+    @abstractmethod
+    async def claim(self, lease_duration: float) -> OutboxMessage | None: ...
+
+    @abstractmethod
+    async def confirm(self, message: OutboxMessage) -> None: ...
+
+    @abstractmethod
+    async def reschedule(self, message: OutboxMessage, delay: float) -> None: ...

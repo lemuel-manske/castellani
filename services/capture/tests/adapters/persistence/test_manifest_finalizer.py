@@ -2,34 +2,32 @@ from datetime import UTC, datetime
 
 import pytest
 
+from application.capture.ports.runtime import CrawlFinalizer
 from contracts.messages import CAPTURE_PAGE_EVENT
 from domain.capture import (
+    URL,
     ArtifactReference,
     CaptureOutcome,
     CaptureRunMissing,
+    ClaimedTask,
     PageCapture,
     PendingPackage,
     StartCrawl,
-    TaskClaim,
-    identify_url,
     manifest_key,
 )
-from ports.capture import (
-    ArchiveFinalizationRepository,
-    ArchivePublicationRepository,
-    CrawlFinalizer,
-    CrawlStarter,
-    OutboxRepository,
-    TaskRepository,
-)
+from domain.capture.crawl import CrawlStarterStore
+from domain.capture.manifest import ManifestRepositoryStore
+from domain.capture.outbox import OutboxStore
+from domain.capture.package import ArchivePublicationStore
+from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
 
 
 async def test_finalizer_ignores_an_open_crawl(
-    crawl_starter: CrawlStarter,
+    crawl_starter: CrawlStarterStore,
     manifest_finalizer: CrawlFinalizer,
-    outbox_repository: OutboxRepository,
+    outbox_repository: OutboxStore,
 ) -> None:
     await crawl_starter(
         StartCrawl(
@@ -49,13 +47,13 @@ async def test_finalizer_ignores_an_open_crawl(
 
 
 async def test_repository_lists_pending_manifest_archives(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    finalization_repository: ArchiveFinalizationRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
+    finalization_repository: ManifestRepositoryStore,
     manifest_finalizer: CrawlFinalizer,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -89,13 +87,13 @@ async def test_finalizer_rejects_an_unknown_crawl(
 
 
 async def test_finalizer_publishes_a_manifest_for_a_scoped_crawl(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    finalization_repository: ArchiveFinalizationRepository,
+    finalization_repository: ManifestRepositoryStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -118,13 +116,13 @@ async def test_finalizer_publishes_a_manifest_for_a_scoped_crawl(
 
 
 async def test_finalizer_publishes_a_failed_seed_manifest(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -155,13 +153,13 @@ async def test_finalizer_publishes_a_failed_seed_manifest(
 
 
 async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     manifest_finalizer: CrawlFinalizer,
-    publication_repository: ArchivePublicationRepository,
+    publication_repository: ArchivePublicationStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
     artifact = ArtifactReference(
         bucket="warcs",
         key="warcs/1.warc.gz",
@@ -218,14 +216,14 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
 
 
 async def test_repository_reads_every_completed_snapshot_after_closure(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    finalization_repository: ArchiveFinalizationRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
+    finalization_repository: ManifestRepositoryStore,
 ) -> None:
     seed_url = "https://example.org/"
     discovered_url = "https://example.org/next"
-    seed_identity = identify_url(seed_url)
-    discovered_identity = identify_url(discovered_url)
+    seed_identity = URL.of(seed_url)
+    discovered_identity = URL.of(discovered_url)
 
     await crawl_starter(
         StartCrawl(
@@ -276,7 +274,7 @@ WARC_ARTIFACT = ArtifactReference(
 
 
 def outcome_for(
-    claim: TaskClaim,
+    claim: ClaimedTask,
     snapshot_id: str,
     captured_at: datetime,
 ) -> CaptureOutcome:

@@ -9,15 +9,18 @@ from application.capture.dead_letters import DeadLetterAccounting
 from contracts.envelope import Envelope
 from contracts.messages import CAPTURE_PAGE_EVENT, CapturePagePayload
 from domain.capture import (
+    URL,
+    StartCrawl,
+    capture_page_message_id,
+)
+from domain.capture.crawl import CrawlStarterStore
+from domain.capture.dead_letter import (
     DEAD_LETTER_PENDING,
     DEAD_LETTER_RECONCILED,
     REASON_RETRIES_EXHAUSTED,
     DeadLetter,
-    StartCrawl,
-    capture_page_message_id,
-    identify_url,
 )
-from ports.capture import CrawlStarter, TaskRepository
+from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
 
@@ -25,8 +28,8 @@ pytestmark = pytest.mark.integration
 async def test_dead_letter_is_accounted_before_transport_ack(
     page_tasks: CapturePageDeliveries,
     dead_letter_ledger: DynamoDBDeadLetterLedger,
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     await crawl_starter(
         StartCrawl(
@@ -37,7 +40,7 @@ async def test_dead_letter_is_accounted_before_transport_ack(
         )
     )
 
-    identity = identify_url("https://example.org/")
+    identity = URL.of("https://example.org/")
     message_id = capture_page_message_id("archive-1", identity.url_key)
     envelope = capture_page_envelope(message_id, "archive-1", identity.url_key)
 
@@ -66,9 +69,9 @@ async def test_dead_letter_is_accounted_before_transport_ack(
 async def test_failed_accounting_requeues_without_dead_lettering(
     page_tasks: CapturePageDeliveries,
     dead_letter_ledger: DynamoDBDeadLetterLedger,
-    task_repository: TaskRepository,
+    task_repository: TaskStore,
 ) -> None:
-    identity = identify_url("https://example.org/")
+    identity = URL.of("https://example.org/")
     envelope = capture_page_envelope("message-1", "archive-1", identity.url_key)
 
     message = await page_tasks.deliver(

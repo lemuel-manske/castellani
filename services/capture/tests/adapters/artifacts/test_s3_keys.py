@@ -5,11 +5,11 @@ from adapters.artifacts.s3.keys import (
     package_key,
     staging_artifact_key,
 )
-from domain.capture import PageTask, TaskClaim
+from domain.capture import ClaimedTask, PageTask
 
 
 def test_staging_artifact_key_quotes_every_component() -> None:
-    claim = TaskClaim(
+    claim = ClaimedTask(
         task=PageTask(
             archive_id="archive/one",
             url_key="https://example.org/a?b=1",

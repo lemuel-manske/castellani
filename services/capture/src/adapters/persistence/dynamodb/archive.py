@@ -11,7 +11,7 @@ from domain.capture import (
     PageListing,
     SnapshotReference,
 )
-from ports.capture import ArchiveCatalog
+from domain.capture.archive import ArchiveCatalogStore
 
 from .queries.archive import MAX_PAGE_LIMIT, query_pages
 from .queries.archive import read_snapshot as read_snapshot_query
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 
-class DynamoDBArchiveCatalog(ArchiveCatalog):
+class DynamoDBArchiveCatalog(ArchiveCatalogStore):
     """Reads archive metadata and the reference to its published package."""
 
     def __init__(self, client: DynamoDBClient) -> None:

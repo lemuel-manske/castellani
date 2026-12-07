@@ -1,14 +1,14 @@
 from pathlib import Path
 from urllib.parse import quote
 
-from domain.capture import TaskClaim
+from domain.capture import ClaimedTask
 
 STAGING_PREFIX = "capture-staging"
 
 PACKAGE_PREFIX = "packages"
 
 
-def staging_artifact_key(claim: TaskClaim, snapshot_id: str, relative: Path) -> str:
+def staging_artifact_key(claim: ClaimedTask, snapshot_id: str, relative: Path) -> str:
     return "/".join(
         (
             STAGING_PREFIX,
@@ -29,10 +29,3 @@ def archive_prefixes(archive_id: str) -> tuple[str, str]:
     quoted = quote(archive_id, safe="")
 
     return f"{STAGING_PREFIX}/{quoted}/", f"{PACKAGE_PREFIX}/{quoted}/"
-
-
-__all__ = [
-    "archive_prefixes",
-    "package_key",
-    "staging_artifact_key",
-]

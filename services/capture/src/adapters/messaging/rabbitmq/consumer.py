@@ -13,6 +13,16 @@ from aio_pika.abc import (
 )
 
 from application.capture.dead_letters import DeadLetterAccounting
+from application.capture.ports.messaging import (
+    ArchiveCompensationConsumer,
+    ArchiveCompensationMessage,
+    ArchivePublicationConsumer,
+    ArchivePublicationMessage,
+    PageTaskConsumer,
+    PageTaskMessage,
+    StartCrawlConsumer,
+    StartCrawlMessage,
+)
 from contracts.envelope import Envelope
 from contracts.messages import (
     ARCHIVE_COMPENSATION_DECIDED_EVENT,
@@ -25,20 +35,7 @@ from contracts.messages import (
     StartCrawlPayload,
 )
 from contracts.validation import validate_message
-from domain.capture import (
-    REASON_INVALID_MESSAGE,
-    DeadLetter,
-)
-from ports.messaging import (
-    ArchiveCompensationConsumer,
-    ArchiveCompensationMessage,
-    ArchivePublicationConsumer,
-    ArchivePublicationMessage,
-    PageTaskConsumer,
-    PageTaskMessage,
-    StartCrawlConsumer,
-    StartCrawlMessage,
-)
+from domain.capture.dead_letter import REASON_INVALID_MESSAGE, DeadLetter
 from topology.messaging import (
     CAPTURE_COMPENSATION_QUEUE,
     CAPTURE_COMPENSATION_RETRY_QUEUE,

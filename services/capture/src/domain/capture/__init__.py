@@ -1,7 +1,7 @@
-from .alloc import (
-    CaptureReservation,
+from .allocation import (
     CaptureReservationLostError,
     InvalidReservationRenewal,
+    ReservedCapture,
     new_reservation_id,
 )
 from .archive import (
@@ -22,7 +22,6 @@ from .capture import (
     ArtifactReference,
     CaptureOutcome,
     PageCapture,
-    classify_capture_outcome,
     new_snapshot_id,
 )
 from .crawl import (
@@ -35,7 +34,6 @@ from .crawl import (
     DiscoveredPage,
     OutOfScopeRedirect,
     StartCrawl,
-    identify_discovered_pages,
 )
 from .dead_letter import (
     DEAD_LETTER_PENDING,
@@ -82,19 +80,19 @@ from .task import (
     TASK_FAILED,
     TASK_PENDING,
     TASK_WAITING_FOR_AUTH,
+    ClaimedTask,
     InvalidTaskClaimRenewal,
     PageTask,
-    TaskClaim,
     TaskClaimLostError,
     capture_page_message_id,
     new_attempt_id,
     page_captured_message_id,
     release_page_message_id,
 )
-from .url_identity import InvalidURLIdentity, URLIdentity, identify_url
+from .url import URL, InvalidURL
 
 __all__ = [
-    "CaptureReservation",
+    "ReservedCapture",
     "CaptureReservationLostError",
     "InvalidReservationRenewal",
     "new_reservation_id",
@@ -125,7 +123,6 @@ __all__ = [
     "CrawlScope",
     "DiscoveredPage",
     "OutOfScopeRedirect",
-    "identify_discovered_pages",
     "DEFAULT_NORMALIZER_VERSION",
     "MANIFEST_SCHEMA_VERSION",
     "ManifestFailure",
@@ -143,7 +140,6 @@ __all__ = [
     "OUTCOME_CAPTURED",
     "OUTCOME_PARTIAL_CAPTURE",
     "OUTCOME_UNSUPPORTED_CONTENT",
-    "classify_capture_outcome",
     "DECISION_COMPENSATE",
     "DECISION_PUBLISH",
     "PACKAGE_PENDING",
@@ -166,13 +162,12 @@ __all__ = [
     "TASK_WAITING_FOR_AUTH",
     "InvalidTaskClaimRenewal",
     "PageTask",
-    "TaskClaim",
+    "ClaimedTask",
     "TaskClaimLostError",
     "capture_page_message_id",
     "new_attempt_id",
     "page_captured_message_id",
     "release_page_message_id",
-    "InvalidURLIdentity",
-    "URLIdentity",
-    "identify_url",
+    "InvalidURL",
+    "URL",
 ]

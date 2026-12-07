@@ -4,7 +4,7 @@ import asyncio
 from typing import TYPE_CHECKING, Any
 
 from domain.capture import ArtifactReference, WACZObject, WACZRangeNotSatisfiable
-from ports.artifacts import WACZArtifacts
+from domain.capture.archive import WACZArtifactsStore
 from utils.io import stream_body
 
 if TYPE_CHECKING:
@@ -23,7 +23,7 @@ def parse_range(range_: tuple[int, int | None], length: int) -> tuple[int, int] 
     return (start, end)
 
 
-class S3WACZArtifacts(WACZArtifacts):
+class S3WACZArtifacts(WACZArtifactsStore):
     def __init__(self, client: S3Client) -> None:
         self.client = client
 

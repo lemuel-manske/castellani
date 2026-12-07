@@ -1,7 +1,7 @@
 import asyncio
 
-from ports.capture import OutboxRepository
-from ports.messaging import MessagePublisher
+from application.capture.ports.messaging import MessagePublisher
+from domain.capture.outbox import OutboxStore
 
 DEFAULT_LEASE_DURATION = 30.0
 DEFAULT_RETRY_DELAY = 5.0
@@ -13,7 +13,7 @@ class OutboxDispatcher:
 
     def __init__(
         self,
-        outbox: OutboxRepository,
+        outbox: OutboxStore,
         publisher: MessagePublisher,
         lease_duration: float = DEFAULT_LEASE_DURATION,
         retry_delay: float = DEFAULT_RETRY_DELAY,

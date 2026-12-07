@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from botocore.exceptions import ClientError
 
 from adapters.serialization import artifact_document
+from application.capture.ports.clock import Clock
 from domain.capture import (
     ADMISSION_CLOSED,
     MANIFEST_PENDING,
@@ -15,8 +16,7 @@ from domain.capture import (
     ManifestSource,
     manifest_message_id,
 )
-from ports.capture import ArchiveFinalizationRepository
-from ports.clock import Clock
+from domain.capture.manifest import ManifestRepositoryStore
 
 from .error_handling import ConditionalWriteRejected, raise_unless_transaction_canceled
 from .queries.common import transact_write_items
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 
-class DynamoDBArchiveFinalizationRepository(ArchiveFinalizationRepository):
+class DynamoDBArchiveFinalizationRepository(ManifestRepositoryStore):
     """Reads and commits the durable facts of a crawl manifest."""
 
     def __init__(

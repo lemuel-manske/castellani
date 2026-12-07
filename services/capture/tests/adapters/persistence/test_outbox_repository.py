@@ -7,22 +7,23 @@ from support.clock import SimpleClock
 
 from contracts.messages import CAPTURE_PAGE_EVENT
 from domain.capture import (
+    URL,
     OutboxLeaseLostError,
     OutboxMessage,
     StartCrawl,
-    identify_url,
 )
-from ports.capture import CrawlStarter, OutboxRepository
+from domain.capture.crawl import CrawlStarterStore
+from domain.capture.outbox import OutboxStore
 
 pytestmark = pytest.mark.integration
 
 
 async def test_claim_returns_the_seeded_capture_page_message(
-    crawl_starter: CrawlStarter,
-    outbox_repository: OutboxRepository,
+    crawl_starter: CrawlStarterStore,
+    outbox_repository: OutboxStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -55,14 +56,14 @@ async def test_claim_returns_the_seeded_capture_page_message(
 
 
 async def test_claim_returns_none_when_no_message_is_due(
-    outbox_repository: OutboxRepository,
+    outbox_repository: OutboxStore,
 ) -> None:
     assert await outbox_repository.claim(60.0) is None
 
 
 async def test_confirm_prevents_reclaiming_the_message(
-    crawl_starter: CrawlStarter,
-    outbox_repository: OutboxRepository,
+    crawl_starter: CrawlStarterStore,
+    outbox_repository: OutboxStore,
 ) -> None:
     await crawl_starter(
         StartCrawl(
@@ -83,8 +84,8 @@ async def test_confirm_prevents_reclaiming_the_message(
 
 
 async def test_reschedule_delays_the_message(
-    crawl_starter: CrawlStarter,
-    outbox_repository: OutboxRepository,
+    crawl_starter: CrawlStarterStore,
+    outbox_repository: OutboxStore,
     clock: SimpleClock,
 ) -> None:
     await crawl_starter(
@@ -112,8 +113,8 @@ async def test_reschedule_delays_the_message(
 
 
 async def test_confirm_rejects_a_stale_lease(
-    crawl_starter: CrawlStarter,
-    outbox_repository: OutboxRepository,
+    crawl_starter: CrawlStarterStore,
+    outbox_repository: OutboxStore,
     clock: SimpleClock,
 ) -> None:
     await crawl_starter(

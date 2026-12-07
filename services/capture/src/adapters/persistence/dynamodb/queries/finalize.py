@@ -12,11 +12,11 @@ from domain.capture import (
     PACKAGE_PENDING,
     TASK_COMPLETED,
     TASK_FAILED,
+    URL,
     ManifestFailure,
     ManifestRun,
     ManifestSnapshot,
     ManifestSource,
-    identify_url,
 )
 from topology.tables import FRONTIER_TABLE, RUNS_TABLE, SNAPSHOTS_TABLE
 
@@ -140,7 +140,7 @@ def seed_succeeded(run: RunRecord, frontier: list[FrontierRecord]) -> bool:
     if run.seed_url is None:
         raise RuntimeError("DynamoDB run record has an invalid seedUrl")
 
-    seed_key = identify_url(run.seed_url).url_key
+    seed_key = URL.of(run.seed_url).url_key
 
     return any(item.url_key == seed_key and item.state == TASK_COMPLETED for item in frontier)
 

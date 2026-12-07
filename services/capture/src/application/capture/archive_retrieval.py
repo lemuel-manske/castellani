@@ -1,6 +1,5 @@
 from domain.capture import PageListing, SnapshotReference, WACZObject
-from ports.artifacts import WACZArtifacts
-from ports.capture import ArchiveCatalog
+from domain.capture.archive import ArchiveCatalogStore, WACZArtifactsStore
 
 
 class ArchiveRetrieval:
@@ -8,8 +7,8 @@ class ArchiveRetrieval:
 
     def __init__(
         self,
-        catalog: ArchiveCatalog,
-        artifacts: WACZArtifacts,
+        catalog: ArchiveCatalogStore,
+        artifacts: WACZArtifactsStore,
     ) -> None:
         self.catalog = catalog
         self.artifacts = artifacts

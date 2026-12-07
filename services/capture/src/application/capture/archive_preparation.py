@@ -7,10 +7,10 @@ from pathlib import Path
 from crawler.wacz import create_wacz, validate_wacz
 
 from adapters.serialization import artifact_references
+from application.capture.ports.clock import Clock
 from domain.capture import PendingPackage, PreparedPackage
-from ports.artifacts import ManifestArtifacts, PackageArtifacts
-from ports.capture import ArchivePublicationRepository
-from ports.clock import Clock
+from domain.capture.manifest import ManifestArtifactsStore
+from domain.capture.package import ArchivePublicationStore, PackageArtifactsStore
 
 DEFAULT_LEASE_DURATION = 60.0
 DEFAULT_POLL_INTERVAL = 0.5
@@ -21,9 +21,9 @@ class ArchivePackager:
 
     def __init__(
         self,
-        repository: ArchivePublicationRepository,
-        artifacts: PackageArtifacts,
-        manifests: ManifestArtifacts,
+        repository: ArchivePublicationStore,
+        artifacts: PackageArtifactsStore,
+        manifests: ManifestArtifactsStore,
         root: Path,
         lease_duration: float = DEFAULT_LEASE_DURATION,
         poll_interval: float = DEFAULT_POLL_INTERVAL,

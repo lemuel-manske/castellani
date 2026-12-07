@@ -1,29 +1,32 @@
 import asyncio
 
-from domain.capture import (
-    REASON_INVALID_DECISION,
-    REASON_RETRIES_EXHAUSTED,
-    CompensationDecision,
-    InvalidArchiveDecision,
-    PublicationDecision,
-)
-from ports.artifacts import DecisionArtifacts
-from ports.capture import ArchivePublicationRepository
-from ports.messaging import (
+from application.capture.ports.messaging import (
     ArchiveCompensationConsumer,
     ArchiveCompensationMessage,
     ArchivePublicationConsumer,
     ArchivePublicationMessage,
 )
+from domain.capture import (
+    CompensationDecision,
+    InvalidArchiveDecision,
+    PublicationDecision,
+)
+from domain.capture.dead_letter import (
+    REASON_INVALID_DECISION,
+    REASON_RETRIES_EXHAUSTED,
+)
+from domain.capture.package import ArchiveDecisionStore, ArchivePublicationStore
+
+from .types import Processor
 
 
-class ArchiveDecisionProcessor:
+class ArchiveDecisionProcessor(Processor):
     """Applies Coordinator decisions to durable Capture facts."""
 
     def __init__(
         self,
-        repository: ArchivePublicationRepository,
-        artifacts: DecisionArtifacts,
+        repository: ArchivePublicationStore,
+        artifacts: ArchiveDecisionStore,
         publication_consumer: ArchivePublicationConsumer,
         compensation_consumer: ArchiveCompensationConsumer,
     ) -> None:

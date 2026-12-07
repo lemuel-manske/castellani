@@ -45,36 +45,31 @@ from application.capture.archive_retrieval import ArchiveRetrieval
 from application.capture.dead_letters import DeadLetterAccounting
 from application.capture.outbox import OutboxDispatcher
 from application.capture.page_tasks import PageTaskProcessor
-from application.capture.start_crawls import StartCrawlProcessor
-from capture.settings import CaptureSettings
-from capture.worker import new_worker
-from ports.artifacts import (
-    AttemptStore,
-    DecisionArtifacts,
-    ManifestArtifacts,
-    PackageArtifacts,
-    WACZArtifacts,
-)
-from ports.capture import (
-    ArchiveCatalog,
-    ArchiveFinalizationRepository,
-    ArchivePublicationRepository,
-    CaptureAllocator,
-    CrawlFinalizer,
-    CrawlStarter,
-    DeadLetterLedger,
-    HostRateLimiter,
-    OutboxRepository,
-    TaskRepository,
-)
-from ports.messaging import (
+from application.capture.ports.messaging import (
     ArchiveCompensationConsumer,
     ArchivePublicationConsumer,
     MessagePublisher,
     PageTaskConsumer,
     StartCrawlConsumer,
 )
-from ports.worker import CaptureRunner
+from application.capture.ports.runtime import CrawlFinalizer, HostRateLimiter
+from application.capture.ports.worker import CaptureRunner
+from application.capture.start_crawls import StartCrawlProcessor
+from capture.settings import CaptureSettings
+from capture.worker import new_worker
+from domain.capture.allocation import CaptureAllocatorStore
+from domain.capture.archive import ArchiveCatalogStore, WACZArtifactsStore
+from domain.capture.capture import CaptureAttemptStore
+from domain.capture.crawl import CrawlStarterStore
+from domain.capture.dead_letter import DeadLetterStore
+from domain.capture.manifest import ManifestArtifactsStore, ManifestRepositoryStore
+from domain.capture.outbox import OutboxStore
+from domain.capture.package import (
+    ArchiveDecisionStore,
+    ArchivePublicationStore,
+    PackageArtifactsStore,
+)
+from domain.capture.task import TaskStore
 
 
 class MessagingProvider(Provider):
@@ -161,26 +156,26 @@ class ArtifactsProvider(Provider):
             client.close()
 
     @provide
-    def attempt_store(self, client: S3Client, settings: CaptureSettings) -> AttemptStore:
+    def attempt_store(self, client: S3Client, settings: CaptureSettings) -> CaptureAttemptStore:
         return S3AttemptStore(
             client=client,
             staging_root=settings.artifact_directory,
         )
 
     @provide
-    def decision_artifacts(self, client: S3Client) -> DecisionArtifacts:
+    def decision_artifacts(self, client: S3Client) -> ArchiveDecisionStore:
         return S3DecisionArtifacts(client=client)
 
     @provide
-    def manifest_artifacts(self, client: S3Client) -> ManifestArtifacts:
+    def manifest_artifacts(self, client: S3Client) -> ManifestArtifactsStore:
         return S3ManifestArtifacts(client=client)
 
     @provide
-    def package_artifacts(self, client: S3Client) -> PackageArtifacts:
+    def package_artifacts(self, client: S3Client) -> PackageArtifactsStore:
         return S3PackageArtifacts(client=client)
 
     @provide
-    def wacz_artifacts(self, client: S3Client) -> WACZArtifacts:
+    def wacz_artifacts(self, client: S3Client) -> WACZArtifactsStore:
         return S3WACZArtifacts(client=client)
 
 
@@ -206,15 +201,15 @@ class PersistenceProvider(Provider):
             client.close()
 
     @provide
-    def catalog(self, client: DynamoDBClient) -> ArchiveCatalog:
+    def catalog(self, client: DynamoDBClient) -> ArchiveCatalogStore:
         return DynamoDBArchiveCatalog(client=client)
 
     @provide
-    def finalization_repository(self, client: DynamoDBClient) -> ArchiveFinalizationRepository:
+    def finalization_repository(self, client: DynamoDBClient) -> ManifestRepositoryStore:
         return DynamoDBArchiveFinalizationRepository(client=client)
 
     @provide
-    def publication_repository(self, client: DynamoDBClient) -> ArchivePublicationRepository:
+    def publication_repository(self, client: DynamoDBClient) -> ArchivePublicationStore:
         return DynamoDBArchivePublicationRepository(client=client)
 
     @provide
@@ -223,7 +218,7 @@ class PersistenceProvider(Provider):
         client: DynamoDBClient,
         settings: CaptureSettings,
         finalizer: CrawlFinalizer,
-    ) -> TaskRepository:
+    ) -> TaskStore:
         return DynamoDBTaskRepository(
             client=client,
             lease_duration=settings.lease_duration,
@@ -231,7 +226,7 @@ class PersistenceProvider(Provider):
         )
 
     @provide
-    def allocator(self, client: DynamoDBClient, settings: CaptureSettings) -> CaptureAllocator:
+    def allocator(self, client: DynamoDBClient, settings: CaptureSettings) -> CaptureAllocatorStore:
         return DynamoDBCaptureAllocator(
             client=client,
             slot_count=settings.browser_slot_count,
@@ -239,7 +234,7 @@ class PersistenceProvider(Provider):
         )
 
     @provide
-    def dead_letter_ledger(self, client: DynamoDBClient) -> DeadLetterLedger:
+    def dead_letter_ledger(self, client: DynamoDBClient) -> DeadLetterStore:
         return DynamoDBDeadLetterLedger(client=client)
 
     @provide
@@ -254,11 +249,11 @@ class PersistenceProvider(Provider):
         )
 
     @provide
-    def outbox(self, client: DynamoDBClient) -> OutboxRepository:
+    def outbox(self, client: DynamoDBClient) -> OutboxStore:
         return DynamoDBOutbox(client=client)
 
     @provide
-    def crawl_starter(self, client: DynamoDBClient) -> CrawlStarter:
+    def crawl_starter(self, client: DynamoDBClient) -> CrawlStarterStore:
         return DynamoDBCrawlStarter(client=client)
 
 
@@ -276,10 +271,10 @@ class ApplicationProvider(Provider):
     def worker(
         self,
         settings: CaptureSettings,
-        tasks: TaskRepository,
-        allocator: CaptureAllocator,
+        tasks: TaskStore,
+        allocator: CaptureAllocatorStore,
         host_rate_limiter: HostRateLimiter,
-        artifacts: AttemptStore,
+        artifacts: CaptureAttemptStore,
     ) -> CaptureRunner:
         return new_worker(
             task_repository=tasks,
@@ -293,9 +288,9 @@ class ApplicationProvider(Provider):
     def packager(
         self,
         settings: CaptureSettings,
-        repository: ArchivePublicationRepository,
-        artifacts: PackageArtifacts,
-        manifests: ManifestArtifacts,
+        repository: ArchivePublicationStore,
+        artifacts: PackageArtifactsStore,
+        manifests: ManifestArtifactsStore,
     ) -> ArchivePackager:
         return ArchivePackager(
             repository=repository,
@@ -310,7 +305,7 @@ class ApplicationProvider(Provider):
     def dispatcher(
         self,
         settings: CaptureSettings,
-        outbox: OutboxRepository,
+        outbox: OutboxStore,
         publisher: MessagePublisher,
     ) -> OutboxDispatcher:
         return OutboxDispatcher(
@@ -325,7 +320,7 @@ class ApplicationProvider(Provider):
     def pending_manifest_processor(
         self,
         settings: CaptureSettings,
-        repository: ArchiveFinalizationRepository,
+        repository: ManifestRepositoryStore,
         finalizer: CrawlFinalizer,
     ) -> PendingManifestProcessor:
         return PendingManifestProcessor(

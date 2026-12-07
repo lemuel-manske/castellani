@@ -1,9 +1,11 @@
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from urllib.parse import quote
 from uuid import NAMESPACE_URL, uuid5
 
+from ..roles import Command
 from .capture import ArtifactReference
-from .url_identity import URL_IDENTITY_VERSION
+from .url import URL_IDENTITY_VERSION
 
 MANIFEST_SCHEMA_VERSION = 1
 DEFAULT_NORMALIZER_VERSION = f"v{URL_IDENTITY_VERSION}"
@@ -58,7 +60,7 @@ class ManifestSource:
 
 
 @dataclass(frozen=True)
-class ManifestFinalization:
+class ManifestFinalization(Command):
     archive_id: str
     artifact: ArtifactReference
     digest: str
@@ -66,3 +68,22 @@ class ManifestFinalization:
     seed_succeeded: bool
     captured_count: int
     failed_count: int
+
+
+class ManifestRepositoryStore(ABC):
+    @abstractmethod
+    async def read_manifest_source(self, archive_id: str) -> ManifestSource | None: ...
+
+    @abstractmethod
+    async def commit_manifest(self, finalization: ManifestFinalization) -> None: ...
+
+    @abstractmethod
+    async def pending_manifest_archives(self) -> tuple[str, ...]: ...
+
+
+class ManifestArtifactsStore(ABC):
+    @abstractmethod
+    async def persist_manifest(self, archive_id: str, body: bytes) -> ArtifactReference: ...
+
+    @abstractmethod
+    async def read_manifest(self, key: str) -> tuple[bytes, ArtifactReference]: ...

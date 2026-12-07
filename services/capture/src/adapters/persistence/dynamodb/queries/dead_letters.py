@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from domain.capture import DEAD_LETTER_PENDING, DEAD_LETTER_RECONCILED, DeadLetter
+from domain.capture.dead_letter import (
+    DEAD_LETTER_PENDING,
+    DEAD_LETTER_RECONCILED,
+    DeadLetter,
+)
 from topology.tables import DEAD_LETTERS_TABLE
 
 from ..records import decode_dead_letter

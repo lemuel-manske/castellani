@@ -1,8 +1,12 @@
+from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime
 
 from utils.io import collect
+
+from ..roles import Databag, ValueObject
+from .capture import ArtifactReference
 
 
 class InvalidArchiveCursor(ValueError):
@@ -21,7 +25,7 @@ class WACZRangeNotSatisfiable(ValueError):
 
 
 @dataclass(frozen=True)
-class ArchivePage:
+class ArchivePage(Databag):
     url: str
     status: str
     snapshot_id: str | None = None
@@ -33,13 +37,13 @@ class ArchivePage:
 
 
 @dataclass(frozen=True)
-class PageListing:
+class PageListing(Databag):
     items: tuple[ArchivePage, ...]
     next_cursor: str | None = None
 
 
 @dataclass(frozen=True)
-class SnapshotReference:
+class SnapshotReference(ValueObject):
     archive_id: str
     snapshot_id: str
     url: str
@@ -49,7 +53,7 @@ class SnapshotReference:
 
 
 @dataclass(frozen=True)
-class WACZObject:
+class WACZObject(Databag):
     content_length: int
     fingerprint: str
     partial: bool
@@ -61,3 +65,34 @@ class WACZObject:
 
     async def consume(self) -> bytes:
         return await collect(self.body)
+
+
+class ArchiveCatalogStore(ABC):
+    @abstractmethod
+    async def list_pages(
+        self,
+        archive_id: str,
+        limit: int,
+        cursor: str | None,
+    ) -> PageListing: ...
+
+    @abstractmethod
+    async def read_snapshot(
+        self,
+        archive_id: str,
+        snapshot_id: str,
+    ) -> SnapshotReference | None: ...
+
+    @abstractmethod
+    async def read_package(self, archive_id: str) -> ArtifactReference | None: ...
+
+
+class WACZArtifactsStore(ABC):
+    @abstractmethod
+    async def read_wacz(
+        self,
+        reference: ArtifactReference,
+        range_: tuple[int, int | None] | None,
+        fingerprint: str | None = None,
+        metadata_only: bool = False,
+    ) -> WACZObject: ...

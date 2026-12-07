@@ -22,9 +22,9 @@ from domain.capture import (
     TASK_PENDING,
     ArtifactReference,
     CaptureOutcome,
+    ClaimedTask,
     DiscoveredPage,
     PageTask,
-    TaskClaim,
 )
 from topology.tables import FRONTIER_TABLE, OUTBOX_TABLE, RUNS_TABLE, SNAPSHOTS_TABLE
 from utils.time import utc
@@ -58,11 +58,11 @@ def page_task_from_record(record: FrontierRecord) -> PageTask:
     )
 
 
-def claim_from_record(record: FrontierRecord) -> TaskClaim:
+def claim_from_record(record: FrontierRecord) -> ClaimedTask:
     if record.attempt_id is None or record.fence is None or record.lease_until is None:
         raise RuntimeError("DynamoDB returned an invalid page-task claim")
 
-    return TaskClaim(
+    return ClaimedTask(
         task=page_task_from_record(record),
         attempt_id=record.attempt_id,
         fence=record.fence,
@@ -422,7 +422,7 @@ def complete_task_transaction(
 
 
 def admit_discoveries_transaction(
-    claim: TaskClaim,
+    claim: ClaimedTask,
     plan: DiscoveryPlan,
     links: tuple[str, ...],
     message_ids: Mapping[str, str],
@@ -582,7 +582,7 @@ def admit_discoveries_transaction(
 
 
 def release_task_transaction(
-    claim: TaskClaim,
+    claim: ClaimedTask,
     message_id: str,
     now: float,
 ) -> list[dict[str, Any]]:
@@ -744,7 +744,7 @@ def is_page_captured_message(
     )
 
 
-def is_release_message(item: OutboxRecord, claim: TaskClaim) -> bool:
+def is_release_message(item: OutboxRecord, claim: ClaimedTask) -> bool:
     return envelope_matches(
         item,
         CAPTURE_PAGE_EVENT,

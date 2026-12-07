@@ -1,6 +1,6 @@
 from contracts.messages import CAPTURE_PAGE_EVENT
-from domain.capture import DeadLetter
-from ports.capture import DeadLetterLedger, TaskRepository
+from domain.capture.dead_letter import DeadLetter, DeadLetterStore
+from domain.capture.task import TaskStore
 
 
 class DeadLetterAccounting:
@@ -8,8 +8,8 @@ class DeadLetterAccounting:
 
     def __init__(
         self,
-        ledger: DeadLetterLedger,
-        tasks: TaskRepository,
+        ledger: DeadLetterStore,
+        tasks: TaskStore,
     ) -> None:
         self.ledger = ledger
         self.tasks = tasks

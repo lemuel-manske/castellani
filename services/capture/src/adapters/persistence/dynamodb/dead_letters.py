@@ -6,9 +6,8 @@ from typing import TYPE_CHECKING
 
 from botocore.exceptions import ClientError
 
-from domain.capture import DeadLetter
-from ports.capture import DeadLetterLedger
-from ports.clock import Clock
+from application.capture.ports.clock import Clock
+from domain.capture.dead_letter import DeadLetter, DeadLetterStore
 
 from .error_handling import raise_unless_conditional_failure
 from .queries.dead_letters import (
@@ -21,7 +20,7 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 
-class DynamoDBDeadLetterLedger(DeadLetterLedger):
+class DynamoDBDeadLetterLedger(DeadLetterStore):
     """Durable owner accounting for messages routed to a dead-letter queue."""
 
     def __init__(

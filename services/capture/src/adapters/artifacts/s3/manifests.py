@@ -5,7 +5,7 @@ import hashlib
 from typing import TYPE_CHECKING
 
 from domain.capture import ArtifactReference, manifest_key
-from ports.artifacts import ManifestArtifacts
+from domain.capture.manifest import ManifestArtifactsStore
 from topology.buckets import ARCHIVE_MANIFESTS_BUCKET
 
 from .common import read_object
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from mypy_boto3_s3.client import S3Client
 
 
-class S3ManifestArtifacts(ManifestArtifacts):
+class S3ManifestArtifacts(ManifestArtifactsStore):
     def __init__(self, client: S3Client) -> None:
         self.client = client
 

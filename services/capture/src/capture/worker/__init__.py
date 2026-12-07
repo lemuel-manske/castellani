@@ -1,20 +1,18 @@
 from crawler.results import CaptureLimits
 
-from ports.artifacts import AttemptStore
-from ports.capture import (
-    CaptureAllocator,
-    HostRateLimiter,
-    TaskRepository,
-)
+from application.capture.ports.runtime import HostRateLimiter
+from domain.capture.allocation import CaptureAllocatorStore
+from domain.capture.capture import CaptureAttemptStore
+from domain.capture.task import TaskStore
 
 from .runner import ConcreteCaptureWorker
 
 
 def new_worker(
-    task_repository: TaskRepository,
-    capture_allocator: CaptureAllocator,
+    task_repository: TaskStore,
+    capture_allocator: CaptureAllocatorStore,
     host_rate_limiter: HostRateLimiter,
-    artifacts: AttemptStore,
+    artifacts: CaptureAttemptStore,
     limits: CaptureLimits,
 ) -> ConcreteCaptureWorker:
     return ConcreteCaptureWorker(

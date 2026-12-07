@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING, Any
 
 from botocore.exceptions import ClientError
 
+from application.capture.ports.clock import Clock
 from domain.capture import (
     OutboxLeaseLostError,
     OutboxMessage,
 )
-from ports.capture import OutboxRepository
-from ports.clock import Clock
+from domain.capture.outbox import OutboxStore
 
 from .error_handling import is_conditional_failure
 from .queries.outbox import (
@@ -34,7 +34,7 @@ OUTBOX_CLAIMED = "CLAIMED"
 OUTBOX_PUBLISHED = "PUBLISHED"
 
 
-class DynamoDBOutbox(OutboxRepository):
+class DynamoDBOutbox(OutboxStore):
     """Claims due outbox records and records their publication outcome."""
 
     def __init__(

@@ -61,7 +61,7 @@ class CaptureRuntime:
 
             page_supervisor = ConsumerSupervisor(
                 name="capture-rabbitmq-consumer",
-                consume_=self.page_processor.run,
+                processor=self.page_processor,
             )
             self.consumer_supervisors.append(page_supervisor)
 
@@ -79,7 +79,7 @@ class CaptureRuntime:
 
             start_supervisor = ConsumerSupervisor(
                 name="capture-start-crawl-consumer",
-                consume_=self.start_processor.run,
+                processor=self.start_processor,
             )
             self.consumer_supervisors.append(start_supervisor)
 
@@ -97,7 +97,7 @@ class CaptureRuntime:
 
             decisions_supervisor = ConsumerSupervisor(
                 name="capture-archive-decisions",
-                consume_=self.decision_processor.run,
+                processor=self.decision_processor,
             )
             self.consumer_supervisors.append(decisions_supervisor)
 

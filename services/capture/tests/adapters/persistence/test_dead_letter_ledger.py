@@ -6,14 +6,17 @@ from adapters.persistence.dynamodb.dead_letters import DynamoDBDeadLetterLedger
 from application.capture.dead_letters import DeadLetterAccounting
 from contracts.messages import CAPTURE_PAGE_EVENT
 from domain.capture import (
+    URL,
+    StartCrawl,
+)
+from domain.capture.crawl import CrawlStarterStore
+from domain.capture.dead_letter import (
     DEAD_LETTER_RECONCILED,
     REASON_INVALID_MESSAGE,
     REASON_RETRIES_EXHAUSTED,
     DeadLetter,
-    StartCrawl,
-    identify_url,
 )
-from ports.capture import CrawlStarter, TaskRepository
+from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
 
@@ -53,8 +56,8 @@ async def test_resolved_dead_letter_records_reconciliation(
 
 async def test_dead_lettered_page_task_is_closed(
     dead_letter_ledger: DynamoDBDeadLetterLedger,
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     await crawl_starter(
         StartCrawl(
@@ -65,7 +68,7 @@ async def test_dead_lettered_page_task_is_closed(
         )
     )
 
-    identity = identify_url("https://example.org/")
+    identity = URL.of("https://example.org/")
 
     accounting = DeadLetterAccounting(
         ledger=dead_letter_ledger,
@@ -87,8 +90,8 @@ async def test_dead_lettered_page_task_is_closed(
 
 async def test_repeated_dead_letter_keeps_page_task_failed(
     dead_letter_ledger: DynamoDBDeadLetterLedger,
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     await crawl_starter(
         StartCrawl(
@@ -99,7 +102,7 @@ async def test_repeated_dead_letter_keeps_page_task_failed(
         )
     )
 
-    identity = identify_url("https://example.org/")
+    identity = URL.of("https://example.org/")
 
     accounting = DeadLetterAccounting(
         ledger=dead_letter_ledger,

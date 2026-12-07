@@ -7,8 +7,8 @@ from urllib.parse import urlsplit
 
 from botocore.exceptions import ClientError
 
-from ports.capture import HostRateLimiter
-from ports.clock import Clock, Sleeper
+from application.capture.ports.clock import Clock, Sleeper
+from application.capture.ports.runtime import HostRateLimiter
 
 from .error_handling import raise_unless_conditional_failure
 from .queries.host_limits import read_host_limit, reserve_host_slot

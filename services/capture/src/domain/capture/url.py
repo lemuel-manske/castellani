@@ -7,6 +7,8 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from crawler import is_valid_url
 from crawler.fn import SCHEME_TO_PORT
 
+from ..roles import ValueObject
+
 URL_IDENTITY_VERSION = 1
 
 UNRESERVED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
@@ -14,12 +16,12 @@ UNRESERVED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123
 SAFE_PATH = "/:@!$&'()*+,;=-._~"
 
 
-class InvalidURLIdentity(ValueError):
+class InvalidURL(ValueError):
     """Raised when a URL cannot be used as a crawl navigation identity."""
 
 
 @dataclass(frozen=True)
-class URLIdentity:
+class URL(ValueObject):
     """Versioned identities for fetching and navigating to one discovered URL."""
 
     discovery_url: str
@@ -27,66 +29,56 @@ class URLIdentity:
     navigation_url: str
     url_key: str
 
+    def origin(self) -> str:
+        parsed = urlsplit(self.fetch_url)
 
-def identify_url(url: str) -> URLIdentity:
-    if not url:
-        raise InvalidURLIdentity("url must not be empty")
+        return f"{parsed.scheme}://{parsed.netloc}"
 
-    if not is_valid_url(url):
-        raise InvalidURLIdentity("url must be a valid absolute HTTP(S) URL without credentials")
+    @classmethod
+    def of(cls, raw_url: str) -> "URL":
+        if not raw_url:
+            raise InvalidURL("url must not be empty")
 
-    parsed = urlsplit(url)
+        if not is_valid_url(raw_url):
+            raise InvalidURL("url must be a valid absolute HTTP(S) URL without credentials")
 
-    assert parsed.hostname
-    assert parsed.scheme
+        parsed = urlsplit(raw_url)
 
-    if parsed.port == 0:
-        raise InvalidURLIdentity("url port must be between 1 and 65535")
+        assert parsed.hostname
+        assert parsed.scheme
 
-    hostname = normalize_hostname(parsed.hostname)
+        if parsed.port == 0:
+            raise InvalidURL("url port must be between 1 and 65535")
 
-    default_port = SCHEME_TO_PORT[parsed.scheme]
+        hostname = normalize_hostname(parsed.hostname)
+        default_port = SCHEME_TO_PORT[parsed.scheme]
+        authority = f"[{hostname}]" if ":" in hostname else hostname
 
-    authority = f"[{hostname}]" if ":" in hostname else hostname
+        if parsed.port is not None and parsed.port != default_port:
+            authority = f"{authority}:{parsed.port}"
 
-    if parsed.port is not None and parsed.port != default_port:
-        authority = f"{authority}:{parsed.port}"
+        path = normalize_component(parsed.path or "/", safe=SAFE_PATH)
+        path = remove_dot_segments(path)
 
-    path = normalize_component(parsed.path or "/", safe=SAFE_PATH)
-    path = remove_dot_segments(path)
+        if not path:
+            path = "/"
 
-    if not path:
-        path = "/"
+        query = normalize_component(parsed.query, safe=SAFE_PATH)
+        fetch_url = urlunsplit((parsed.scheme, authority, path, query, ""))
+        fragment = normalize_component(parsed.fragment, safe=SAFE_PATH)
+        navigation_fragment = (
+            fragment if fragment.startswith("/") or fragment.startswith("!/") else ""
+        )
+        navigation_url = f"{fetch_url}#{navigation_fragment}" if navigation_fragment else fetch_url
+        identity = f"url-v{URL_IDENTITY_VERSION}:{navigation_url}"
+        digest = sha256(identity.encode("utf-8")).hexdigest()
 
-    query = normalize_component(parsed.query, safe=SAFE_PATH)
-
-    fetch_url = urlunsplit((parsed.scheme, authority, path, query, ""))
-
-    fragment = normalize_component(parsed.fragment, safe=SAFE_PATH)
-
-    navigation_fragment = fragment if fragment.startswith("/") or fragment.startswith("!/") else ""
-    navigation_url = f"{fetch_url}#{navigation_fragment}" if navigation_fragment else fetch_url
-
-    identity = f"url-v{URL_IDENTITY_VERSION}:{navigation_url}"
-
-    digest = sha256(identity.encode("utf-8")).hexdigest()
-
-    return URLIdentity(
-        discovery_url=url,
-        fetch_url=fetch_url,
-        navigation_url=navigation_url,
-        url_key=f"v{URL_IDENTITY_VERSION}-{digest}",
-    )
-
-
-def origin_of_identity(identity: URLIdentity) -> str:
-    parsed = urlsplit(identity.fetch_url)
-
-    return f"{parsed.scheme}://{parsed.netloc}"
-
-
-def origin_of(url: str) -> str:
-    return origin_of_identity(identify_url(url))
+        return cls(
+            discovery_url=raw_url,
+            fetch_url=fetch_url,
+            navigation_url=navigation_url,
+            url_key=f"v{URL_IDENTITY_VERSION}-{digest}",
+        )
 
 
 def normalize_hostname(hostname: str) -> str:
@@ -96,7 +88,7 @@ def normalize_hostname(hostname: str) -> str:
         try:
             return hostname.encode("idna").decode("ascii").lower()
         except UnicodeError as error:
-            raise InvalidURLIdentity("url hostname must be valid IDNA") from error
+            raise InvalidURL("url hostname must be valid IDNA") from error
 
     return address.compressed.lower()
 
@@ -158,10 +150,7 @@ def remove_last_segment(path: str) -> str:
 
 
 __all__ = [
-    "InvalidURLIdentity",
-    "URLIdentity",
+    "InvalidURL",
+    "URL",
     "URL_IDENTITY_VERSION",
-    "identify_url",
-    "origin_of",
-    "origin_of_identity",
 ]

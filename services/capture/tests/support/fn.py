@@ -1,9 +1,9 @@
 from domain.capture import OutboxMessage
-from ports.capture import OutboxRepository
+from domain.capture.outbox import OutboxStore
 
 
 async def claim_outbox_message(
-    outbox_repository: OutboxRepository,
+    outbox_repository: OutboxStore,
     message_type: str,
 ) -> OutboxMessage:
     while True:

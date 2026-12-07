@@ -9,6 +9,8 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
+from application.capture.ports.clock import Clock
+from application.capture.ports.runtime import CrawlFinalizer
 from domain.capture import (
     ADMISSION_CLOSED,
     ADMISSION_OPEN,
@@ -16,25 +18,23 @@ from domain.capture import (
     TASK_COMPLETED,
     TASK_FAILED,
     TASK_PENDING,
+    URL,
     CaptureOutcome,
     CaptureRunMissing,
+    ClaimedTask,
     CrawlScope,
     DiscoveredPage,
     InvalidTaskClaimRenewal,
     OutOfScopeRedirect,
     PageTask,
-    TaskClaim,
     TaskClaimLostError,
     capture_page_message_id,
-    identify_discovered_pages,
-    identify_url,
     is_supported_normalizer_version,
     new_attempt_id,
     page_captured_message_id,
     release_page_message_id,
 )
-from ports.capture import CrawlFinalizer, TaskRepository
-from ports.clock import Clock
+from domain.capture.task import TaskStore
 
 from .error_handling import ConditionalWriteRejected, raise_unless_canceled_or_conditional
 from .queries.task import (
@@ -78,7 +78,7 @@ def scoped_links(discovered_urls: tuple[str, ...], scope: CrawlScope) -> tuple[s
             continue
 
         try:
-            identify_url(url)
+            URL.of(url)
         except ValueError:
             continue
 
@@ -87,7 +87,7 @@ def scoped_links(discovered_urls: tuple[str, ...], scope: CrawlScope) -> tuple[s
     return tuple(dict.fromkeys(links))
 
 
-class DynamoDBTaskRepository(TaskRepository):
+class DynamoDBTaskRepository(TaskStore):
     """Acquires and renews fenced page-task claims against the Capture frontier."""
 
     def __init__(
@@ -104,7 +104,7 @@ class DynamoDBTaskRepository(TaskRepository):
         self.clock = clock
         self.finalize = finalize
 
-    async def claim(self, archive_id: str, url_key: str) -> TaskClaim | None:
+    async def claim(self, archive_id: str, url_key: str) -> ClaimedTask | None:
         def do_claim():
             now = self.clock()
             lease_until = now + self.lease_duration
@@ -137,7 +137,7 @@ class DynamoDBTaskRepository(TaskRepository):
 
         return await asyncio.to_thread(do_claim)
 
-    async def renew(self, claim: TaskClaim) -> TaskClaim:
+    async def renew(self, claim: ClaimedTask) -> ClaimedTask:
         def do_renew():
             now = self.clock()
             lease_until = now + self.lease_duration
@@ -253,7 +253,7 @@ class DynamoDBTaskRepository(TaskRepository):
         if closed and self.finalize is not None:
             await self.finalize(outcome.archive_id)
 
-    async def fail(self, claim: TaskClaim, reason_code: str, message: str) -> None:
+    async def fail(self, claim: ClaimedTask, reason_code: str, message: str) -> None:
         def do_fail() -> bool:
             for attempt in range(EXPONENTIAL_BACKOFF_ATTEMPTS):
                 now = self.clock()
@@ -376,7 +376,7 @@ class DynamoDBTaskRepository(TaskRepository):
 
     async def admit_discovered(
         self,
-        claim: TaskClaim,
+        claim: ClaimedTask,
         discovered_urls: tuple[str, ...],
         final_url: str | None = None,
         redirect_chain: tuple[str, ...] = (),
@@ -415,7 +415,7 @@ class DynamoDBTaskRepository(TaskRepository):
                 max_depth = run.max_depth
                 maximum = run.max_pages
                 admitted = run.admitted_pages
-                discovered = identify_discovered_pages(parent, discovered_urls, scope, max_depth)
+                discovered = parent.discover(discovered_urls, scope, max_depth)
                 links = scoped_links(discovered_urls, scope)
 
                 plan, message_ids = self._discovery_plan(
@@ -470,7 +470,7 @@ class DynamoDBTaskRepository(TaskRepository):
 
         await asyncio.to_thread(do_admit_discovered)
 
-    async def release(self, claim: TaskClaim) -> None:
+    async def release(self, claim: ClaimedTask) -> None:
         def do_release():
             now = self.clock()
 
@@ -570,7 +570,7 @@ class DynamoDBTaskRepository(TaskRepository):
                     continue
 
                 try:
-                    identity = identify_url(link)
+                    identity = URL.of(link)
                 except ValueError:
                     continue
 
@@ -586,7 +586,7 @@ class DynamoDBTaskRepository(TaskRepository):
 
         return plan, message_ids
 
-    def _parent_claim_is_owned(self, claim: TaskClaim, now: float) -> bool:
+    def _parent_claim_is_owned(self, claim: ClaimedTask, now: float) -> bool:
         item = read_frontier(self.client, claim.task.archive_id, claim.task.url_key)
 
         return (

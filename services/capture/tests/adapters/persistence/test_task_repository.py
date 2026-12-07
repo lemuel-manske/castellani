@@ -10,19 +10,20 @@ from support.fn import claim_outbox_message
 from application.capture.archive_retrieval import ArchiveRetrieval
 from contracts.messages import CAPTURE_PAGE_EVENT, PAGE_CAPTURED_EVENT
 from domain.capture import (
+    URL,
     ArchivePage,
     ArtifactReference,
     CaptureOutcome,
+    ClaimedTask,
     OutOfScopeRedirect,
     PageCapture,
     PageTask,
     StartCrawl,
-    TaskClaim,
     TaskClaimLostError,
-    URLIdentity,
-    identify_url,
 )
-from ports.capture import CrawlStarter, OutboxRepository, TaskRepository
+from domain.capture.crawl import CrawlStarterStore
+from domain.capture.outbox import OutboxStore
+from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
 
@@ -35,11 +36,11 @@ WARC_ARTIFACT = ArtifactReference(
 
 
 async def test_claim_returns_the_seeded_page_task(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -52,7 +53,7 @@ async def test_claim_returns_the_seeded_page_task(
 
     claim = await task_repository.claim("archive-1", identity.url_key)
 
-    assert claim == TaskClaim(
+    assert claim == ClaimedTask(
         task=PageTask(
             archive_id="archive-1",
             url_key=identity.url_key,
@@ -66,8 +67,8 @@ async def test_claim_returns_the_seeded_page_task(
 
 
 async def test_claim_returns_none_for_an_unknown_page(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     await crawl_starter(
         StartCrawl(
@@ -82,12 +83,12 @@ async def test_claim_returns_none_for_an_unknown_page(
 
 
 async def test_renew_extends_the_lease_without_changing_ownership(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     clock: SimpleClock,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -110,11 +111,11 @@ async def test_renew_extends_the_lease_without_changing_ownership(
 
 
 async def test_renew_rejects_a_released_claim(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -136,11 +137,11 @@ async def test_renew_rejects_a_released_claim(
 
 
 async def test_release_requeues_the_task_for_a_new_attempt(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -163,12 +164,12 @@ async def test_release_requeues_the_task_for_a_new_attempt(
 
 
 async def test_complete_emits_page_captured(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    outbox_repository: OutboxRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
+    outbox_repository: OutboxStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -214,12 +215,12 @@ async def test_complete_emits_page_captured(
 
 
 async def test_complete_persists_a_partial_capture_outcome(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     archive_retrieval: ArchiveRetrieval,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
     missing = "https://example.org/missing.css"
 
     await crawl_starter(
@@ -252,12 +253,12 @@ async def test_complete_persists_a_partial_capture_outcome(
 
 
 async def test_complete_persists_an_unsupported_content_outcome(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     archive_retrieval: ArchiveRetrieval,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -288,11 +289,11 @@ async def test_complete_persists_an_unsupported_content_outcome(
 
 
 async def test_complete_admits_discovered_pages(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -310,10 +311,10 @@ async def test_complete_admits_discovered_pages(
 
     await task_repository.admit_discovered(claim, (discovered_url,))
 
-    identity = identify_url(discovered_url)
+    identity = URL.of(discovered_url)
     discovered = await task_repository.claim("archive-1", identity.url_key)
 
-    assert discovered == TaskClaim(
+    assert discovered == ClaimedTask(
         task=PageTask(
             archive_id="archive-1",
             url_key=identity.url_key,
@@ -327,11 +328,11 @@ async def test_complete_admits_discovered_pages(
 
 
 async def test_complete_rejects_a_stale_claim(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -353,11 +354,11 @@ async def test_complete_rejects_a_stale_claim(
 
 
 async def test_fail_marks_the_task_as_failed(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -378,12 +379,12 @@ async def test_fail_marks_the_task_as_failed(
 
 
 async def test_fail_persists_a_capture_failed_outcome(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
     archive_retrieval: ArchiveRetrieval,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -413,11 +414,11 @@ async def test_fail_persists_a_capture_failed_outcome(
 
 
 async def test_fail_rejects_a_stale_claim(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -439,11 +440,11 @@ async def test_fail_rejects_a_stale_claim(
 
 
 async def test_admit_discovered_respects_the_page_limit(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -466,19 +467,19 @@ async def test_admit_discovered_respects_the_page_limit(
         ),
     )
 
-    second = identify_url("https://example.org/second")
-    third = identify_url("https://example.org/third")
+    second = URL.of("https://example.org/second")
+    third = URL.of("https://example.org/third")
 
     assert await task_repository.claim("archive-1", second.url_key) is not None
     assert await task_repository.claim("archive-1", third.url_key) is None
 
 
 async def test_admit_discovered_ignores_out_of_scope_pages(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -503,9 +504,9 @@ async def test_admit_discovered_ignores_out_of_scope_pages(
         ),
     )
 
-    allowed = identify_url("https://example.org/allowed")
-    configured = identify_url("https://other.example/allowed")
-    blocked = identify_url("https://elsewhere.test/blocked")
+    allowed = URL.of("https://example.org/allowed")
+    configured = URL.of("https://other.example/allowed")
+    blocked = URL.of("https://elsewhere.test/blocked")
 
     assert await task_repository.claim("archive-1", allowed.url_key) is not None
     assert await task_repository.claim("archive-1", configured.url_key) is not None
@@ -513,11 +514,11 @@ async def test_admit_discovered_ignores_out_of_scope_pages(
 
 
 async def test_admit_discovered_respects_the_maximum_depth(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -534,17 +535,17 @@ async def test_admit_discovered_respects_the_maximum_depth(
 
     await task_repository.admit_discovered(claim, ("https://example.org/child",))
 
-    child = identify_url("https://example.org/child")
+    child = URL.of("https://example.org/child")
 
     assert await task_repository.claim("archive-1", child.url_key) is None
 
 
 async def test_admit_discovered_rejects_an_out_of_scope_redirect(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -569,11 +570,11 @@ async def test_admit_discovered_rejects_an_out_of_scope_redirect(
 
 
 async def test_admit_discovered_rejects_a_stale_parent_claim(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
 ) -> None:
     seed_url = "https://example.org/"
-    identity = identify_url(seed_url)
+    identity = URL.of(seed_url)
 
     await crawl_starter(
         StartCrawl(
@@ -595,9 +596,9 @@ async def test_admit_discovered_rejects_a_stale_parent_claim(
 
 
 async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
-    crawl_starter: CrawlStarter,
-    task_repository: TaskRepository,
-    outbox_repository: OutboxRepository,
+    crawl_starter: CrawlStarterStore,
+    task_repository: TaskStore,
+    outbox_repository: OutboxStore,
     archive_retrieval: ArchiveRetrieval,
 ) -> None:
     seed_url = "https://example.org/"
@@ -605,11 +606,11 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
     b_url = "https://example.org/b"
     c_url = "https://example.org/c"
     d_url = "https://example.org/d"
-    seed = identify_url(seed_url)
-    a = identify_url(a_url)
-    b = identify_url(b_url)
-    c = identify_url(c_url)
-    d = identify_url(d_url)
+    seed = URL.of(seed_url)
+    a = URL.of(a_url)
+    b = URL.of(b_url)
+    c = URL.of(c_url)
+    d = URL.of(d_url)
 
     await crawl_starter(
         StartCrawl(
@@ -695,10 +696,10 @@ class DepthCorrectionState:
 
 async def depth_correction_state(
     archive_id: str,
-    b: URLIdentity,
-    c: URLIdentity,
-    d: URLIdentity,
-    outbox_repository: OutboxRepository,
+    b: URL,
+    c: URL,
+    d: URL,
+    outbox_repository: OutboxStore,
     archive_retrieval: ArchiveRetrieval,
 ) -> DepthCorrectionState:
     pages = await archive_retrieval.list_pages(archive_id, 10, None)
@@ -717,7 +718,7 @@ async def depth_correction_state(
     )
 
 
-async def capture_page_keys(outbox_repository: OutboxRepository) -> tuple[str, ...]:
+async def capture_page_keys(outbox_repository: OutboxStore) -> tuple[str, ...]:
     keys: list[str] = []
 
     while True:
@@ -734,7 +735,7 @@ async def capture_page_keys(outbox_repository: OutboxRepository) -> tuple[str, .
         await outbox_repository.confirm(message)
 
 
-async def drain_outbox(outbox_repository: OutboxRepository) -> None:
+async def drain_outbox(outbox_repository: OutboxStore) -> None:
     while True:
         message = await outbox_repository.claim(60.0)
 
@@ -745,7 +746,7 @@ async def drain_outbox(outbox_repository: OutboxRepository) -> None:
 
 
 def outcome_for(
-    claim: TaskClaim,
+    claim: ClaimedTask,
     *,
     snapshot_id: str = "snapshot-1",
     discovered_urls: tuple[str, ...] = (),

@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from domain.capture import ArtifactReference, TaskClaim
-from ports.artifacts import AttemptStore
+from domain.capture import ArtifactReference, ClaimedTask
+from domain.capture.capture import CaptureAttemptStore
 from topology.buckets import ARCHIVE_ARTIFACTS_BUCKET
 
 from .common import file_digest
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 DEFAULT_STAGING_ROOT = Path("/tmp/castellani/capture")
 
 
-class S3AttemptStore(AttemptStore):
+class S3AttemptStore(CaptureAttemptStore):
     """Uploads attempt-scoped WARC artifacts to private, immutable S3 keys."""
 
     def __init__(
@@ -31,7 +31,7 @@ class S3AttemptStore(AttemptStore):
 
         self.staging_root = staging_root
 
-    async def new_attempt(self, claim: TaskClaim) -> Path:
+    async def new_attempt(self, claim: ClaimedTask) -> Path:
         directory = self.staging_root / quote(claim.attempt_id, safe="")
 
         await asyncio.to_thread(directory.mkdir, parents=True, exist_ok=True)
@@ -40,7 +40,7 @@ class S3AttemptStore(AttemptStore):
 
     async def persist_attempt(
         self,
-        claim: TaskClaim,
+        claim: ClaimedTask,
         directory: Path,
         snapshot_id: str,
         warc_files: tuple[Path, ...],
@@ -104,12 +104,12 @@ class S3AttemptStore(AttemptStore):
 
         return await asyncio.to_thread(upload_artifacts)
 
-    async def discard_attempt(self, claim: TaskClaim, directory: Path) -> None:
+    async def discard_attempt(self, claim: ClaimedTask, directory: Path) -> None:
         del claim
 
         await asyncio.to_thread(shutil.rmtree, directory, True)
 
-    async def commit_attempt(self, claim: TaskClaim, directory: Path) -> None:
+    async def commit_attempt(self, claim: ClaimedTask, directory: Path) -> None:
         del claim
 
         await asyncio.to_thread(shutil.rmtree, directory, True)
