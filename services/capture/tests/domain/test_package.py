@@ -159,6 +159,61 @@ def test_publication_cannot_replace_an_already_published_digest(prepared: Packag
     assert prepared.state is previous
 
 
+def test_published_package_recognizes_an_equivalent_version(prepared: Package) -> None:
+    published = prepared.publish(
+        package_digest="package-digest",
+        decision_version=1,
+        correlation_id="archive-1",
+        occurred_at=DECIDED_AT,
+    )
+
+    assert (
+        published.revise(
+            package_digest="package-digest",
+            decision_version=1,
+            correlation_id="archive-1",
+            occurred_at=DECIDED_AT,
+        )
+        is published
+    )
+
+
+def test_publication_revision_preserves_identity_and_updates_version(prepared: Package) -> None:
+    published = prepared.publish(
+        package_digest="package-digest",
+        decision_version=1,
+        correlation_id="archive-1",
+        occurred_at=DECIDED_AT,
+    )
+
+    assert published.revise(
+        package_digest="package-digest",
+        decision_version=2,
+        correlation_id="archive-1",
+        occurred_at=DECIDED_AT,
+    ) == replace(published, decision_version=2)
+
+
+@pytest.mark.parametrize(("digest", "version"), (("different-digest", 2), ("package-digest", 0)))
+def test_publication_revision_rejects_conflicts(
+    prepared: Package, digest: str, version: int
+) -> None:
+    published = prepared.publish(
+        package_digest="package-digest",
+        decision_version=1,
+        correlation_id="archive-1",
+        occurred_at=DECIDED_AT,
+    )
+
+    with pytest.raises(InvalidArchiveDecision):
+        published.revise(
+            package_digest=digest,
+            decision_version=version,
+            correlation_id="archive-1",
+            occurred_at=DECIDED_AT,
+        )
+
+
 @pytest.mark.parametrize("phase", ("unprepared", "pending", "prepared"))
 def test_compensation_can_begin_before_publication(pending: PendingPackage, phase: str) -> None:
     package = Package("archive-1") if phase == "unprepared" else Package.restore(pending)

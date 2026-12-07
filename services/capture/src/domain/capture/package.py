@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
@@ -146,6 +146,30 @@ class PublishedPackage(PackageState):
     decision_version: int
     package_digest: str
     occurred_at: str
+
+    def revise(
+        self,
+        *,
+        package_digest: str,
+        decision_version: int,
+        correlation_id: str,
+        occurred_at: str,
+    ) -> PublishedPackage:
+        if package_digest != self.package_digest:
+            raise InvalidArchiveDecision("publication conflicts with the published package")
+
+        if decision_version < self.decision_version:
+            raise InvalidArchiveDecision("publication decision version cannot decrease")
+
+        if decision_version == self.decision_version:
+            return self
+
+        return replace(
+            self,
+            correlation_id=correlation_id,
+            decision_version=decision_version,
+            occurred_at=occurred_at,
+        )
 
     def compensate(
         self,

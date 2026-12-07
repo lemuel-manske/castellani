@@ -174,25 +174,20 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationStore):
             message_id = archive_published_message_id(archive_id, decision_version)
             current = read_run(self.client, archive_id)
             package = self._load_package(current, archive_id)
-            previous = package.state
             if isinstance(package.state, PublishedPackage):
                 previous = package.state
-                if (
-                    package_digest != previous.package_digest
-                    or decision_version < previous.decision_version
-                ):
-                    raise InvalidArchiveDecision("publication conflicts with the published package")
-                if decision_version == previous.decision_version:
+                transition = previous.revise(
+                    package_digest=package_digest,
+                    decision_version=decision_version,
+                    correlation_id=correlation_id,
+                    occurred_at=occurred_at,
+                )
+
+                if transition is previous:
                     outbox = read_outbox(self.client, message_id)
                     if outbox is not None and is_published_message(outbox, previous):
                         return
                     raise InvalidArchiveDecision("published package has no matching outbox event")
-                transition = replace(
-                    previous,
-                    correlation_id=correlation_id,
-                    decision_version=decision_version,
-                    occurred_at=occurred_at,
-                )
             else:
                 transition = package.publish(
                     package_digest=package_digest,
