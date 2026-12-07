@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
 	"net/url"
 	"time"
 
 	"github.com/lemuel-manske/castellani/libs/httpx"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 const (
@@ -41,7 +43,7 @@ func NewClient(origin url.URL, httpTimeout time.Duration) *Client {
 		http: &http.Client{
 			Timeout:       httpTimeout,
 			CheckRedirect: noRedirect,
-			Transport:     transport,
+			Transport:     otelhttp.NewTransport(transport),
 		},
 	}
 }

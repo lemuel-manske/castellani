@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
 	"net/url"
 	"strconv"
 	"time"
 
 	"github.com/lemuel-manske/castellani/libs/httpx"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 const maxJSONBytes = 1 << 20
@@ -28,12 +30,12 @@ func NewClient(origin url.URL, timeout time.Duration) *Client {
 		http: &http.Client{
 			Timeout:       timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-			Transport: &http.Transport{
+			Transport: otelhttp.NewTransport(&http.Transport{
 				Proxy:                 http.ProxyFromEnvironment,
 				ResponseHeaderTimeout: timeout,
 				IdleConnTimeout:       90 * time.Second,
 				MaxIdleConnsPerHost:   16,
-			},
+			}),
 		},
 	}
 }

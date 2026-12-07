@@ -112,12 +112,12 @@ func NewGatewayServer(cfg Config, logger *slog.Logger) *GatewayServer {
 	}
 
 	gateway.http = &http.Server{
-		Handler: api.NewRouter(
+		Handler: traceHTTP(api.NewRouter(
 			gateway.ready.Load,
 			app,
 			logger,
 			origins,
-		),
+		)),
 		ReadHeaderTimeout: serverReadHeaderTimeout,
 		ReadTimeout:       serverReadTimeout,
 		IdleTimeout:       serverIdleTimeout,

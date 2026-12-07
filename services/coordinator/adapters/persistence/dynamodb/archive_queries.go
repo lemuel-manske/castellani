@@ -2,6 +2,7 @@ package dynamodb
 
 import (
 	"context"
+
 	"errors"
 	"fmt"
 	"sort"
@@ -15,6 +16,7 @@ import (
 	"github.com/lemuel-manske/castellani/services/coordinator/contracts"
 	"github.com/lemuel-manske/castellani/services/coordinator/domain"
 	"github.com/lemuel-manske/castellani/services/coordinator/topology"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 const idempotencyRetention = 48 * time.Hour
@@ -212,6 +214,7 @@ func commitAdmission(
 			},
 		},
 		outboxPut(
+			ctx,
 			input.MessageID,
 			contracts.StartCrawlType,
 			input.Envelope,
@@ -336,6 +339,7 @@ func commitEvent(
 		}
 
 		transaction = append(transaction, outboxPut(
+			ctx,
 			messageID,
 			effect.Type,
 			envelope,
@@ -487,6 +491,7 @@ func commitRecovery(
 	_, err := client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{
 		TransactItems: []types.TransactWriteItem{
 			outboxPut(
+				ctx,
 				input.MessageID,
 				input.Effect.Type,
 				input.Envelope,
@@ -540,11 +545,14 @@ func commitRecovery(
 }
 
 func outboxPut(
+	ctx context.Context,
 	messageID, messageType string,
 	envelope []byte,
 	now time.Time,
 ) types.TransactWriteItem {
-	return types.TransactWriteItem{
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	item := types.TransactWriteItem{
 		Put: &types.Put{
 			TableName:           aws.String(topology.OutboxTable),
 			ConditionExpression: aws.String("attribute_not_exists(messageId)"),
@@ -570,4 +578,14 @@ func outboxPut(
 			},
 		},
 	}
+	for _, key := range []string{"traceparent", "tracestate"} {
+		if value := carrier.Get(key); value != "" {
+			item.Put.Item[key] = &types.AttributeValueMemberS{
+				Value: value,
+			}
+		}
+	}
+
+	return item
+
 }

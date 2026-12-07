@@ -22,4 +22,4 @@ USER node
 
 EXPOSE 8082
 
-CMD ["node", "dist/main.js"]
+CMD ["node", "--import", "@opentelemetry/auto-instrumentations-node/register", "--experimental-loader", "@opentelemetry/instrumentation/hook.mjs", "dist/main.js"]

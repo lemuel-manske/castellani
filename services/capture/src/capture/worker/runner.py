@@ -5,6 +5,7 @@ from pathlib import Path
 
 from crawler import CaptureLimits, capture_page
 from crawler.results import AuthRejected
+from opentelemetry import trace
 
 from domain.capture import (
     DEFAULT_AUTH_GENERATION,
@@ -38,12 +39,19 @@ class CaptureExecutor:
         output_dir: Path,
         auth_context: AuthContext,
     ) -> CaptureArtifact:
-        result = await capture_page(
-            url,
-            output_dir,
-            limits=self.limits,
-            storage_state=auth_context.storage_state,
-        )
+        with trace.get_tracer(__name__).start_as_current_span(
+            "capture.page", record_exception=False, set_status_on_exception=False
+        ) as span:
+            try:
+                result = await capture_page(
+                    url,
+                    output_dir,
+                    limits=self.limits,
+                    storage_state=auth_context.storage_state,
+                )
+            except Exception:
+                span.set_status(trace.StatusCode.ERROR)
+                raise
 
         return CaptureArtifact(
             capture=PageCapture(
