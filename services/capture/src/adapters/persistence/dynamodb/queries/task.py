@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC
 from typing import TYPE_CHECKING, Any
 
 from adapters.serialization import artifact_document
@@ -394,7 +394,7 @@ def admit_discoveries_transaction(
         )
 
     for page in plan.new_pages:
-        url_key = page.identity.url_key
+        url_key = page.identity.cannon_url
 
         items.extend(
             [

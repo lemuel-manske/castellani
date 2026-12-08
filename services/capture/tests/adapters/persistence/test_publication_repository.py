@@ -514,7 +514,7 @@ async def claim_pending_package(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -522,7 +522,7 @@ async def claim_pending_package(
         claim,
         CaptureOutcome(
             archive_id="archive-1",
-            url_key=identity.url_key,
+            url_key=identity.cannon_url,
             attempt_id=claim.ensure_claimed().attempt_id,
             fence=claim.ensure_claimed().fence,
             snapshot_id="snapshot-1",

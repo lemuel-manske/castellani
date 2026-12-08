@@ -81,11 +81,11 @@ async def test_dead_lettered_page_task_is_closed(
             message_type=CAPTURE_PAGE_EVENT,
             reason_code=REASON_RETRIES_EXHAUSTED,
             archive_id="archive-1",
-            resource_id=identity.url_key,
+            resource_id=identity.cannon_url,
         )
     )
 
-    assert await task_repository.claim("archive-1", identity.url_key) is None
+    assert await task_repository.claim("archive-1", identity.cannon_url) is None
 
 
 async def test_repeated_dead_letter_keeps_page_task_failed(
@@ -113,10 +113,10 @@ async def test_repeated_dead_letter_keeps_page_task_failed(
         message_type=CAPTURE_PAGE_EVENT,
         reason_code=REASON_RETRIES_EXHAUSTED,
         archive_id="archive-1",
-        resource_id=identity.url_key,
+        resource_id=identity.cannon_url,
     )
 
     await accounting.account(letter)
     await accounting.account(replace(letter, reason_code=REASON_INVALID_MESSAGE))
 
-    assert await task_repository.claim("archive-1", identity.url_key) is None
+    assert await task_repository.claim("archive-1", identity.cannon_url) is None

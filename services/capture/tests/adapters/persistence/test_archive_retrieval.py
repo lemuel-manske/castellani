@@ -60,7 +60,7 @@ async def test_list_pages_paginates_over_discovered_pages(
     seed_url = "https://example.org/"
     discovered_url = "https://example.org/next"
     await start_archive(crawl_starter)
-    claim = await task_repository.claim("archive-1", URL.of(seed_url).url_key)
+    claim = await task_repository.claim("archive-1", URL.of(seed_url).cannon_url)
 
     assert claim is not None
 
@@ -95,7 +95,7 @@ async def test_read_snapshot_returns_the_completed_snapshot(
 
     await start_archive(crawl_starter)
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -367,7 +367,7 @@ async def publish_archive(
 
     await start_archive(crawl_starter)
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 

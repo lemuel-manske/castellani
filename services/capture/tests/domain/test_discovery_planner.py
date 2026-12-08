@@ -10,7 +10,7 @@ from domain.capture.discovery import DiscoveryPlan, DiscoveryPlanner, DiscoveryS
 def parent() -> PageTask:
     url = URL.of("https://example.org/")
 
-    return PageTask("archive-1", url.url_key, url.navigation_url, 0)
+    return PageTask("archive-1", url.cannon_url, url.navigation_url, 0)
 
 
 def test_admission_respects_remaining_crawl_capacity(parent: PageTask) -> None:
@@ -29,7 +29,9 @@ def test_full_crawl_still_propagates_shorter_paths(parent: PageTask) -> None:
 
     plan = plan_discovery(parent, (child,), (known_child, descendant), admitted=5, maximum=5)
 
-    assert plan == DiscoveryPlan((), {child.identity.url_key: 1, descendant.identity.url_key: 2})
+    assert plan == DiscoveryPlan(
+        (), {child.identity.cannon_url: 1, descendant.identity.cannon_url: 2}
+    )
 
 
 def test_shorter_paths_admit_previously_skipped_descendants(parent: PageTask) -> None:
@@ -39,7 +41,7 @@ def test_shorter_paths_admit_previously_skipped_descendants(parent: PageTask) ->
 
     plan = plan_discovery(parent, (child,), (known_child,))
 
-    assert plan == DiscoveryPlan((descendant,), {child.identity.url_key: 1})
+    assert plan == DiscoveryPlan((descendant,), {child.identity.cannon_url: 1})
 
 
 def test_existing_shortest_paths_do_not_trigger_recapture(parent: PageTask) -> None:
@@ -57,7 +59,7 @@ def test_discovery_excludes_the_parent_and_handles_cycles(parent: PageTask) -> N
 
     plan = plan_discovery(parent, (seed, child), (known_child,))
 
-    assert plan == DiscoveryPlan((), {child.identity.url_key: 1})
+    assert plan == DiscoveryPlan((), {child.identity.cannon_url: 1})
 
 
 def test_propagation_respects_scope_and_depth_limits(parent: PageTask) -> None:
@@ -70,7 +72,7 @@ def test_propagation_respects_scope_and_depth_limits(parent: PageTask) -> None:
 
     plan = plan_discovery(parent, (child,), (known_child,), max_depth=2)
 
-    assert plan == DiscoveryPlan((), {child.identity.url_key: 2})
+    assert plan == DiscoveryPlan((), {child.identity.cannon_url: 2})
 
 
 def test_batch_limits_bound_new_pages_without_exceeding_quota(parent: PageTask) -> None:
@@ -93,7 +95,7 @@ def test_depth_updates_respect_the_storage_batch_budget(parent: PageTask) -> Non
         max_depth_updates=1,
     )
 
-    assert plan == DiscoveryPlan((), {first.identity.url_key: 1})
+    assert plan == DiscoveryPlan((), {first.identity.cannon_url: 1})
 
 
 def test_hash_collisions_are_rejected(parent: PageTask) -> None:
@@ -117,7 +119,7 @@ def test_shorter_paths_update_pages_already_in_a_full_batch(parent: PageTask) ->
         max_depth_updates=1,
     )
 
-    assert plan == DiscoveryPlan((), {child.identity.url_key: 1})
+    assert plan == DiscoveryPlan((), {child.identity.cannon_url: 1})
 
 
 def plan_discovery(
@@ -148,7 +150,7 @@ def plan_discovery(
 
 class KnownPages(DiscoveryStore):
     def __init__(self, pages: tuple[DiscoveredPage, ...]) -> None:
-        self.pages = {page.identity.url_key: page for page in pages}
+        self.pages = {page.identity.cannon_url: page for page in pages}
 
     def find(self, archive_id: str, url_key: str) -> DiscoveredPage | None:
         return self.pages.get(url_key)

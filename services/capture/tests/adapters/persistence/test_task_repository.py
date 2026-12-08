@@ -38,15 +38,15 @@ async def test_unclaimed_failure_cannot_override_a_live_claim(
 
     await crawl_starter(Crawl("archive-1", seed_url, max_depth=1, max_pages=10))
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
     assert claim is not None
 
     with pytest.raises(TaskClaimLostError):
         await task_repository.fail_pending(
-            "archive-1", identity.url_key, "failed", "delivery failed"
+            "archive-1", identity.cannon_url, "failed", "delivery failed"
         )
 
-    assert await task_repository.claim("archive-1", identity.url_key) is None
+    assert await task_repository.claim("archive-1", identity.cannon_url) is None
 
 
 async def test_unclaimed_failure_can_close_an_expired_claim(
@@ -60,12 +60,14 @@ async def test_unclaimed_failure_can_close_an_expired_claim(
 
     await crawl_starter(Crawl("archive-1", seed_url, max_depth=1, max_pages=10))
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
     assert claim is not None
 
     clock.advance(60)
 
-    await task_repository.fail_pending("archive-1", identity.url_key, "failed", "delivery failed")
+    await task_repository.fail_pending(
+        "archive-1", identity.cannon_url, "failed", "delivery failed"
+    )
 
     listing = await archive_retrieval.list_pages("archive-1", 10, None)
     assert listing.items == (
@@ -94,14 +96,14 @@ async def test_claim_returns_the_seeded_page_task(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
     assert claim.ensure_claimed() == ClaimedTask(
         task=PageTask(
             archive_id="archive-1",
-            url_key=identity.url_key,
+            url_key=identity.cannon_url,
             url=identity.navigation_url,
             depth=0,
         ),
@@ -144,7 +146,7 @@ async def test_renew_extends_the_lease_without_changing_ownership(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -171,7 +173,7 @@ async def test_renew_rejects_a_released_claim(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -197,7 +199,7 @@ async def test_release_requeues_the_task_for_a_new_attempt(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -228,7 +230,7 @@ async def test_complete_emits_page_captured(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -280,7 +282,7 @@ async def test_complete_persists_a_partial_capture_outcome(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -317,7 +319,7 @@ async def test_complete_persists_an_unsupported_content_outcome(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -352,7 +354,7 @@ async def test_complete_admits_discovered_pages(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
     discovered_url = "https://example.org/next"
 
     assert claim is not None
@@ -360,13 +362,13 @@ async def test_complete_admits_discovered_pages(
     await task_repository.admit_discovered(claim, (discovered_url,))
 
     identity = URL.of(discovered_url)
-    discovered = await task_repository.claim("archive-1", identity.url_key)
+    discovered = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert discovered is not None
     assert discovered.ensure_claimed() == ClaimedTask(
         task=PageTask(
             archive_id="archive-1",
-            url_key=identity.url_key,
+            url_key=identity.cannon_url,
             url=identity.navigation_url,
             depth=1,
         ),
@@ -392,7 +394,7 @@ async def test_complete_rejects_a_stale_claim(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -418,7 +420,7 @@ async def test_fail_marks_the_task_as_failed(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -444,7 +446,7 @@ async def test_fail_persists_a_capture_failed_outcome(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -478,7 +480,7 @@ async def test_fail_rejects_a_stale_claim(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -504,7 +506,7 @@ async def test_admit_discovered_respects_the_page_limit(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -519,8 +521,8 @@ async def test_admit_discovered_respects_the_page_limit(
     second = URL.of("https://example.org/second")
     third = URL.of("https://example.org/third")
 
-    assert await task_repository.claim("archive-1", second.url_key) is not None
-    assert await task_repository.claim("archive-1", third.url_key) is None
+    assert await task_repository.claim("archive-1", second.cannon_url) is not None
+    assert await task_repository.claim("archive-1", third.cannon_url) is None
 
 
 async def test_admit_discovered_ignores_out_of_scope_pages(
@@ -540,7 +542,7 @@ async def test_admit_discovered_ignores_out_of_scope_pages(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -557,9 +559,9 @@ async def test_admit_discovered_ignores_out_of_scope_pages(
     configured = URL.of("https://other.example/allowed")
     blocked = URL.of("https://elsewhere.test/blocked")
 
-    assert await task_repository.claim("archive-1", allowed.url_key) is not None
-    assert await task_repository.claim("archive-1", configured.url_key) is not None
-    assert await task_repository.claim("archive-1", blocked.url_key) is None
+    assert await task_repository.claim("archive-1", allowed.cannon_url) is not None
+    assert await task_repository.claim("archive-1", configured.cannon_url) is not None
+    assert await task_repository.claim("archive-1", blocked.cannon_url) is None
 
 
 async def test_admit_discovered_respects_the_maximum_depth(
@@ -578,7 +580,7 @@ async def test_admit_discovered_respects_the_maximum_depth(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -586,7 +588,7 @@ async def test_admit_discovered_respects_the_maximum_depth(
 
     child = URL.of("https://example.org/child")
 
-    assert await task_repository.claim("archive-1", child.url_key) is None
+    assert await task_repository.claim("archive-1", child.cannon_url) is None
 
 
 async def test_admit_discovered_rejects_an_out_of_scope_redirect(
@@ -605,7 +607,7 @@ async def test_admit_discovered_rejects_an_out_of_scope_redirect(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -634,7 +636,7 @@ async def test_admit_discovered_rejects_a_stale_parent_claim(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -670,7 +672,7 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
         )
     )
 
-    seed_claim = await task_repository.claim("archive-1", seed.url_key)
+    seed_claim = await task_repository.claim("archive-1", seed.cannon_url)
 
     assert seed_claim is not None
 
@@ -678,7 +680,7 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
     await task_repository.release(seed_claim)
     await drain_outbox(outbox_repository)
 
-    a_claim = await task_repository.claim("archive-1", a.url_key)
+    a_claim = await task_repository.claim("archive-1", a.cannon_url)
 
     assert a_claim is not None
 
@@ -688,7 +690,7 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
     )
     await drain_outbox(outbox_repository)
 
-    b_claim = await task_repository.claim("archive-1", b.url_key)
+    b_claim = await task_repository.claim("archive-1", b.cannon_url)
 
     assert b_claim is not None
 
@@ -698,7 +700,7 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
     )
     await drain_outbox(outbox_repository)
 
-    c_claim = await task_repository.claim("archive-1", c.url_key)
+    c_claim = await task_repository.claim("archive-1", c.cannon_url)
 
     assert c_claim is not None
 
@@ -708,7 +710,7 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
     )
     await drain_outbox(outbox_repository)
 
-    seed_claim = await task_repository.claim("archive-1", seed.url_key)
+    seed_claim = await task_repository.claim("archive-1", seed.cannon_url)
 
     assert seed_claim is not None
 
@@ -729,7 +731,7 @@ async def test_shorter_path_requeues_a_skipped_descendant_without_recapturing(
         d_depth=3,
         b_status="CAPTURED",
         c_status="CAPTURED",
-        capture_page_keys=(d.url_key,),
+        capture_page_keys=(d.cannon_url,),
     )
 
 

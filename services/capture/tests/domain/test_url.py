@@ -17,8 +17,8 @@ def test_identity_preserves_path_case_trailing_slash_and_query_order() -> None:
     trailing_slash = URL.of("https://example.com/Course/?a=1&b=2")
     reordered_query = URL.of("https://example.com/Course?b=2&a=1")
 
-    assert len({course.url_key, lowercase.url_key, trailing_slash.url_key}) == 3
-    assert course.url_key != reordered_query.url_key
+    assert len({course.cannon_url, lowercase.cannon_url, trailing_slash.cannon_url}) == 3
+    assert course.cannon_url != reordered_query.cannon_url
 
 
 def test_identity_ignores_ordinary_fragments() -> None:
@@ -27,7 +27,7 @@ def test_identity_ignores_ordinary_fragments() -> None:
 
     assert first.fetch_url == second.fetch_url
     assert first.navigation_url == second.navigation_url
-    assert first.url_key == second.url_key
+    assert first.cannon_url == second.cannon_url
 
 
 def test_identity_preserves_hash_routes_as_distinct_navigation_targets() -> None:
@@ -38,7 +38,7 @@ def test_identity_preserves_hash_routes_as_distinct_navigation_targets() -> None
     assert settings.fetch_url == dashboard.fetch_url
     assert settings.navigation_url.endswith("#/settings")
     assert dashboard.navigation_url.endswith("#/dashboard")
-    assert settings.url_key != dashboard.url_key
+    assert settings.cannon_url != dashboard.cannon_url
     assert nested.navigation_url.endswith("#!/dashboard")
 
 
@@ -47,7 +47,7 @@ def test_identity_normalizes_unreserved_but_not_reserved_percent_escapes() -> No
     literal = URL.of("https://example.com/a~b%2Fc")
 
     assert escaped.fetch_url == "https://example.com/a~b%2Fc"
-    assert escaped.url_key == literal.url_key
+    assert escaped.cannon_url == literal.cannon_url
 
 
 def test_identity_preserves_repeated_path_slashes() -> None:

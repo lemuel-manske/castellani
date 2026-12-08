@@ -66,7 +66,7 @@ async def test_repository_lists_pending_manifest_archives(
 
     assert await finalization_repository.pending_manifest_archives() == ()
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -105,7 +105,7 @@ async def test_finalizer_publishes_a_manifest_for_a_scoped_crawl(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -133,7 +133,7 @@ async def test_finalizer_publishes_a_failed_seed_manifest(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -176,7 +176,7 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 
@@ -184,7 +184,7 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
         claim,
         CaptureOutcome(
             archive_id="archive-1",
-            url_key=identity.url_key,
+            url_key=identity.cannon_url,
             attempt_id=claim.ensure_claimed().attempt_id,
             fence=claim.ensure_claimed().fence,
             snapshot_id="snapshot-1",
@@ -235,7 +235,7 @@ async def test_repository_reads_every_completed_snapshot_after_closure(
         )
     )
 
-    seed_claim = await task_repository.claim("archive-1", seed_identity.url_key)
+    seed_claim = await task_repository.claim("archive-1", seed_identity.cannon_url)
 
     assert seed_claim is not None
 
@@ -244,7 +244,7 @@ async def test_repository_reads_every_completed_snapshot_after_closure(
         seed_claim, outcome_for(seed_claim, "snapshot-1", datetime(2027, 1, 15, 8, 0, tzinfo=UTC))
     )
 
-    discovered_claim = await task_repository.claim("archive-1", discovered_identity.url_key)
+    discovered_claim = await task_repository.claim("archive-1", discovered_identity.cannon_url)
 
     assert discovered_claim is not None
 

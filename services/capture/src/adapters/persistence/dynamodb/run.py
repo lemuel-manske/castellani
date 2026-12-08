@@ -34,7 +34,7 @@ class DynamoDBCrawlStarter(CrawlStarterStore):
             now = self.clock()
 
             identity = URL.of(crawl.seed_url)
-            message_id = capture_page_message_id(crawl.archive_id, identity.url_key)
+            message_id = capture_page_message_id(crawl.archive_id, identity.cannon_url)
 
             try:
                 seed_run_transaction(self.client, crawl, message_id, now)

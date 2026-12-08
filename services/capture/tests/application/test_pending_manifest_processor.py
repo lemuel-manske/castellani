@@ -40,7 +40,7 @@ async def test_pending_manifest_processor_recovers_a_missed_finalization(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.url_key)
+    claim = await task_repository.claim("archive-1", identity.cannon_url)
 
     assert claim is not None
 

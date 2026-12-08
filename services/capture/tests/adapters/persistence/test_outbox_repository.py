@@ -36,7 +36,7 @@ async def test_claim_returns_the_seeded_capture_page_message(
 
     message = await outbox_repository.claim(60.0)
 
-    message_id = str(uuid5(NAMESPACE_URL, f"capture-page:archive-1:{identity.url_key}"))
+    message_id = str(uuid5(NAMESPACE_URL, f"capture-page:archive-1:{identity.cannon_url}"))
 
     envelope = {
         "messageId": message_id,
@@ -44,7 +44,7 @@ async def test_claim_returns_the_seeded_capture_page_message(
         "type": CAPTURE_PAGE_EVENT,
         "version": 1,
         "occurredAt": "2027-01-15T08:00:00Z",
-        "payload": {"archiveId": "archive-1", "urlKey": identity.url_key},
+        "payload": {"archiveId": "archive-1", "urlKey": identity.cannon_url},
     }
 
     assert message == OutboxMessage(

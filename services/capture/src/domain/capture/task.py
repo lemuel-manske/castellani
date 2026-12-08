@@ -88,7 +88,7 @@ class PageTask(ValueObject):
                 continue
 
             discovered.setdefault(
-                identity.url_key,
+                identity.cannon_url,
                 DiscoveredPage(identity=identity, depth=depth),
             )
 

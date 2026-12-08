@@ -1,7 +1,6 @@
 from dataclasses import replace
 
 import pytest
-import time
 
 from domain.capture.crawl import (
     MANIFEST_PENDING,
@@ -14,6 +13,7 @@ from domain.capture.url import URL
 
 STARTED_AT = 1781006400
 CLOSED_AT = 1781006460
+
 
 @pytest.fixture
 def started() -> StartedCrawl:

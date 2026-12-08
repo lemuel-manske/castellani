@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from contracts.messages import CAPTURE_PAGE_EVENT, CapturePagePayload
@@ -27,7 +26,7 @@ def seed_run_transaction(
 
     payload: CapturePagePayload = {
         "archiveId": crawl.archive_id,
-        "urlKey": identity.url_key,
+        "urlKey": identity.cannon_url,
     }
 
     transaction: list[TransactWriteItemTypeDef] = [
@@ -44,7 +43,7 @@ def seed_run_transaction(
                 "TableName": FRONTIER_TABLE,
                 "Item": {
                     "archiveId": {"S": crawl.archive_id},
-                    "urlKey": {"S": identity.url_key},
+                    "urlKey": {"S": identity.cannon_url},
                     "url": {"S": identity.navigation_url},
                     "navigationUrl": {"S": identity.navigation_url},
                     "fetchUrl": {"S": identity.fetch_url},
@@ -61,7 +60,7 @@ def seed_run_transaction(
             message_id=message_id,
             correlation_id=crawl.archive_id,
             message_type=CAPTURE_PAGE_EVENT,
-            occurred_at=occurred_at,
+            occurred_at=now,
             payload=payload,
             now=now,
         ),

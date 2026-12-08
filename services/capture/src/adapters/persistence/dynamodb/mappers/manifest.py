@@ -16,7 +16,7 @@ def seed_succeeded(run: RunRecord, frontier: list[FrontierRecord]) -> bool:
     if run.seed_url is None:
         raise RuntimeError("DynamoDB run record has an invalid seedUrl")
 
-    seed_key = URL.of(run.seed_url).url_key
+    seed_key = URL.of(run.seed_url).cannon_url
 
     return any(item.url_key == seed_key and item.state == TASK_COMPLETED for item in frontier)
 

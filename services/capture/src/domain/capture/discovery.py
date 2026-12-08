@@ -45,7 +45,7 @@ class DiscoveryPlanner(DomainService):
 
         while queue:
             page = queue.popleft()
-            url_key = page.identity.url_key
+            url_key = page.identity.cannon_url
 
             if url_key == parent.url_key:
                 continue

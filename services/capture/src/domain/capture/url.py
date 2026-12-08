@@ -22,12 +22,12 @@ class InvalidURL(ValueError):
 
 @dataclass(frozen=True)
 class URL(ValueObject):
-    """Versioned identities for fetching and navigating to one discovered URL."""
+    """URL identity."""
 
+    cannon_url: str
     discovery_url: str
     fetch_url: str
     navigation_url: str
-    url_key: str
 
     @classmethod
     def of(cls, raw_url: str) -> "URL":
@@ -69,10 +69,10 @@ class URL(ValueObject):
         digest = sha256(identity.encode("utf-8")).hexdigest()
 
         return cls(
+            cannon_url=f"v{URL_IDENTITY_VERSION}-{digest}",
             discovery_url=raw_url,
             fetch_url=fetch_url,
             navigation_url=navigation_url,
-            url_key=f"v{URL_IDENTITY_VERSION}-{digest}",
         )
 
     def origin(self) -> str:
