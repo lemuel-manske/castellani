@@ -29,11 +29,6 @@ class URL(ValueObject):
     navigation_url: str
     url_key: str
 
-    def origin(self) -> str:
-        parsed = urlsplit(self.fetch_url)
-
-        return f"{parsed.scheme}://{parsed.netloc}"
-
     @classmethod
     def of(cls, raw_url: str) -> "URL":
         if not raw_url:
@@ -79,6 +74,11 @@ class URL(ValueObject):
             navigation_url=navigation_url,
             url_key=f"v{URL_IDENTITY_VERSION}-{digest}",
         )
+
+    def origin(self) -> str:
+        parsed = urlsplit(self.fetch_url)
+
+        return f"{parsed.scheme}://{parsed.netloc}"
 
 
 def normalize_hostname(hostname: str) -> str:
