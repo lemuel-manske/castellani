@@ -467,6 +467,106 @@ func TestCoordinator_AbortBeforePublicationCompensatesOnce(t *testing.T) {
 	testutil.RequireNoMessage(t, compensations)
 }
 
+func TestCoordinator_CompensationFailsArchiveAfterBothServicesConfirmCleanup(t *testing.T) {
+	infrastructure := testutil.NewInfrastructure(t)
+	coordinatorURL := startCoordinator(t)
+
+	response := testutil.Post(
+		t,
+		coordinatorURL,
+		common.ArchivesPath,
+		`{"seedUrl":"https://example.org/","maxDepth":2,"maxPages":5}`,
+		map[string]string{
+			httpx.HeaderContentType:    "application/json",
+			httpx.HeaderIdempotencyKey: "archive-key-0008",
+		},
+	)
+	require.Equal(
+		t,
+		http.StatusAccepted,
+		response.Status,
+	)
+
+	var accepted archiveapi.AcceptedResponse
+	require.NoError(t, json.Unmarshal([]byte(response.Body), &accepted))
+
+	abortPath := common.ArchivePathPrefix + accepted.ArchiveID + common.ArchiveAbortSuffix
+	abort := testutil.Post(
+		t,
+		coordinatorURL,
+		abortPath,
+		"",
+		nil,
+	)
+	require.Equal(
+		t,
+		http.StatusNoContent,
+		abort.Status,
+	)
+
+	status := waitForArchiveStatus(
+		t,
+		coordinatorURL,
+		accepted.StatusURL,
+		domain.StatusCompensating,
+	)
+	require.Equal(
+		t,
+		domain.DecisionCompensate,
+		status.Decision,
+	)
+
+	archiveCompensated := contracts.Envelope[map[string]any]{
+		MessageID:     "archive-compensated-0001",
+		CorrelationID: accepted.ArchiveID,
+		Type:          domain.EventArchiveCompensated,
+		Version:       contracts.EnvelopeVersion,
+		OccurredAt:    time.Now().UTC().Format(time.RFC3339Nano),
+		Payload: map[string]any{
+			"archiveId":       accepted.ArchiveID,
+			"decisionVersion": 1,
+		},
+	}
+	testutil.Publish(
+		t,
+		infrastructure.RabbitMQ,
+		topology.EventsExchange,
+		domain.EventArchiveCompensated,
+		archiveCompensated,
+	)
+
+	searchCompensated := contracts.Envelope[map[string]any]{
+		MessageID:     "search-compensated-0001",
+		CorrelationID: accepted.ArchiveID,
+		Type:          domain.EventSearchCompensated,
+		Version:       contracts.EnvelopeVersion,
+		OccurredAt:    time.Now().UTC().Format(time.RFC3339Nano),
+		Payload: map[string]any{
+			"archiveId":       accepted.ArchiveID,
+			"decisionVersion": 1,
+		},
+	}
+	testutil.Publish(
+		t,
+		infrastructure.RabbitMQ,
+		topology.EventsExchange,
+		domain.EventSearchCompensated,
+		searchCompensated,
+	)
+
+	status = waitForArchiveStatus(
+		t,
+		coordinatorURL,
+		accepted.StatusURL,
+		domain.StatusFailed,
+	)
+	assert.Equal(
+		t,
+		domain.DecisionCompensate,
+		status.Decision,
+	)
+}
+
 func TestCoordinator_SuccessfulPublicationCompletesArchive(t *testing.T) {
 	infrastructure := testutil.NewInfrastructure(t)
 	publicationDecisions := testutil.Subscribe(
