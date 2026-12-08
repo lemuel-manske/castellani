@@ -2,15 +2,13 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from ..roles import DomainState, Entity, ValueObject
+from .capture import CaptureOutcome
+from .crawl import CrawlScope, DiscoveredPage
 from .url import URL, InvalidURL
 
-if TYPE_CHECKING:
-    from .capture import CaptureOutcome
-    from .crawl import CrawlScope, DiscoveredPage
 
 TASK_PENDING = "PENDING"
 TASK_CLAIMED = "CLAIMED"

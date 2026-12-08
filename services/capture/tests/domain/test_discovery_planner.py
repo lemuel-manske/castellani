@@ -2,8 +2,8 @@ from dataclasses import replace
 
 import pytest
 
-from domain.capture import URL, CrawlScope, DiscoveredPage, PageTask
-from domain.capture.discovery import DiscoveryPlan, DiscoveryPlanner, DiscoveryStore
+from domain.capture import URL, CrawlScope, DiscoveredPage, PageTask, crawl
+from domain.capture.discovery import DiscoveryPlan, DiscoveryPlanner
 
 
 @pytest.fixture
@@ -148,7 +148,7 @@ def plan_discovery(
     )
 
 
-class KnownPages(DiscoveryStore):
+class KnownPages(crawl.DiscoveryStore):
     def __init__(self, pages: tuple[DiscoveredPage, ...]) -> None:
         self.pages = {page.identity.cannon_url: page for page in pages}
 

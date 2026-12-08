@@ -11,7 +11,7 @@ from application.capture.ports.clock import Clock
 from domain.capture import (
     ADMISSION_CLOSED,
     MANIFEST_PENDING,
-    CaptureRunMissing,
+    CrawlMissing,
     ManifestFinalization,
     ManifestSource,
     manifest_message_id,
@@ -50,7 +50,7 @@ class DynamoDBArchiveFinalizationRepository(ManifestRepositoryStore):
             run = read_run(self.client, archive_id)
 
             if run is None:
-                raise CaptureRunMissing("Capture run disappeared during finalization")
+                raise CrawlMissing("Capture run disappeared during finalization")
 
             if run.admission != ADMISSION_CLOSED or run.manifest_status != MANIFEST_PENDING:
                 return None

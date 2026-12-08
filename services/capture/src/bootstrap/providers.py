@@ -61,9 +61,9 @@ from capture.worker import new_worker
 from domain.capture.allocation import CaptureAllocatorStore
 from domain.capture.archive import ArchiveCatalogStore, WACZArtifactsStore
 from domain.capture.capture import CaptureAttemptStore
-from domain.capture.crawl import CrawlStarterStore
+from domain.capture.crawl import CrawlStarterStore, DiscoveryStore
 from domain.capture.dead_letter import DeadLetterStore
-from domain.capture.discovery import DiscoveryPlanner, DiscoveryStore
+from domain.capture.discovery import DiscoveryPlanner
 from domain.capture.manifest import ManifestArtifactsStore, ManifestRepositoryStore
 from domain.capture.outbox import OutboxStore
 from domain.capture.package import (

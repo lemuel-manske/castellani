@@ -2,8 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from domain.capture.crawl import DiscoveredPage
-from domain.capture.discovery import DiscoveryStore
+from domain.capture.crawl import DiscoveredPage, DiscoveryStore
 from domain.capture.url import URL
 
 from .queries.task import read_frontier

@@ -8,7 +8,7 @@ from domain.capture import (
     URL,
     ArtifactReference,
     CaptureOutcome,
-    CaptureRunMissing,
+    CrawlMissing,
     Crawl,
     PageCapture,
     PendingPackage,
@@ -82,7 +82,7 @@ async def test_repository_lists_pending_manifest_archives(
 async def test_finalizer_rejects_an_unknown_crawl(
     manifest_finalizer: CrawlFinalizer,
 ) -> None:
-    with pytest.raises(CaptureRunMissing):
+    with pytest.raises(CrawlMissing):
         await manifest_finalizer("archive-1")
 
 

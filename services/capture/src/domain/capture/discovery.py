@@ -1,10 +1,9 @@
-from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from ..roles import DomainService, ValueObject
-from .crawl import CrawlScope, DiscoveredPage
+from .crawl import CrawlScope, DiscoveredPage, DiscoveryStore
 from .task import PageTask
 
 MAX_NEW_PAGES_PER_BATCH = 30
@@ -15,11 +14,6 @@ MAX_DEPTH_UPDATES_PER_BATCH = 18
 class DiscoveryPlan(ValueObject):
     new_pages: tuple[DiscoveredPage, ...]
     depth_updates: Mapping[str, int]
-
-
-class DiscoveryStore(ABC):
-    @abstractmethod
-    def find(self, archive_id: str, url_key: str) -> DiscoveredPage | None: ...
 
 
 class DiscoveryPlanner(DomainService):

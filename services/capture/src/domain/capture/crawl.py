@@ -13,7 +13,7 @@ MANIFEST_PENDING = "PENDING"
 MANIFEST_PUBLISHED = "PUBLISHED"
 
 
-class CaptureRunMissing(RuntimeError):
+class CrawlMissing(RuntimeError):
     """Raised when a crawl run that must exist cannot be found."""
 
 
@@ -230,3 +230,8 @@ class DiscoveredPage(ValueObject):
     def __post_init__(self) -> None:
         if self.depth < 0:
             raise ValueError("depth must not be negative")
+
+
+class DiscoveryStore(ABC):
+    @abstractmethod
+    def find(self, archive_id: str, url_key: str) -> DiscoveredPage | None: ...

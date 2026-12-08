@@ -17,7 +17,7 @@ from domain.capture import (
     TASK_FAILED,
     TASK_PENDING,
     CaptureOutcome,
-    CaptureRunMissing,
+    CrawlMissing,
     ClaimedTask,
     InvalidTaskClaimRenewal,
     TaskClaimLostError,
@@ -176,6 +176,7 @@ class DynamoDBTaskRepository(TaskStore):
 
     async def complete(self, task: Task, outcome: CaptureOutcome) -> None:
         claim = task.ensure_claimed()
+
         if (
             claim.task.archive_id != outcome.archive_id
             or claim.task.url_key != outcome.url_key
@@ -195,7 +196,7 @@ class DynamoDBTaskRepository(TaskStore):
                 run = read_run(self.client, outcome.archive_id)
 
                 if run is None:
-                    raise CaptureRunMissing("Capture run disappeared during completion")
+                    raise CrawlMissing("Capture run disappeared during completion")
 
                 if run.admission != ADMISSION_OPEN:
                     existing = read_frontier(self.client, outcome.archive_id, outcome.url_key)
@@ -263,7 +264,7 @@ class DynamoDBTaskRepository(TaskStore):
                 run = read_run(self.client, claim.task.archive_id)
 
                 if run is None:
-                    raise CaptureRunMissing("Capture run disappeared during failure")
+                    raise CrawlMissing("Capture run disappeared during failure")
 
                 if run.admission != ADMISSION_OPEN:
                     raise TaskClaimLostError("page-task claim is no longer owned")
@@ -328,7 +329,7 @@ class DynamoDBTaskRepository(TaskStore):
                 run = read_run(self.client, archive_id)
 
                 if run is None:
-                    raise CaptureRunMissing("Capture run disappeared during failure")
+                    raise CrawlMissing("Capture run disappeared during failure")
 
                 existing = read_frontier(self.client, archive_id, url_key)
 
