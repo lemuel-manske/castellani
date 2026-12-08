@@ -147,10 +147,3 @@ def remove_last_segment(path: str) -> str:
     separator = path.rfind("/")
 
     return path[:separator] if separator >= 0 else ""
-
-
-__all__ = [
-    "InvalidURL",
-    "URL",
-    "URL_IDENTITY_VERSION",
-]
