@@ -1,6 +1,10 @@
+import asyncio
+
 import pytest
+from mypy_boto3_dynamodb.client import DynamoDBClient
 from support.clock import SimpleClock
 
+from adapters.persistence.dynamodb.alloc import DynamoDBCaptureAllocator
 from domain.capture import (
     CaptureReservation,
     CaptureReservationLostError,
@@ -55,6 +59,27 @@ async def test_reserve_returns_none_when_all_slots_are_taken(
     await capture_allocator.reserve("attempt-2")
 
     assert await capture_allocator.reserve("attempt-3") is None
+
+
+async def test_ten_slots_allow_exactly_ten_of_one_hundred_concurrent_reservations(
+    dynamodb: DynamoDBClient,
+    clock: SimpleClock,
+) -> None:
+    allocator = DynamoDBCaptureAllocator(
+        dynamodb,
+        slot_count=10,
+        lease_duration=60.0,
+        clock=clock,
+    )
+
+    reservations = await asyncio.gather(
+        *(allocator.reserve(f"attempt-{number}") for number in range(100))
+    )
+    acquired = [reservation for reservation in reservations if reservation is not None]
+    slot_ids = {reservation.slot_id for reservation in acquired}
+    rejected = [reservation for reservation in reservations if reservation is None]
+
+    assert (len(acquired), len(slot_ids), len(rejected)) == (10, 10, 90)
 
 
 async def test_renew_extends_the_lease_without_changing_the_fence(
