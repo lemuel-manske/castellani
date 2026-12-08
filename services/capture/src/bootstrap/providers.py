@@ -58,7 +58,7 @@ from application.capture.ports.worker import CaptureRunner
 from application.capture.start_crawls import StartCrawlProcessor
 from capture.settings import CaptureSettings
 from capture.worker import new_worker
-from domain.capture.allocation import CaptureAllocatorStore
+from domain.capture.allocation import CaptureReservationStore
 from domain.capture.archive import ArchiveCatalogStore, WACZArtifactsStore
 from domain.capture.capture import CaptureAttemptStore
 from domain.capture.crawl import CrawlStarterStore, DiscoveryStore
@@ -238,7 +238,7 @@ class PersistenceProvider(Provider):
         )
 
     @provide
-    def allocator(self, client: DynamoDBClient, settings: CaptureSettings) -> CaptureAllocatorStore:
+    def allocator(self, client: DynamoDBClient, settings: CaptureSettings) -> CaptureReservationStore:
         return DynamoDBCaptureAllocator(
             client=client,
             slot_count=settings.browser_slot_count,
@@ -284,7 +284,7 @@ class ApplicationProvider(Provider):
         self,
         settings: CaptureSettings,
         tasks: TaskStore,
-        allocator: CaptureAllocatorStore,
+        allocator: CaptureReservationStore,
         host_rate_limiter: HostRateLimiter,
         artifacts: CaptureAttemptStore,
     ) -> CaptureRunner:

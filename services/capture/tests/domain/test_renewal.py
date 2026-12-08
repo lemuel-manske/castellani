@@ -7,7 +7,7 @@ from domain.capture import (
     InvalidReservationRenewal,
     InvalidTaskClaimRenewal,
     PageTask,
-    ReservedCapture,
+    CaptureReservation,
     Task,
 )
 
@@ -58,7 +58,7 @@ def test_task_claim_rejects_a_renewal_that_does_not_extend_the_lease() -> None:
 
 
 def test_browser_reservation_accepts_a_renewal_that_preserves_ownership() -> None:
-    reservation = ReservedCapture(
+    reservation = CaptureReservation(
         attempt_id="attempt-1",
         reservation_id="reservation-1",
         slot_id="slot-2",
@@ -72,7 +72,7 @@ def test_browser_reservation_accepts_a_renewal_that_preserves_ownership() -> Non
 
 
 def test_browser_reservation_rejects_a_renewal_for_a_different_slot() -> None:
-    reservation = ReservedCapture(
+    reservation = CaptureReservation(
         attempt_id="attempt-1",
         reservation_id="reservation-1",
         slot_id="slot-2",
@@ -88,7 +88,7 @@ def test_browser_reservation_rejects_a_renewal_for_a_different_slot() -> None:
 
 
 def test_browser_reservation_rejects_a_renewal_with_an_expired_lease() -> None:
-    reservation = ReservedCapture(
+    reservation = CaptureReservation(
         attempt_id="attempt-1",
         reservation_id="reservation-1",
         slot_id="slot-2",

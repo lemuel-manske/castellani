@@ -1,7 +1,7 @@
 from .allocation import (
     CaptureReservationLostError,
     InvalidReservationRenewal,
-    ReservedCapture,
+    CaptureReservation,
     new_reservation_id,
 )
 from .archive import (
@@ -102,7 +102,7 @@ from .task import (
 from .url import URL, InvalidURL
 
 __all__ = [
-    "ReservedCapture",
+    "CaptureReservation",
     "CaptureReservationLostError",
     "InvalidReservationRenewal",
     "new_reservation_id",

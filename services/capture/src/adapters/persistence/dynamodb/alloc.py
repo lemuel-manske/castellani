@@ -10,10 +10,10 @@ from application.capture.ports.clock import Clock
 from domain.capture import (
     CaptureReservationLostError,
     InvalidReservationRenewal,
-    ReservedCapture,
+    CaptureReservation,
     new_reservation_id,
 )
-from domain.capture.allocation import CaptureAllocatorStore
+from domain.capture.allocation import CaptureReservationStore
 
 from .error_handling import raise_unless_conditional_failure
 from .mappers.allocation import reservation_from_record
@@ -31,7 +31,7 @@ DEFAULT_SLOT_COUNT = 10
 DEFAULT_LEASE_DURATION = 60
 
 
-class DynamoDBCaptureAllocator(CaptureAllocatorStore):
+class DynamoDBCaptureAllocator(CaptureReservationStore):
     """Coordinates fenced browser-capacity reservations through DynamoDB slot rows."""
 
     def __init__(
@@ -48,10 +48,10 @@ class DynamoDBCaptureAllocator(CaptureAllocatorStore):
 
         self.clock = clock
 
-    async def reserve(self, attempt_id: str) -> ReservedCapture | None:
+    async def reserve(self, attempt_id: str) -> CaptureReservation | None:
         reservation_id = new_reservation_id(attempt_id)
 
-        def find_existing_reservation() -> ReservedCapture | None:
+        def find_existing_reservation() -> CaptureReservation | None:
             for slot_number in range(self.slot_count):
                 slot_id = str(slot_number)
 
@@ -68,7 +68,7 @@ class DynamoDBCaptureAllocator(CaptureAllocatorStore):
 
             return None
 
-        def reserve() -> ReservedCapture | None:
+        def reserve() -> CaptureReservation | None:
             existing = find_existing_reservation()
 
             if existing is not None:
@@ -111,8 +111,8 @@ class DynamoDBCaptureAllocator(CaptureAllocatorStore):
 
         return await asyncio.to_thread(reserve)
 
-    async def renew(self, reservation: ReservedCapture) -> ReservedCapture:
-        def renew() -> ReservedCapture:
+    async def renew(self, reservation: CaptureReservation) -> CaptureReservation:
+        def renew() -> CaptureReservation:
             now = self.clock()
             lease_until = now + self.lease_duration
 
@@ -146,7 +146,7 @@ class DynamoDBCaptureAllocator(CaptureAllocatorStore):
 
         return await asyncio.to_thread(renew)
 
-    async def release(self, reservation: ReservedCapture) -> None:
+    async def release(self, reservation: CaptureReservation) -> None:
         def release() -> None:
             try:
                 release_slot(

@@ -3,20 +3,20 @@ from support.clock import SimpleClock
 
 from domain.capture import (
     CaptureReservationLostError,
-    ReservedCapture,
+    CaptureReservation,
     new_reservation_id,
 )
-from domain.capture.allocation import CaptureAllocatorStore
+from domain.capture.allocation import CaptureReservationStore
 
 pytestmark = pytest.mark.integration
 
 
 async def test_reserve_returns_a_fenced_slot_reservation(
-    capture_allocator: CaptureAllocatorStore,
+    capture_allocator: CaptureReservationStore,
 ) -> None:
     reservation = await capture_allocator.reserve("attempt-1")
 
-    assert reservation == ReservedCapture(
+    assert reservation == CaptureReservation(
         attempt_id="attempt-1",
         reservation_id=new_reservation_id("attempt-1"),
         slot_id="0",
@@ -26,7 +26,7 @@ async def test_reserve_returns_a_fenced_slot_reservation(
 
 
 async def test_reserve_is_idempotent_for_the_same_attempt(
-    capture_allocator: CaptureAllocatorStore,
+    capture_allocator: CaptureReservationStore,
 ) -> None:
     first = await capture_allocator.reserve("attempt-1")
     second = await capture_allocator.reserve("attempt-1")
@@ -36,7 +36,7 @@ async def test_reserve_is_idempotent_for_the_same_attempt(
 
 
 async def test_reserve_uses_a_different_slot_for_each_attempt(
-    capture_allocator: CaptureAllocatorStore,
+    capture_allocator: CaptureReservationStore,
 ) -> None:
     first = await capture_allocator.reserve("attempt-1")
     second = await capture_allocator.reserve("attempt-2")
@@ -48,7 +48,7 @@ async def test_reserve_uses_a_different_slot_for_each_attempt(
 
 
 async def test_reserve_returns_none_when_all_slots_are_taken(
-    capture_allocator: CaptureAllocatorStore,
+    capture_allocator: CaptureReservationStore,
 ) -> None:
     await capture_allocator.reserve("attempt-1")
     await capture_allocator.reserve("attempt-2")
@@ -57,7 +57,7 @@ async def test_reserve_returns_none_when_all_slots_are_taken(
 
 
 async def test_renew_extends_the_lease_without_changing_the_fence(
-    capture_allocator: CaptureAllocatorStore,
+    capture_allocator: CaptureReservationStore,
     clock: SimpleClock,
 ) -> None:
     reservation = await capture_allocator.reserve("attempt-1")
@@ -68,7 +68,7 @@ async def test_renew_extends_the_lease_without_changing_the_fence(
 
     renewed = await capture_allocator.renew(reservation)
 
-    assert renewed == ReservedCapture(
+    assert renewed == CaptureReservation(
         attempt_id="attempt-1",
         reservation_id=new_reservation_id("attempt-1"),
         slot_id="0",
@@ -78,7 +78,7 @@ async def test_renew_extends_the_lease_without_changing_the_fence(
 
 
 async def test_release_makes_the_slot_available_to_another_attempt(
-    capture_allocator: CaptureAllocatorStore,
+    capture_allocator: CaptureReservationStore,
 ) -> None:
     reservation = await capture_allocator.reserve("attempt-1")
 
@@ -88,7 +88,7 @@ async def test_release_makes_the_slot_available_to_another_attempt(
 
     next_reservation = await capture_allocator.reserve("attempt-2")
 
-    assert next_reservation == ReservedCapture(
+    assert next_reservation == CaptureReservation(
         attempt_id="attempt-2",
         reservation_id=new_reservation_id("attempt-2"),
         slot_id="0",
@@ -98,7 +98,7 @@ async def test_release_makes_the_slot_available_to_another_attempt(
 
 
 async def test_renew_rejects_a_released_reservation(
-    capture_allocator: CaptureAllocatorStore,
+    capture_allocator: CaptureReservationStore,
 ) -> None:
     reservation = await capture_allocator.reserve("attempt-1")
 

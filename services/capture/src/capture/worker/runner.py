@@ -10,10 +10,10 @@ from application.capture.ports.worker import CaptureArtifact, CaptureRunner, Lea
 from domain.capture import (
     CaptureOutcome,
     PageCapture,
-    ReservedCapture,
+    CaptureReservation,
     new_snapshot_id,
 )
-from domain.capture.allocation import CaptureAllocatorStore
+from domain.capture.allocation import CaptureReservationStore
 from domain.capture.capture import CaptureAttemptStore
 from domain.capture.task import Task, TaskStore
 from utils.fn import awaitable, noop
@@ -58,7 +58,7 @@ class ConcreteCaptureWorker(CaptureRunner):
     def __init__(
         self,
         task_repository: TaskStore,
-        capture_allocator: CaptureAllocatorStore,
+        capture_allocator: CaptureReservationStore,
         host_rate_limiter: HostRateLimiter,
         artifacts: CaptureAttemptStore,
         limits: CaptureLimits | None = None,
@@ -86,7 +86,7 @@ class ConcreteCaptureWorker(CaptureRunner):
     async def _execute_claim(self, claim: Task) -> None:
         claim_state = [claim]
 
-        reservation_state: list[ReservedCapture | None] = [None]
+        reservation_state: list[CaptureReservation | None] = [None]
         directory_state: list[Path | None] = [None]
         artifact_claim_state: list[Task | None] = [None]
 
@@ -192,7 +192,7 @@ class ConcreteCaptureWorker(CaptureRunner):
     async def _run_claim(
         self,
         claim_state: list[Task],
-        reservation_state: list[ReservedCapture | None],
+        reservation_state: list[CaptureReservation | None],
         directory_state: list[Path | None],
         artifact_claim_state: list[Task | None],
         terminal_state: list[bool],
@@ -268,7 +268,7 @@ class ConcreteCaptureWorker(CaptureRunner):
     async def _maintain_leases(
         self,
         claim_state: list[Task],
-        reservation_state: list[ReservedCapture | None],
+        reservation_state: list[CaptureReservation | None],
         stop: asyncio.Event,
         lease_changed: asyncio.Event,
     ) -> None:
