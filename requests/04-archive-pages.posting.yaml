@@ -1,0 +1,4 @@
+name: 04 — Listar páginas
+description: Mostra a URL e o resultado da captura da página publicada.
+method: GET
+url: http://127.0.0.1:8080/archives/${ARCHIVE_ID}/pages

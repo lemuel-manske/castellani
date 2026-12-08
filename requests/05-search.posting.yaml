@@ -1,0 +1,11 @@
+name: 05 — Buscar no arquivo
+description: Busca apenas no arquivamento da demo, mostra o trecho encontrado e guarda o ID do snapshot.
+method: GET
+url: http://127.0.0.1:8080/search
+params:
+  - name: q
+    value: Melville
+  - name: archiveId
+    value: ${ARCHIVE_ID}
+captures:
+  SNAPSHOT_ID: results[0].snapshotId

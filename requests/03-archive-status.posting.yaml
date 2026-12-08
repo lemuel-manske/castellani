@@ -1,0 +1,4 @@
+name: 03 — Acompanhar o progresso
+description: Reenvie até `status` ser `COMPLETED`. A busca fica disponível quando `search.status` for `READY`.
+method: GET
+url: http://127.0.0.1:8080${ARCHIVE_STATUS_PATH}

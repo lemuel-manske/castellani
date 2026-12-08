@@ -1,0 +1,4 @@
+name: 06 — Inspecionar o snapshot
+description: Mostra os metadados do resultado da busca, incluindo a URL e a data da captura.
+method: GET
+url: http://127.0.0.1:8080/archives/${ARCHIVE_ID}/snapshots/${SNAPSHOT_ID}
