@@ -134,18 +134,16 @@ def fence_condition(
 
 def reservation_condition(
     attempt_id: str,
-    reservation_id: str,
     fence: int,
     now: float | None = None,
     lease_until: float | None = None,
 ) -> tuple[str, dict[str, str], dict[str, Any]]:
     values: dict[str, Any] = {
         ":attempt": {"S": attempt_id},
-        ":reservation": {"S": reservation_id},
         ":fence": {"N": str(fence)},
     }
 
-    condition = "#owner = :attempt AND #reservation = :reservation AND #fence = :fence"
+    condition = "#owner = :attempt AND #fence = :fence"
 
     if lease_until is not None:
         values[":lease"] = {"N": str(lease_until)}
@@ -158,7 +156,6 @@ def reservation_condition(
         condition,
         {
             "#owner": "ownerAttemptId",
-            "#reservation": "reservationId",
             "#fence": "fence",
             "#lease": "leaseUntil",
         },

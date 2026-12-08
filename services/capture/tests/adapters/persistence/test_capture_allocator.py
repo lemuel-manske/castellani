@@ -1,11 +1,7 @@
 import pytest
 from support.clock import SimpleClock
 
-from domain.capture import (
-    CaptureReservationLostError,
-    CaptureReservation,
-    new_reservation_id,
-)
+from domain.capture import CaptureReservation, CaptureReservationLostError
 from domain.capture.allocation import CaptureReservationStore
 
 pytestmark = pytest.mark.integration
@@ -18,8 +14,7 @@ async def test_reserve_returns_a_fenced_slot_reservation(
 
     assert reservation == CaptureReservation(
         attempt_id="attempt-1",
-        reservation_id=new_reservation_id("attempt-1"),
-        slot_id="0",
+        reservation_id="0",
         fence=1,
         lease_until=1_800_000_060.0,
     )
@@ -42,9 +37,9 @@ async def test_reserve_uses_a_different_slot_for_each_attempt(
     second = await capture_allocator.reserve("attempt-2")
 
     assert first is not None
-    assert first.slot_id == "0"
+    assert first.reservation_id == "0"
     assert second is not None
-    assert second.slot_id == "1"
+    assert second.reservation_id == "1"
 
 
 async def test_reserve_returns_none_when_all_slots_are_taken(
@@ -70,8 +65,7 @@ async def test_renew_extends_the_lease_without_changing_the_fence(
 
     assert renewed == CaptureReservation(
         attempt_id="attempt-1",
-        reservation_id=new_reservation_id("attempt-1"),
-        slot_id="0",
+        reservation_id="0",
         fence=1,
         lease_until=1_800_000_070.0,
     )
@@ -90,8 +84,7 @@ async def test_release_makes_the_slot_available_to_another_attempt(
 
     assert next_reservation == CaptureReservation(
         attempt_id="attempt-2",
-        reservation_id=new_reservation_id("attempt-2"),
-        slot_id="0",
+        reservation_id="0",
         fence=2,
         lease_until=1_800_000_060.0,
     )

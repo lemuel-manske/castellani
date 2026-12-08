@@ -1,8 +1,7 @@
 from .allocation import (
+    CaptureReservation,
     CaptureReservationLostError,
     InvalidReservationRenewal,
-    CaptureReservation,
-    new_reservation_id,
 )
 from .archive import (
     ArchivePage,
@@ -29,9 +28,9 @@ from .crawl import (
     ADMISSION_OPEN,
     MANIFEST_PENDING,
     MANIFEST_PUBLISHED,
-    CrawlMissing,
     ClosedCrawl,
     Crawl,
+    CrawlMissing,
     CrawlScope,
     DiscoveredPage,
     OutOfScopeRedirect,
@@ -105,7 +104,6 @@ __all__ = [
     "CaptureReservation",
     "CaptureReservationLostError",
     "InvalidReservationRenewal",
-    "new_reservation_id",
     "ArchivePage",
     "InvalidArchiveCursor",
     "InvalidPageLimit",

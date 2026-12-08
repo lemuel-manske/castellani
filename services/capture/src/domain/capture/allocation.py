@@ -1,17 +1,9 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from hashlib import sha256
 
 from ..roles import Entity
 
-
 type ReservationID = str
-
-
-def new_reservation_id(attempt_id: str) -> str:
-    digest = sha256(attempt_id.encode("utf-8")).hexdigest()
-
-    return digest
 
 
 class InvalidReservationRenewal(ValueError):
@@ -26,10 +18,9 @@ class CaptureReservationLostError(RuntimeError):
 class CaptureReservation(Entity):
     """A fenced, time-limited reservation of one global browser-capacity slot."""
 
-    reservation_id: str
+    reservation_id: ReservationID
 
     attempt_id: str
-    slot_id: str
 
     fence: int
     lease_until: float
@@ -38,7 +29,6 @@ class CaptureReservation(Entity):
         if (
             renewed.attempt_id != self.attempt_id
             or renewed.reservation_id != self.reservation_id
-            or renewed.slot_id != self.slot_id
             or renewed.fence != self.fence
             or renewed.lease_until <= max(self.lease_until, now)
         ):

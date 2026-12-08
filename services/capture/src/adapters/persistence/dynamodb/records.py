@@ -104,10 +104,9 @@ class SnapshotRecord:
 
 @dataclass(frozen=True)
 class BrowserSlotRecord:
-    slot_id: str
+    reservation_id: str
     fence: int | None = None
     owner_attempt_id: str | None = None
-    reservation_id: str | None = None
     lease_until: float | None = None
 
 
@@ -278,10 +277,9 @@ def decode_browser_slot(item: DynamoDBItem) -> BrowserSlotRecord:
     values = decode_item(item)
 
     return BrowserSlotRecord(
-        slot_id=string(values, "slotId"),
+        reservation_id=string(values, "slotId"),
         fence=optional_integer(values, "fence"),
         owner_attempt_id=optional_string(values, "ownerAttemptId"),
-        reservation_id=optional_string(values, "reservationId"),
         lease_until=optional_timestamp(values, "leaseUntil"),
     )
 

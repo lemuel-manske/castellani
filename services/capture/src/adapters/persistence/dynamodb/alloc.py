@@ -8,10 +8,9 @@ from botocore.exceptions import ClientError
 
 from application.capture.ports.clock import Clock
 from domain.capture import (
+    CaptureReservation,
     CaptureReservationLostError,
     InvalidReservationRenewal,
-    CaptureReservation,
-    new_reservation_id,
 )
 from domain.capture.allocation import CaptureReservationStore
 
@@ -49,18 +48,15 @@ class DynamoDBCaptureAllocator(CaptureReservationStore):
         self.clock = clock
 
     async def reserve(self, attempt_id: str) -> CaptureReservation | None:
-        reservation_id = new_reservation_id(attempt_id)
-
         def find_existing_reservation() -> CaptureReservation | None:
             for slot_number in range(self.slot_count):
-                slot_id = str(slot_number)
+                reservation_id = str(slot_number)
 
-                item = read_slot(self.client, slot_id)
+                item = read_slot(self.client, reservation_id)
 
                 if (
                     item is not None
                     and item.owner_attempt_id == attempt_id
-                    and item.reservation_id == reservation_id
                     and item.lease_until is not None
                     and item.lease_until > self.clock()
                 ):
@@ -75,7 +71,7 @@ class DynamoDBCaptureAllocator(CaptureReservationStore):
                 return existing
 
             for slot_number in range(self.slot_count):
-                slot_id = str(slot_number)
+                reservation_id = str(slot_number)
 
                 now = self.clock()
                 lease_until = now + self.lease_duration
@@ -83,21 +79,19 @@ class DynamoDBCaptureAllocator(CaptureReservationStore):
                 try:
                     response = reserve_slot(
                         self.client,
-                        slot_id,
-                        attempt_id,
                         reservation_id,
+                        attempt_id,
                         lease_until,
                         now,
                     )
                 except ClientError as error:
                     raise_unless_conditional_failure(error)
 
-                    existing = read_slot(self.client, slot_id)
+                    existing = read_slot(self.client, reservation_id)
 
                     if (
                         existing is not None
                         and existing.owner_attempt_id == attempt_id
-                        and existing.reservation_id == reservation_id
                         and existing.lease_until is not None
                         and existing.lease_until > self.clock()
                     ):
@@ -119,9 +113,8 @@ class DynamoDBCaptureAllocator(CaptureReservationStore):
             try:
                 response = renew_slot(
                     self.client,
-                    reservation.slot_id,
-                    reservation.attempt_id,
                     reservation.reservation_id,
+                    reservation.attempt_id,
                     reservation.fence,
                     lease_until,
                     now,
@@ -151,9 +144,8 @@ class DynamoDBCaptureAllocator(CaptureReservationStore):
             try:
                 release_slot(
                     self.client,
-                    reservation.slot_id,
-                    reservation.attempt_id,
                     reservation.reservation_id,
+                    reservation.attempt_id,
                     reservation.fence,
                 )
             except ClientError as error:

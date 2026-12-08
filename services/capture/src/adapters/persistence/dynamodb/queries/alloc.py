@@ -11,10 +11,10 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
 
 
-def read_slot(client: DynamoDBClient, slot_id: str) -> BrowserSlotRecord | None:
+def read_slot(client: DynamoDBClient, reservation_id: str) -> BrowserSlotRecord | None:
     response = client.get_item(
         TableName=BROWSER_SLOTS_TABLE,
-        Key={"slotId": {"S": slot_id}},
+        Key={"slotId": {"S": reservation_id}},
         ConsistentRead=True,
     )
 
@@ -25,29 +25,25 @@ def read_slot(client: DynamoDBClient, slot_id: str) -> BrowserSlotRecord | None:
 
 def reserve_slot(
     client: DynamoDBClient,
-    slot_id: str,
-    attempt_id: str,
     reservation_id: str,
+    attempt_id: str,
     lease_until: float,
     now: float,
 ) -> BrowserSlotRecord:
     response = client.update_item(
         TableName=BROWSER_SLOTS_TABLE,
-        Key={"slotId": {"S": slot_id}},
+        Key={"slotId": {"S": reservation_id}},
         UpdateExpression=(
-            "SET #owner = :attempt, #reservation = :reservation, "
-            "#lease = :lease, #fence = if_not_exists(#fence, :zero) + :one"
+            "SET #owner = :attempt, #lease = :lease, #fence = if_not_exists(#fence, :zero) + :one"
         ),
         ConditionExpression="attribute_not_exists(#owner) OR #lease <= :now",
         ExpressionAttributeNames={
             "#owner": "ownerAttemptId",
-            "#reservation": "reservationId",
             "#lease": "leaseUntil",
             "#fence": "fence",
         },
         ExpressionAttributeValues={
             ":attempt": {"S": attempt_id},
-            ":reservation": {"S": reservation_id},
             ":lease": {"N": str(lease_until)},
             ":now": {"N": str(now)},
             ":zero": {"N": "0"},
@@ -61,16 +57,14 @@ def reserve_slot(
 
 def renew_slot(
     client: DynamoDBClient,
-    slot_id: str,
-    attempt_id: str,
     reservation_id: str,
+    attempt_id: str,
     fence: int,
     lease_until: float,
     now: float,
 ) -> BrowserSlotRecord:
     condition, names, values = reservation_condition(
         attempt_id,
-        reservation_id,
         fence,
         now,
         lease_until,
@@ -78,7 +72,7 @@ def renew_slot(
 
     response = client.update_item(
         TableName=BROWSER_SLOTS_TABLE,
-        Key={"slotId": {"S": slot_id}},
+        Key={"slotId": {"S": reservation_id}},
         UpdateExpression="SET #lease = :lease",
         ConditionExpression=condition,
         ExpressionAttributeNames=names,
@@ -91,17 +85,16 @@ def renew_slot(
 
 def release_slot(
     client: DynamoDBClient,
-    slot_id: str,
-    attempt_id: str,
     reservation_id: str,
+    attempt_id: str,
     fence: int,
 ) -> None:
-    condition, names, values = reservation_condition(attempt_id, reservation_id, fence)
+    condition, names, values = reservation_condition(attempt_id, fence)
 
     client.update_item(
         TableName=BROWSER_SLOTS_TABLE,
-        Key={"slotId": {"S": slot_id}},
-        UpdateExpression="REMOVE #owner, #reservation, #lease",
+        Key={"slotId": {"S": reservation_id}},
+        UpdateExpression="REMOVE #owner, #lease",
         ConditionExpression=condition,
         ExpressionAttributeNames=names,
         ExpressionAttributeValues=values,

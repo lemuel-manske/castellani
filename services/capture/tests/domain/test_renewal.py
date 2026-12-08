@@ -3,11 +3,11 @@ from dataclasses import replace
 import pytest
 
 from domain.capture import (
+    CaptureReservation,
     ClaimedTask,
     InvalidReservationRenewal,
     InvalidTaskClaimRenewal,
     PageTask,
-    CaptureReservation,
     Task,
 )
 
@@ -61,7 +61,6 @@ def test_browser_reservation_accepts_a_renewal_that_preserves_ownership() -> Non
     reservation = CaptureReservation(
         attempt_id="attempt-1",
         reservation_id="reservation-1",
-        slot_id="slot-2",
         fence=3,
         lease_until=150,
     )
@@ -75,14 +74,13 @@ def test_browser_reservation_rejects_a_renewal_for_a_different_slot() -> None:
     reservation = CaptureReservation(
         attempt_id="attempt-1",
         reservation_id="reservation-1",
-        slot_id="slot-2",
         fence=3,
         lease_until=150,
     )
 
     with pytest.raises(InvalidReservationRenewal):
         reservation.verify_renewal(
-            replace(reservation, slot_id="slot-3", lease_until=200),
+            replace(reservation, reservation_id="reservation-2", lease_until=200),
             now=100,
         )
 
@@ -91,7 +89,6 @@ def test_browser_reservation_rejects_a_renewal_with_an_expired_lease() -> None:
     reservation = CaptureReservation(
         attempt_id="attempt-1",
         reservation_id="reservation-1",
-        slot_id="slot-2",
         fence=3,
         lease_until=150,
     )
