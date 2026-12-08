@@ -2,13 +2,7 @@ import json
 from typing import Any, cast
 
 from contracts.types import ArtifactReferenceContract
-from domain.capture import (
-    DEFAULT_NORMALIZER_VERSION,
-    MANIFEST_SCHEMA_VERSION,
-    ArtifactReference,
-    ManifestSnapshot,
-    ManifestSource,
-)
+from domain.capture import DEFAULT_NORMALIZER_VERSION, MANIFEST_SCHEMA_VERSION, ArtifactReference, ManifestSnapshot, ManifestSource, artifacts
 
 
 def manifest_document(source: ManifestSource) -> dict[str, Any]:
@@ -52,8 +46,8 @@ def snapshot_entry(item: ManifestSnapshot) -> dict[str, Any]:
     return entry
 
 
-def artifact_reference(raw: ArtifactReferenceContract) -> ArtifactReference:
-    return ArtifactReference(
+def artifact_reference(raw: ArtifactReferenceContract) -> artifacts.ArtifactReference:
+    return artifacts.ArtifactReference(
         bucket=str(raw["bucket"]),
         key=str(raw["key"]),
         sha256=str(raw["sha256"]),
@@ -61,7 +55,7 @@ def artifact_reference(raw: ArtifactReferenceContract) -> ArtifactReference:
     )
 
 
-def artifact_document(reference: ArtifactReference) -> ArtifactReferenceContract:
+def artifact_document(reference: artifacts.ArtifactReference) -> ArtifactReferenceContract:
     document: ArtifactReferenceContract = {
         "bucket": reference.bucket,
         "key": reference.key,
@@ -72,7 +66,7 @@ def artifact_document(reference: ArtifactReference) -> ArtifactReferenceContract
     return document
 
 
-def artifact_references(body: bytes, archive_id: str) -> tuple[ArtifactReference, ...]:
+def artifact_references(body: bytes, archive_id: str) -> tuple[artifacts.ArtifactReference, ...]:
     decoded: object = json.loads(body)
 
     if not isinstance(decoded, dict):
@@ -88,7 +82,7 @@ def artifact_references(body: bytes, archive_id: str) -> tuple[ArtifactReference
     if not isinstance(snapshots, list) or not snapshots:
         raise ValueError("manifest has no authorized snapshots")
 
-    references: list[ArtifactReference] = []
+    references: list[artifacts.ArtifactReference] = []
 
     for raw_snapshot in cast(list[Any], snapshots):
         if not isinstance(raw_snapshot, dict):

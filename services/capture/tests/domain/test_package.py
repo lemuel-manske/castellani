@@ -2,22 +2,12 @@ from dataclasses import replace
 
 import pytest
 
-from domain.capture import (
-    ArtifactReference,
-    CompensatedPackage,
-    CompensatingPackage,
-    InvalidArchiveDecision,
-    Package,
-    PackageCommitRejected,
-    PendingPackage,
-    PreparedPackage,
-    PublishedPackage,
-)
+from domain.capture import ArtifactReference, CompensatedPackage, CompensatingPackage, InvalidArchiveDecision, Package, PackageCommitRejected, PendingPackage, PreparedPackage, PublishedPackage, artifacts
 
 PREPARED_AT = "2027-01-15T08:01:00Z"
 DECIDED_AT = "2027-01-15T08:02:00Z"
 
-ARTIFACT = ArtifactReference("packages", "package.wacz", "package-digest", 100)
+ARTIFACT = artifacts.ArtifactReference("packages", "package.wacz", "package-digest", 100)
 
 
 @pytest.fixture

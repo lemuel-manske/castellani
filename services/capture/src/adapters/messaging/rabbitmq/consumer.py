@@ -184,7 +184,7 @@ class RabbitMQPageTaskMessage(PageTaskMessage):
             message_type=self.message_type,
             reason_code=reason_code,
             correlation_id=self.correlation_id,
-            archive_id=self.archive_id,
+            archive_run_id=self.archive_id,
             resource_id=self.url_key,
         )
 
@@ -272,7 +272,7 @@ class RabbitMQStartCrawlMessage(StartCrawlMessage):
             message_type=self.message_type,
             reason_code=reason_code,
             correlation_id=self.correlation_id,
-            archive_id=self.archive_id,
+            archive_run_id=self.archive_id,
         )
 
         try:
@@ -354,7 +354,7 @@ class RabbitMQPublicationDecisionMessage(ArchivePublicationMessage):
             message_type=self.message_type,
             reason_code=reason_code,
             correlation_id=self.correlation_id,
-            archive_id=self.archive_id,
+            archive_run_id=self.archive_id,
         )
 
         try:
@@ -436,7 +436,7 @@ class RabbitMQCompensationDecisionMessage(ArchiveCompensationMessage):
             message_type=self.message_type,
             reason_code=reason_code,
             correlation_id=self.correlation_id,
-            archive_id=self.archive_id,
+            archive_run_id=self.archive_id,
         )
 
         try:

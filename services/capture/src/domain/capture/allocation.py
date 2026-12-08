@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from ..roles import Entity
+from .attempt import CaptureAttemptID
 
 type ReservationID = str
 
@@ -20,7 +21,7 @@ class CaptureReservation(Entity):
 
     reservation_id: ReservationID
 
-    attempt_id: str
+    attempt_id: CaptureAttemptID
 
     fence: int
     lease_until: float
@@ -39,7 +40,7 @@ class CaptureReservation(Entity):
 
 class CaptureReservationStore(ABC):
     @abstractmethod
-    async def reserve(self, attempt_id: str) -> CaptureReservation | None: ...
+    async def reserve(self, attempt_id: CaptureAttemptID) -> CaptureReservation | None: ...
 
     @abstractmethod
     async def renew(self, reservation: CaptureReservation) -> CaptureReservation: ...

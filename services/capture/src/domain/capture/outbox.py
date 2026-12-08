@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from ..roles import Databag
+from ..roles import Entity
 
 OUTBOX_PENDING = "PENDING"
 OUTBOX_CLAIMED = "CLAIMED"
@@ -13,10 +13,11 @@ class OutboxLeaseLostError(RuntimeError):
 
 
 @dataclass(frozen=True)
-class OutboxMessage(Databag):
+class OutboxMessage(Entity):
     """A durable message claimed for publication."""
 
     message_id: str
+
     message_type: str
     envelope: bytes
     lease_token: str

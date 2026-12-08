@@ -37,14 +37,14 @@ async def test_start_seeds_a_claimable_seed_page(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.cannon_url)
+    claim = await task_repository.claim("archive-1", identity.key)
 
     assert claim is not None
 
     assert claim.ensure_claimed() == ClaimedTask(
         task=PageTask(
             archive_id="archive-1",
-            url_key=identity.cannon_url,
+            url_key=identity.key,
             url=identity.navigation_url,
             depth=0,
         ),
@@ -72,7 +72,7 @@ async def test_start_seeds_a_capture_page_outbox_message(
 
     message = await outbox_repository.claim(60.0)
 
-    message_id = str(uuid5(NAMESPACE_URL, f"capture-page:archive-1:{identity.cannon_url}"))
+    message_id = str(uuid5(NAMESPACE_URL, f"capture-page:archive-1:{identity.key}"))
 
     envelope = {
         "messageId": message_id,
@@ -80,7 +80,7 @@ async def test_start_seeds_a_capture_page_outbox_message(
         "type": CAPTURE_PAGE_EVENT,
         "version": 1,
         "occurredAt": "2027-01-15T08:00:00Z",
-        "payload": {"archiveId": "archive-1", "urlKey": identity.cannon_url},
+        "payload": {"archiveId": "archive-1", "urlKey": identity.key},
     }
 
     assert message == OutboxMessage(

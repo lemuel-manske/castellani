@@ -24,24 +24,7 @@ from contracts.messages import (
     ARCHIVE_PREPARED_EVENT,
     ARCHIVE_PUBLISHED_EVENT,
 )
-from domain.capture import (
-    URL,
-    ArtifactReference,
-    CaptureOutcome,
-    CompensatingPackage,
-    Crawl,
-    InvalidArchiveDecision,
-    Package,
-    PackageCommitRejected,
-    PageCapture,
-    PendingPackage,
-    PreparedPackage,
-    PublishedPackage,
-    archive_compensated_message_id,
-    archive_prepared_message_id,
-    archive_published_message_id,
-    manifest_key,
-)
+from domain.capture import URL, ArtifactReference, CaptureOutcome, CompensatingPackage, Crawl, InvalidArchiveDecision, Package, PackageCommitRejected, PageCapture, PendingPackage, PreparedPackage, PublishedPackage, archive_compensated_message_id, archive_prepared_message_id, archive_published_message_id, manifest_key, artifacts
 from domain.capture.crawl import CrawlStarterStore
 from domain.capture.outbox import OutboxStore
 from domain.capture.package import ArchivePublicationStore
@@ -49,7 +32,7 @@ from domain.capture.task import TaskStore
 
 pytestmark = pytest.mark.integration
 
-PACKAGE_ARTIFACT = ArtifactReference(
+PACKAGE_ARTIFACT = artifacts.ArtifactReference(
     bucket="packages",
     key="packages/archive-1.wacz",
     sha256="2" * 64,
@@ -514,7 +497,7 @@ async def claim_pending_package(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.cannon_url)
+    claim = await task_repository.claim("archive-1", identity.key)
 
     assert claim is not None
 
@@ -522,7 +505,7 @@ async def claim_pending_package(
         claim,
         CaptureOutcome(
             archive_id="archive-1",
-            url_key=identity.cannon_url,
+            url_key=identity.key,
             attempt_id=claim.ensure_claimed().attempt_id,
             fence=claim.ensure_claimed().fence,
             snapshot_id="snapshot-1",
@@ -537,7 +520,7 @@ async def claim_pending_package(
                 discovered_urls=(),
             ),
             warc_artifacts=(
-                ArtifactReference(
+                artifacts.ArtifactReference(
                     bucket="warcs",
                     key="warcs/seed.warc.gz",
                     sha256="1" * 64,

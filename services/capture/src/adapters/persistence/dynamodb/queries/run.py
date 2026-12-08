@@ -26,7 +26,7 @@ def seed_run_transaction(
 
     payload: CapturePagePayload = {
         "archiveId": crawl.archive_id,
-        "urlKey": identity.cannon_url,
+        "urlKey": identity.key,
     }
 
     transaction: list[TransactWriteItemTypeDef] = [
@@ -43,7 +43,7 @@ def seed_run_transaction(
                 "TableName": FRONTIER_TABLE,
                 "Item": {
                     "archiveId": {"S": crawl.archive_id},
-                    "urlKey": {"S": identity.cannon_url},
+                    "urlKey": {"S": identity.key},
                     "url": {"S": identity.navigation_url},
                     "navigationUrl": {"S": identity.navigation_url},
                     "fetchUrl": {"S": identity.fetch_url},

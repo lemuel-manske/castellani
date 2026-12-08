@@ -466,8 +466,8 @@ class DynamoDBTaskRepository(TaskStore):
                     maximum,
                 )
                 message_ids = {
-                    page.identity.cannon_url: capture_page_message_id(
-                        archive_id, page.identity.cannon_url
+                    page.id.key: capture_page_message_id(
+                        archive_id, page.id.key
                     )
                     for page in plan.new_pages
                 }

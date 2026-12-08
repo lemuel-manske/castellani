@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from ..roles import Entity
+from .frontier import ArchiveRunID
 
 DEAD_LETTER_PENDING = "PENDING"
 DEAD_LETTER_RECONCILED = "RECONCILED"
@@ -15,11 +16,14 @@ REASON_INVALID_DECISION = "INVALID_DECISION"
 @dataclass(frozen=True)
 class DeadLetter(Entity):
     message_id: str
+
     message_type: str
     reason_code: str
     correlation_id: str | None = None
-    archive_id: str | None = None
     resource_id: str | None = None
+
+    archive_run_id: ArchiveRunID | None = None
+
     status: str = DEAD_LETTER_PENDING
 
 

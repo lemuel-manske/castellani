@@ -3,8 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from domain.capture import ArtifactReference, WACZObject, WACZRangeNotSatisfiable
-from domain.capture.archive import WACZArtifactsStore
+from domain.capture import ArtifactReference, WACZObject, WACZRangeNotSatisfiable, wacz, artifacts
 from utils.io import stream_body
 
 if TYPE_CHECKING:
@@ -23,13 +22,13 @@ def parse_range(range_: tuple[int, int | None], length: int) -> tuple[int, int] 
     return (start, end)
 
 
-class S3WACZArtifacts(WACZArtifactsStore):
+class S3WACZArtifacts(wacz.WACZArtifactsStore):
     def __init__(self, client: S3Client) -> None:
         self.client = client
 
     async def read_wacz(
         self,
-        reference: ArtifactReference,
+        reference: artifacts.ArtifactReference,
         range_: tuple[int, int | None] | None,
         fingerprint: str | None = None,
         metadata_only: bool = False,
@@ -72,7 +71,7 @@ class S3WACZArtifacts(WACZArtifactsStore):
             start, end = requested
 
             if start >= content_length or start < 0:
-                raise WACZRangeNotSatisfiable(content_length)
+                raise wacz.WACZRangeNotSatisfiable(content_length)
 
             end = min(end, content_length - 1)
 

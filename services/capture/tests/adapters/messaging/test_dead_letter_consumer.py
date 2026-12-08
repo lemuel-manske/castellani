@@ -41,8 +41,8 @@ async def test_dead_letter_is_accounted_before_transport_ack(
     )
 
     identity = URL.of("https://example.org/")
-    message_id = capture_page_message_id("archive-1", identity.cannon_url)
-    envelope = capture_page_envelope(message_id, "archive-1", identity.cannon_url)
+    message_id = capture_page_message_id("archive-1", identity.key)
+    envelope = capture_page_envelope(message_id, "archive-1", identity.key)
 
     message = await page_tasks.deliver(
         envelope,
@@ -60,8 +60,8 @@ async def test_dead_letter_is_accounted_before_transport_ack(
         message_type=CAPTURE_PAGE_EVENT,
         reason_code=REASON_RETRIES_EXHAUSTED,
         correlation_id="archive-1",
-        archive_id="archive-1",
-        resource_id=identity.cannon_url,
+        archive_run_id="archive-1",
+        resource_id=identity.key,
         status=DEAD_LETTER_RECONCILED,
     )
 
@@ -72,7 +72,7 @@ async def test_failed_accounting_requeues_without_dead_lettering(
     task_repository: TaskStore,
 ) -> None:
     identity = URL.of("https://example.org/")
-    envelope = capture_page_envelope("message-1", "archive-1", identity.cannon_url)
+    envelope = capture_page_envelope("message-1", "archive-1", identity.key)
 
     message = await page_tasks.deliver(
         envelope,
@@ -90,8 +90,8 @@ async def test_failed_accounting_requeues_without_dead_lettering(
         message_type=CAPTURE_PAGE_EVENT,
         reason_code=REASON_RETRIES_EXHAUSTED,
         correlation_id="archive-1",
-        archive_id="archive-1",
-        resource_id=identity.cannon_url,
+        archive_run_id="archive-1",
+        resource_id=identity.key,
         status=DEAD_LETTER_PENDING,
     )
 

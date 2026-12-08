@@ -10,7 +10,7 @@ from domain.capture.discovery import DiscoveryPlan, DiscoveryPlanner
 def parent() -> PageTask:
     url = URL.of("https://example.org/")
 
-    return PageTask("archive-1", url.cannon_url, url.navigation_url, 0)
+    return PageTask("archive-1", url.key, url.navigation_url, 0)
 
 
 def test_admission_respects_remaining_crawl_capacity(parent: PageTask) -> None:

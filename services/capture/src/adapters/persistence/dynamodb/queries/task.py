@@ -394,7 +394,7 @@ def admit_discoveries_transaction(
         )
 
     for page in plan.new_pages:
-        url_key = page.identity.cannon_url
+        url_key = page.id.key
 
         items.extend(
             [
@@ -404,10 +404,10 @@ def admit_discoveries_transaction(
                         "Item": {
                             "archiveId": {"S": archive_id},
                             "urlKey": {"S": url_key},
-                            "url": {"S": page.identity.navigation_url},
-                            "navigationUrl": {"S": page.identity.navigation_url},
-                            "fetchUrl": {"S": page.identity.fetch_url},
-                            "discoveryUrl": {"S": page.identity.discovery_url},
+                            "url": {"S": page.id.navigation_url},
+                            "navigationUrl": {"S": page.id.navigation_url},
+                            "fetchUrl": {"S": page.id.fetch_url},
+                            "discoveryUrl": {"S": page.id.discovery_url},
                             "identityVersion": {"N": "1"},
                             "depth": {"N": str(page.depth)},
                             "state": {"S": TASK_PENDING},

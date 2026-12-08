@@ -1,4 +1,4 @@
-from domain.capture import ArtifactReference, PendingPackage, PreparedPackage, PublishedPackage
+from domain.capture import ArtifactReference, PendingPackage, PreparedPackage, PublishedPackage, artifacts
 from domain.capture.crawl import MANIFEST_PUBLISHED
 from domain.capture.package import (
     DECISION_COMPENSATE,
@@ -53,7 +53,7 @@ def prepared_package_from_record(
 
     return PreparedPackage(
         archive_id=record.archive_id,
-        artifact=ArtifactReference(
+        artifact=artifacts.ArtifactReference(
             record.package_bucket,
             record.package_key,
             record.package_digest,

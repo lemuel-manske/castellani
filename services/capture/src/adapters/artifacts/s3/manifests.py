@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 from typing import TYPE_CHECKING
 
-from domain.capture import ArtifactReference, manifest_key
+from domain.capture import ArtifactReference, manifest_key, artifacts
 from domain.capture.manifest import ManifestArtifactsStore
 from topology.buckets import ARCHIVE_MANIFESTS_BUCKET
 
@@ -18,8 +18,8 @@ class S3ManifestArtifacts(ManifestArtifactsStore):
     def __init__(self, client: S3Client) -> None:
         self.client = client
 
-    async def persist_manifest(self, archive_id: str, body: bytes) -> ArtifactReference:
-        def persist() -> ArtifactReference:
+    async def persist_manifest(self, archive_id: str, body: bytes) -> artifacts.ArtifactReference:
+        def persist() -> artifacts.ArtifactReference:
             digest = hashlib.sha256(body).hexdigest()
             key = manifest_key(archive_id, digest)
 
@@ -30,7 +30,7 @@ class S3ManifestArtifacts(ManifestArtifactsStore):
                 ContentType="application/json",
             )
 
-            return ArtifactReference(
+            return artifacts.ArtifactReference(
                 bucket=ARCHIVE_MANIFESTS_BUCKET,
                 key=key,
                 sha256=digest,
@@ -39,11 +39,11 @@ class S3ManifestArtifacts(ManifestArtifactsStore):
 
         return await asyncio.to_thread(persist)
 
-    async def read_manifest(self, key: str) -> tuple[bytes, ArtifactReference]:
-        def read() -> tuple[bytes, ArtifactReference]:
+    async def read_manifest(self, key: str) -> tuple[bytes, artifacts.ArtifactReference]:
+        def read() -> tuple[bytes, artifacts.ArtifactReference]:
             body = read_object(self.client, ARCHIVE_MANIFESTS_BUCKET, key)
 
-            return body, ArtifactReference(
+            return body, artifacts.ArtifactReference(
                 bucket=ARCHIVE_MANIFESTS_BUCKET,
                 key=key,
                 sha256=hashlib.sha256(body).hexdigest(),

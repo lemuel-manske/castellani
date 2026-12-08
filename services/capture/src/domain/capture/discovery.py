@@ -1,19 +1,42 @@
+from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from ..roles import DomainService, ValueObject
-from .crawl import CrawlScope, DiscoveredPage, DiscoveryStore
-from .task import PageTask
+from .crawl import CrawlScope
+from .frontier import ArchiveRunID
+from .task import Task
+from .url import URL
 
 MAX_NEW_PAGES_PER_BATCH = 30
 MAX_DEPTH_UPDATES_PER_BATCH = 18
 
 
 @dataclass(frozen=True)
+class DiscoveredPage(ValueObject):
+    """A normalized navigational page discovered one hop from a parent task."""
+
+    id: URL
+
+    depth: int
+
+    outgoing_links: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.depth < 0:
+            raise ValueError("depth must not be negative")
+
+
+@dataclass(frozen=True)
 class DiscoveryPlan(ValueObject):
     new_pages: tuple[DiscoveredPage, ...]
-    depth_updates: Mapping[str, int]
+    depth_updates: Mapping[URL, int]
+
+
+class DiscoveryStore(ABC):
+    @abstractmethod
+    def find(self, archive_run_id: ArchiveRunID, url: URL) -> DiscoveredPage | None: ...
 
 
 class DiscoveryPlanner(DomainService):
@@ -22,9 +45,9 @@ class DiscoveryPlanner(DomainService):
 
     def plan(
         self,
-        parent: PageTask,
-        discovered: tuple[DiscoveredPage, ...],
+        parent: Task,
         scope: CrawlScope,
+        discovered: tuple[DiscoveredPage, ...],
         max_depth: int,
         admitted: int,
         maximum: int,
@@ -32,39 +55,42 @@ class DiscoveryPlanner(DomainService):
         max_depth_updates: int = MAX_DEPTH_UPDATES_PER_BATCH,
     ) -> DiscoveryPlan:
         queue = deque(discovered)
-        new_pages: dict[str, DiscoveredPage] = {}
-        depth_updates: dict[str, int] = {}
-        seen: dict[str, int] = {}
+
         remaining = max(0, maximum - admitted)
+
+        depth_updates: dict[URL, int] = {}
+        new_pages: dict[URL, DiscoveredPage] = {}
+        seen: dict[URL, int] = {}
 
         while queue:
             page = queue.popleft()
-            url_key = page.identity.cannon_url
 
-            if url_key == parent.url_key:
+            url = page.id
+
+            if url == parent.url:
                 continue
 
-            previous_depth = seen.get(url_key)
+            previous_depth = seen.get(url)
 
             if previous_depth is not None and page.depth >= previous_depth:
                 continue
 
-            seen[url_key] = page.depth
+            seen[url] = page.depth
 
-            if url_key in new_pages:
-                new_pages[url_key] = replace(new_pages[url_key], depth=page.depth)
+            if url in new_pages:
+                new_pages[url] = replace(new_pages[url], depth=page.depth)
 
                 continue
 
-            existing = self.pages.find(parent.archive_id, url_key)
+            existing = self.pages.find(parent.archive_run_id, url)
 
             if existing is None:
                 if len(new_pages) < remaining and len(new_pages) < max_new_pages:
-                    new_pages[url_key] = page
+                    new_pages[url] = page
 
                 continue
 
-            if existing.identity.navigation_url != page.identity.navigation_url:
+            if existing.id.navigation_url != page.id.navigation_url:
                 raise RuntimeError(
                     "URL identity hash collision: stored navigation identity differs"
                 )
@@ -72,11 +98,19 @@ class DiscoveryPlanner(DomainService):
             if existing.depth <= page.depth:
                 continue
 
-            if url_key not in depth_updates and len(depth_updates) >= max_depth_updates:
+            if url not in depth_updates and len(depth_updates) >= max_depth_updates:
                 continue
 
-            depth_updates[url_key] = min(depth_updates.get(url_key, page.depth), page.depth)
-            task = PageTask(parent.archive_id, url_key, page.identity.navigation_url, page.depth)
-            queue.extend(task.discover(existing.outgoing_links, scope, max_depth))
+            depth_updates[url] = min(depth_updates.get(url, page.depth), page.depth)
 
-        return DiscoveryPlan(tuple(new_pages.values()), depth_updates)
+            queue.extend(
+                replace(parent, url=url, depth=page.depth).discover(
+                    existing.outgoing_links,
+                    scope,
+                    max_depth,
+                )
+            )
+
+        urls = tuple(new_pages.values())
+
+        return DiscoveryPlan(urls, depth_updates)

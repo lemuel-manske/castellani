@@ -7,10 +7,10 @@ from adapters.artifacts.s3 import (
     S3PackageArtifacts,
     S3WACZArtifacts,
 )
-from domain.capture.archive import WACZArtifactsStore
 from domain.capture.capture import CaptureAttemptStore
 from domain.capture.manifest import ManifestArtifactsStore
 from domain.capture.package import ArchiveDecisionStore, PackageArtifactsStore
+import domain.capture.wacz
 
 
 @pytest.mark.parametrize(
@@ -20,7 +20,7 @@ from domain.capture.package import ArchiveDecisionStore, PackageArtifactsStore
         (S3DecisionArtifacts, ArchiveDecisionStore),
         (S3ManifestArtifacts, ManifestArtifactsStore),
         (S3PackageArtifacts, PackageArtifactsStore),
-        (S3WACZArtifacts, WACZArtifactsStore),
+        (S3WACZArtifacts, domain.capture.wacz.WACZArtifactsStore),
     ),
 )
 def test_s3_adapter_implements_one_port(adapter: type, port: type) -> None:

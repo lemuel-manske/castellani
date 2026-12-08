@@ -29,7 +29,7 @@ class DynamoDBDiscoveryStore(DiscoveryStore):
                 discovery_url=record.discovery_url or record.url,
                 fetch_url=record.fetch_url,
                 navigation_url=record.navigation_url,
-                cannon_url=record.url_key,
+                key=record.url_key,
             ),
             depth=record.depth,
             outgoing_links=record.outgoing_links,

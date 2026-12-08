@@ -4,15 +4,7 @@ import pytest
 
 from application.capture.archive_finalization import PendingManifestRecover
 from application.capture.ports.runtime import CrawlFinalizer
-from domain.capture import (
-    URL,
-    ArtifactReference,
-    CaptureOutcome,
-    Crawl,
-    PageCapture,
-    Task,
-    manifest_key,
-)
+from domain.capture import URL, ArtifactReference, CaptureOutcome, Crawl, PageCapture, Task, manifest_key, artifacts
 from domain.capture.crawl import CrawlStarterStore
 from domain.capture.manifest import ManifestRepositoryStore
 from domain.capture.package import ArchivePublicationStore
@@ -40,7 +32,7 @@ async def test_pending_manifest_processor_recovers_a_missed_finalization(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.cannon_url)
+    claim = await task_repository.claim("archive-1", identity.key)
 
     assert claim is not None
 
@@ -93,7 +85,7 @@ def outcome_for(
             discovered_urls=(),
         ),
         warc_artifacts=(
-            ArtifactReference(
+            artifacts.ArtifactReference(
                 bucket="warcs",
                 key="warcs/seed.warc.gz",
                 sha256="0" * 64,

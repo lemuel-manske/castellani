@@ -2,6 +2,7 @@ import ipaddress
 import re
 from dataclasses import dataclass
 from hashlib import sha256
+from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from crawler import is_valid_url
@@ -24,7 +25,8 @@ class InvalidURL(ValueError):
 class URL(ValueObject):
     """URL identity."""
 
-    cannon_url: str
+    key: str  # the cannon url
+
     discovery_url: str
     fetch_url: str
     navigation_url: str
@@ -45,8 +47,10 @@ class URL(ValueObject):
         if parsed.port == 0:
             raise InvalidURL("url port must be between 1 and 65535")
 
-        hostname = normalize_hostname(parsed.hostname)
         default_port = SCHEME_TO_PORT[parsed.scheme]
+
+        hostname = normalize_hostname(parsed.hostname)
+
         authority = f"[{hostname}]" if ":" in hostname else hostname
 
         if parsed.port is not None and parsed.port != default_port:
@@ -59,17 +63,21 @@ class URL(ValueObject):
             path = "/"
 
         query = normalize_component(parsed.query, safe=SAFE_PATH)
-        fetch_url = urlunsplit((parsed.scheme, authority, path, query, ""))
         fragment = normalize_component(parsed.fragment, safe=SAFE_PATH)
+
+        fetch_url = urlunsplit((parsed.scheme, authority, path, query, ""))
+
         navigation_fragment = (
             fragment if fragment.startswith("/") or fragment.startswith("!/") else ""
         )
+
         navigation_url = f"{fetch_url}#{navigation_fragment}" if navigation_fragment else fetch_url
         identity = f"url-v{URL_IDENTITY_VERSION}:{navigation_url}"
+
         digest = sha256(identity.encode("utf-8")).hexdigest()
 
         return cls(
-            cannon_url=f"v{URL_IDENTITY_VERSION}-{digest}",
+            key=f"v{URL_IDENTITY_VERSION}-{digest}",
             discovery_url=raw_url,
             fetch_url=fetch_url,
             navigation_url=navigation_url,
@@ -79,6 +87,15 @@ class URL(ValueObject):
         parsed = urlsplit(self.fetch_url)
 
         return f"{parsed.scheme}://{parsed.netloc}"
+
+    def __eq__(self, other: Any) -> bool:
+        if not isinstance(other, URL):
+            return NotImplemented
+
+        return self.key == other.key
+
+    def __hash__(self) -> int:
+        return hash(self.key)
 
 
 def normalize_hostname(hostname: str) -> str:

@@ -9,17 +9,7 @@ from uuid import uuid4
 from botocore.exceptions import ClientError
 
 from application.capture.ports.clock import Clock
-from domain.capture import (
-    ArtifactReference,
-    CompensatingPackage,
-    InvalidArchiveDecision,
-    PackageCommitRejected,
-    PendingPackage,
-    PublishedPackage,
-    archive_compensated_message_id,
-    archive_prepared_message_id,
-    archive_published_message_id,
-)
+from domain.capture import ArtifactReference, CompensatingPackage, InvalidArchiveDecision, PackageCommitRejected, PendingPackage, PublishedPackage, archive_compensated_message_id, archive_prepared_message_id, archive_published_message_id, artifacts
 from domain.capture.package import (
     DECISION_COMPENSATE,
     DECISION_PUBLISH,
@@ -126,7 +116,7 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationStore):
         await asyncio.to_thread(release)
 
     async def prepare(
-        self, package: Package, artifact: ArtifactReference, occurred_at: float
+        self, package: Package, artifact: artifacts.ArtifactReference, occurred_at: float
     ) -> None:
         pending = package.ensure_pending()
 
@@ -328,7 +318,7 @@ class DynamoDBArchivePublicationRepository(ArchivePublicationStore):
         self,
         record: RunRecord | None,
         pending: PendingPackage,
-        artifact: ArtifactReference,
+        artifact: artifacts.ArtifactReference,
         message_id: str,
     ) -> bool:
         if record is None or record.package_digest is None:

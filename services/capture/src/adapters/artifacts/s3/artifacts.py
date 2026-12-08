@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from domain.capture import ArtifactReference, Task
+from domain.capture import ArtifactReference, Task, artifacts
 from domain.capture.capture import CaptureAttemptStore
 from topology.buckets import ARCHIVE_ARTIFACTS_BUCKET
 
@@ -44,16 +44,16 @@ class S3AttemptStore(CaptureAttemptStore):
         directory: Path,
         snapshot_id: str,
         warc_files: tuple[Path, ...],
-    ) -> tuple[ArtifactReference, ...]:
+    ) -> tuple[artifacts.ArtifactReference, ...]:
         claim = task.ensure_claimed()
 
-        def upload_artifacts() -> tuple[ArtifactReference, ...]:
+        def upload_artifacts() -> tuple[artifacts.ArtifactReference, ...]:
             if not warc_files:
                 raise ValueError("a capture must produce at least one WARC file")
 
             root = directory.resolve(strict=True)
 
-            references: list[ArtifactReference] = []
+            references: list[artifacts.ArtifactReference] = []
             seen_keys: set[str] = set()
 
             for path in warc_files:
@@ -94,7 +94,7 @@ class S3AttemptStore(CaptureAttemptStore):
                     raise RuntimeError(f"S3 artifact size mismatch for {key}")
 
                 references.append(
-                    ArtifactReference(
+                    artifacts.ArtifactReference(
                         bucket=ARCHIVE_ARTIFACTS_BUCKET,
                         key=key,
                         sha256=sha256,

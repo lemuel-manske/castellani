@@ -1,7 +1,7 @@
 from fastapi import Request
 from fastapi.responses import Response
 
-from domain.capture import InvalidArchiveCursor, WACZRangeNotSatisfiable
+from domain.capture import InvalidArchiveCursor, WACZRangeNotSatisfiable, wacz
 from utils.problem import problem
 
 
@@ -14,7 +14,7 @@ async def handle_archive_error(_: Request, error: Exception) -> Response:
             "The pagination cursor is invalid for this archive.",
         )
 
-    if isinstance(error, WACZRangeNotSatisfiable):
+    if isinstance(error, wacz.WACZRangeNotSatisfiable):
         return problem(
             416,
             "range-not-satisfiable",

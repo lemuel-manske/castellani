@@ -3,14 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from domain.capture import (
-    DECISION_PUBLISH,
-    REPLAY_READY,
-    ArtifactReference,
-    InvalidPageLimit,
-    PageListing,
-    SnapshotReference,
-)
+from domain.capture import DECISION_PUBLISH, REPLAY_READY, ArtifactReference, InvalidPageLimit, PageListing, SnapshotReference, artifacts
 from domain.capture.archive import ArchiveCatalogStore
 
 from .queries.archive import MAX_PAGE_LIMIT, query_pages
@@ -51,8 +44,8 @@ class DynamoDBArchiveCatalog(ArchiveCatalogStore):
 
         return await asyncio.to_thread(read)
 
-    async def read_package(self, archive_id: str) -> ArtifactReference | None:
-        def read() -> ArtifactReference | None:
+    async def read_package(self, archive_id: str) -> artifacts.ArtifactReference | None:
+        def read() -> artifacts.ArtifactReference | None:
             run = read_run(self.client, archive_id)
 
             if run is None or run.decision != DECISION_PUBLISH:
@@ -69,7 +62,7 @@ class DynamoDBArchiveCatalog(ArchiveCatalogStore):
             if not bucket or not key or not digest or size_bytes is None:
                 return None
 
-            return ArtifactReference(
+            return artifacts.ArtifactReference(
                 bucket=bucket,
                 key=key,
                 sha256=digest,

@@ -1,7 +1,3 @@
-class Databag:
-    """Base class for ad-hoc domain data containers."""
-
-
 class ValueObject:
     """Represents a value with value-based equality, validation, and calculations."""
 
@@ -28,7 +24,3 @@ class DomainPolicy:
 
 class DomainService:
     """Owns a domain operation with no natural entity or value-object owner."""
-
-
-class Command:
-    """Requests an operation without representing its outcome."""

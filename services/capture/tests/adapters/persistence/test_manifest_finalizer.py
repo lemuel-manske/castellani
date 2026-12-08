@@ -4,17 +4,7 @@ import pytest
 
 from application.capture.ports.runtime import CrawlFinalizer
 from contracts.messages import CAPTURE_PAGE_EVENT
-from domain.capture import (
-    URL,
-    ArtifactReference,
-    CaptureOutcome,
-    CrawlMissing,
-    Crawl,
-    PageCapture,
-    PendingPackage,
-    Task,
-    manifest_key,
-)
+from domain.capture import URL, ArtifactReference, CaptureOutcome, CrawlMissing, Crawl, PageCapture, PendingPackage, Task, manifest_key, artifacts
 from domain.capture.crawl import CrawlStarterStore
 from domain.capture.manifest import ManifestRepositoryStore
 from domain.capture.outbox import OutboxStore
@@ -66,7 +56,7 @@ async def test_repository_lists_pending_manifest_archives(
 
     assert await finalization_repository.pending_manifest_archives() == ()
 
-    claim = await task_repository.claim("archive-1", identity.cannon_url)
+    claim = await task_repository.claim("archive-1", identity.key)
 
     assert claim is not None
 
@@ -105,7 +95,7 @@ async def test_finalizer_publishes_a_manifest_for_a_scoped_crawl(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.cannon_url)
+    claim = await task_repository.claim("archive-1", identity.key)
 
     assert claim is not None
 
@@ -133,7 +123,7 @@ async def test_finalizer_publishes_a_failed_seed_manifest(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.cannon_url)
+    claim = await task_repository.claim("archive-1", identity.key)
 
     assert claim is not None
 
@@ -160,7 +150,7 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
 ) -> None:
     seed_url = "https://example.org/"
     identity = URL.of(seed_url)
-    artifact = ArtifactReference(
+    artifact = artifacts.ArtifactReference(
         bucket="warcs",
         key="warcs/1.warc.gz",
         sha256="0" * 64,
@@ -176,7 +166,7 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
         )
     )
 
-    claim = await task_repository.claim("archive-1", identity.cannon_url)
+    claim = await task_repository.claim("archive-1", identity.key)
 
     assert claim is not None
 
@@ -184,7 +174,7 @@ async def test_finalizer_publishes_a_manifest_for_a_completed_seed(
         claim,
         CaptureOutcome(
             archive_id="archive-1",
-            url_key=identity.cannon_url,
+            url_key=identity.key,
             attempt_id=claim.ensure_claimed().attempt_id,
             fence=claim.ensure_claimed().fence,
             snapshot_id="snapshot-1",
@@ -235,7 +225,7 @@ async def test_repository_reads_every_completed_snapshot_after_closure(
         )
     )
 
-    seed_claim = await task_repository.claim("archive-1", seed_identity.cannon_url)
+    seed_claim = await task_repository.claim("archive-1", seed_identity.key)
 
     assert seed_claim is not None
 
@@ -244,7 +234,7 @@ async def test_repository_reads_every_completed_snapshot_after_closure(
         seed_claim, outcome_for(seed_claim, "snapshot-1", datetime(2027, 1, 15, 8, 0, tzinfo=UTC))
     )
 
-    discovered_claim = await task_repository.claim("archive-1", discovered_identity.cannon_url)
+    discovered_claim = await task_repository.claim("archive-1", discovered_identity.key)
 
     assert discovered_claim is not None
 
@@ -267,7 +257,7 @@ async def test_repository_reads_every_completed_snapshot_after_closure(
     assert source.seed_succeeded is True
 
 
-WARC_ARTIFACT = ArtifactReference(
+WARC_ARTIFACT = artifacts.ArtifactReference(
     bucket="warcs",
     key="warcs/seed.warc.gz",
     sha256="0" * 64,

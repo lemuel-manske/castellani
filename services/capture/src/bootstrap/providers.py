@@ -59,7 +59,7 @@ from application.capture.start_crawls import StartCrawlProcessor
 from capture.settings import CaptureSettings
 from capture.worker import new_worker
 from domain.capture.allocation import CaptureReservationStore
-from domain.capture.archive import ArchiveCatalogStore, WACZArtifactsStore
+from domain.capture.archive import ArchiveCatalogStore
 from domain.capture.capture import CaptureAttemptStore
 from domain.capture.crawl import CrawlStarterStore, DiscoveryStore
 from domain.capture.dead_letter import DeadLetterStore
@@ -72,6 +72,7 @@ from domain.capture.package import (
     PackageArtifactsStore,
 )
 from domain.capture.task import TaskStore
+import domain.capture.wacz
 
 
 class MessagingProvider(Provider):
@@ -177,7 +178,7 @@ class ArtifactsProvider(Provider):
         return S3PackageArtifacts(client=client)
 
     @provide
-    def wacz_artifacts(self, client: S3Client) -> WACZArtifactsStore:
+    def wacz_artifacts(self, client: S3Client) -> domain.capture.wacz.WACZArtifactsStore:
         return S3WACZArtifacts(client=client)
 
 

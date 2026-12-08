@@ -5,7 +5,7 @@ import hashlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from domain.capture import ArtifactReference
+from domain.capture import ArtifactReference, artifacts
 from domain.capture.package import PackageArtifactsStore
 from topology.buckets import ARCHIVE_ARTIFACTS_BUCKET
 
@@ -20,7 +20,7 @@ class S3PackageArtifacts(PackageArtifactsStore):
     def __init__(self, client: S3Client) -> None:
         self.client = client
 
-    async def download_artifact(self, reference: ArtifactReference, destination: Path) -> Path:
+    async def download_artifact(self, reference: artifacts.ArtifactReference, destination: Path) -> Path:
         def download() -> Path:
             body = read_object(
                 self.client,
@@ -48,8 +48,8 @@ class S3PackageArtifacts(PackageArtifactsStore):
         path: Path,
         archive_id: str,
         manifest_digest: str,
-    ) -> ArtifactReference:
-        def upload() -> ArtifactReference:
+    ) -> artifacts.ArtifactReference:
+        def upload() -> artifacts.ArtifactReference:
             digest = file_digest(path)
 
             key = package_key(archive_id, manifest_digest, digest)
@@ -76,7 +76,7 @@ class S3PackageArtifacts(PackageArtifactsStore):
             if metadata.get("ContentLength") != size_bytes:
                 raise RuntimeError(f"S3 package size mismatch for {key}")
 
-            return ArtifactReference(
+            return artifacts.ArtifactReference(
                 bucket=ARCHIVE_ARTIFACTS_BUCKET,
                 key=key,
                 sha256=digest,

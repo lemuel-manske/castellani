@@ -9,22 +9,7 @@ from support.package_transitions import publish_package as do_publish_package
 
 from application.capture.archive_retrieval import ArchiveRetrieval
 from application.capture.ports.runtime import CrawlFinalizer
-from domain.capture import (
-    URL,
-    ArchivePage,
-    ArtifactReference,
-    CaptureOutcome,
-    Crawl,
-    InvalidPageLimit,
-    PageCapture,
-    PageListing,
-    PreparedPackage,
-    PublishedPackage,
-    SnapshotReference,
-    Task,
-    WACZObject,
-    WACZRangeNotSatisfiable,
-)
+from domain.capture import URL, ArchivePage, ArtifactReference, CaptureOutcome, Crawl, InvalidPageLimit, PageCapture, PageListing, PreparedPackage, PublishedPackage, SnapshotReference, Task, WACZObject, WACZRangeNotSatisfiable, wacz, artifacts
 from domain.capture.crawl import CrawlStarterStore
 from domain.capture.package import ArchivePublicationStore, PackageArtifactsStore
 from domain.capture.task import TaskStore
@@ -60,7 +45,7 @@ async def test_list_pages_paginates_over_discovered_pages(
     seed_url = "https://example.org/"
     discovered_url = "https://example.org/next"
     await start_archive(crawl_starter)
-    claim = await task_repository.claim("archive-1", URL.of(seed_url).cannon_url)
+    claim = await task_repository.claim("archive-1", URL.of(seed_url).key)
 
     assert claim is not None
 
@@ -95,7 +80,7 @@ async def test_read_snapshot_returns_the_completed_snapshot(
 
     await start_archive(crawl_starter)
 
-    claim = await task_repository.claim("archive-1", identity.cannon_url)
+    claim = await task_repository.claim("archive-1", identity.key)
 
     assert claim is not None
 
@@ -292,7 +277,7 @@ async def test_read_wacz_rejects_an_unsatisfiable_range(
         tmp_path,
     )
 
-    with pytest.raises(WACZRangeNotSatisfiable) as raised:
+    with pytest.raises(wacz.WACZRangeNotSatisfiable) as raised:
         await archive_retrieval.read_wacz("archive-1", range_=(20, 25))
 
     assert raised.value.content_length == len(WACZ_BYTES)
@@ -344,7 +329,7 @@ def outcome_for(claim: Task) -> CaptureOutcome:
             discovered_urls=(),
         ),
         warc_artifacts=(
-            ArtifactReference(
+            artifacts.ArtifactReference(
                 bucket="warcs",
                 key="warcs/seed.warc.gz",
                 sha256="0" * 64,
@@ -361,13 +346,13 @@ async def publish_archive(
     publication_repository: ArchivePublicationStore,
     package_artifacts: PackageArtifactsStore,
     tmp_path: Path,
-) -> ArtifactReference:
+) -> artifacts.ArtifactReference:
     seed_url = "https://example.org/"
     identity = URL.of(seed_url)
 
     await start_archive(crawl_starter)
 
-    claim = await task_repository.claim("archive-1", identity.cannon_url)
+    claim = await task_repository.claim("archive-1", identity.key)
 
     assert claim is not None
 
