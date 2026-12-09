@@ -39,6 +39,7 @@ from application.capture.auth_wait import AuthWaitService
 from application.capture.dead_letters import DeadLetterAccounting
 from application.capture.page_tasks import PageTaskProcessor
 from application.capture.start_crawls import StartCrawlProcessor
+from capture.fault_injection import CaptureFaultInjection
 from ports.login import AuthProfileCipher
 from topology.tables import CAPTURE_TABLES
 
@@ -192,6 +193,12 @@ class CaptureRuntime:
                 auth_contexts=auth_contexts,
                 limits=CaptureLimits(
                     allow_private_networks=self.settings.allow_private_networks,
+                ),
+                fault_injection=CaptureFaultInjection(
+                    latency_seconds=self.settings.fault_injection_latency_seconds,
+                    failure_rate=self.settings.fault_injection_failure_rate,
+                    archive_id=self.settings.fault_injection_archive_id,
+                    point=self.settings.fault_injection_point,
                 ),
             )
 

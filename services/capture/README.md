@@ -35,7 +35,19 @@ The crawler library uses pywb as an HTTP(S) recording proxy. The runtime uses a 
 | `CAPTURE_CONTRACTS_DIR` | Directory containing JSON Schema contracts |
 | `CAPTURE_BROWSER_SLOT_COUNT` | Maximum concurrent browser slots. Defaults to 10 |
 | `CAPTURE_HOST_REQUEST_INTERVAL_SECONDS` | Minimum deployment-wide interval between page captures for the same host. Defaults to 1 second; set to 0 to disable |
+| `CAPTURE_FAULT_INJECTION_LATENCY_SECONDS` | Adds latency before page capture for failure demonstrations. Defaults to 0 |
+| `CAPTURE_FAULT_INJECTION_FAILURE_RATE` | Probability from 0 to 1 that the selected capture fault point fails. Defaults to 0 |
+| `CAPTURE_FAULT_INJECTION_ARCHIVE_ID` | Optional archive ID to limit injected faults to one archive. Empty applies them to every archive |
+| `CAPTURE_FAULT_INJECTION_POINT` | `capture.page` fails before capture; `capture.artifact_persisted` fails after the WARC artifact is staged, for compensation demonstrations. Defaults to `capture.page` |
 | `CAPTURE_LEASE_DURATION_SECONDS` | Capture lease duration. Defaults to 60 seconds |
+
+For a deterministic partial-effect failure in a local Compose deployment, configure
+`CAPTURE_FAULT_INJECTION_FAILURE_RATE=1`,
+`CAPTURE_FAULT_INJECTION_POINT=capture.artifact_persisted`, and set
+`CAPTURE_FAULT_INJECTION_ARCHIVE_ID` to the target archive. To add latency instead,
+set `CAPTURE_FAULT_INJECTION_LATENCY_SECONDS` (for example, `90`). Restart the
+Capture worker after changing these variables. Leave the failure rate and latency
+at `0` to disable injection.
 | `CAPTURE_OUTBOX_LEASE_SECONDS` | Outbox lease duration. Defaults to 30 seconds |
 | `CAPTURE_OUTBOX_POLL_SECONDS` | Outbox polling interval. Defaults to 0.5 seconds |
 | `CAPTURE_OUTBOX_RETRY_SECONDS` | Outbox retry delay. Defaults to 5 seconds |

@@ -7,6 +7,7 @@ from crawler import CaptureLimits, capture_page
 from crawler.results import AuthRejected
 from opentelemetry import trace
 
+from capture.fault_injection import CaptureFaultInjection
 from domain.capture import (
     DEFAULT_AUTH_GENERATION,
     AuthContext,
@@ -80,12 +81,14 @@ class ConcreteCaptureWorker(CaptureRunner):
         artifacts: ArtifactStore,
         auth_contexts: AuthContextStore,
         limits: CaptureLimits | None = None,
+        fault_injection: CaptureFaultInjection | None = None,
         on_error: Callable[[Exception], Awaitable[None]] | None = None,
     ) -> None:
         self.task_repository = task_repository
         self.capacity_allocator = capture_allocator
         self.host_rate_limiter = host_rate_limiter
         self.executor = CaptureExecutor(limits=limits)
+        self.fault_injection = fault_injection or CaptureFaultInjection()
         self.artifacts = artifacts
         self.auth_contexts = auth_contexts
 
@@ -266,6 +269,11 @@ class ConcreteCaptureWorker(CaptureRunner):
 
         auth_generation_state[0] = auth_context.generation
 
+        await self.fault_injection.before_capture(
+            claim_state[0].task.archive_id,
+            claim_state[0].task.url_key,
+        )
+
         artifact: CaptureArtifact = await self.executor.execute(
             claim_state[0].task.url,
             directory,
@@ -289,6 +297,11 @@ class ConcreteCaptureWorker(CaptureRunner):
             directory,
             snapshot_id,
             artifact.warc_files,
+        )
+
+        await self.fault_injection.after_artifact_persisted(
+            claim.task.archive_id,
+            claim.task.url_key,
         )
 
         outcome = CaptureOutcome(
