@@ -32,6 +32,9 @@ func main() {
 }
 
 func run(logger *slog.Logger) error {
+	stopTracing := startTracing(logger)
+	defer stopTracing()
+
 	config, err := LoadConfig(os.Getenv)
 
 	if err != nil {

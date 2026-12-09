@@ -1,0 +1,6 @@
+name: D3 — Listar páginas capturadas
+description: Mostra a URL e o estado da página arquivada. O Posting guarda o `snapshotId` para a próxima etapa.
+method: GET
+url: http://127.0.0.1:8080/archives/${DEMO_ARCHIVE_ID}/pages
+captures:
+  DEMO_SNAPSHOT_ID: items[0].snapshotId

@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
 	"net/url"
 	"time"
 
 	"github.com/lemuel-manske/castellani/libs/httpx"
 	"github.com/lemuel-manske/castellani/services/gateway/common"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 const (
@@ -38,13 +40,13 @@ func NewClient(origin url.URL, timeout time.Duration) *Client {
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
-			Transport: &http.Transport{
+			Transport: otelhttp.NewTransport(&http.Transport{
 				Proxy:                 http.ProxyFromEnvironment,
 				MaxIdleConns:          maxIdleConnections,
 				MaxIdleConnsPerHost:   maxIdleConnectionsPerHost,
 				IdleConnTimeout:       idleConnectionTimeout,
 				ResponseHeaderTimeout: timeout,
-			},
+			}),
 		},
 	}
 }

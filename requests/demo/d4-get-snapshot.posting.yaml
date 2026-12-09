@@ -1,0 +1,6 @@
+name: D4 — Inspecionar o snapshot
+description: Mostra os metadados da captura, incluindo a URL, o tipo de conteúdo e quando a página foi capturada.
+method: GET
+url: http://127.0.0.1:8080/archives/${DEMO_ARCHIVE_ID}/snapshots/${DEMO_SNAPSHOT_ID}
+captures:
+  DEMO_SNAPSHOT_URL: url

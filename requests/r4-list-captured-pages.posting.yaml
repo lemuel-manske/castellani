@@ -1,0 +1,4 @@
+name: R4/R6 — Listar páginas capturadas
+description: Depois de `COMPLETED`, confirme três URLs distintas em R4 ou uma única página em R6.
+method: GET
+url: http://127.0.0.1:8080/archives/${ARCHIVE_ID}/pages

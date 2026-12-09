@@ -1,0 +1,20 @@
+name: R2 — Disputar vagas de captura
+description: |-
+  Rode `./scripts/demo.sh r2` e abra `watch -n 1 ./scripts/demo.sh slots`.
+  Envie uma vez para arquivar cinco páginas. Mostre as duas vagas ocupadas por tentativas diferentes e acompanhe o progresso até `COMPLETED`.
+method: POST
+url: http://127.0.0.1:8080/archives
+body:
+  content: |-
+    {
+      "seedUrl": "https://httpbin.org/links/5/0",
+      "maxDepth": 1,
+      "maxPages": 5
+    }
+  content_type: application/json
+headers:
+  - name: Idempotency-Key
+    value: live-demo-r2-${$uuid}
+captures:
+  ARCHIVE_ID: archiveId
+  ARCHIVE_STATUS_PATH: statusUrl

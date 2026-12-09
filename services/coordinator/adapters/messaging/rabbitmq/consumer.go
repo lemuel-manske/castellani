@@ -7,6 +7,11 @@ import (
 	"fmt"
 	"slices"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/lemuel-manske/castellani/services/coordinator/contracts"
 	"github.com/lemuel-manske/castellani/services/coordinator/domain"
 	"github.com/lemuel-manske/castellani/services/coordinator/topology"
@@ -82,7 +87,25 @@ func (c *RabbitConsumer) handleDelivery(
 	ctx context.Context,
 	delivery amqp.Delivery,
 	handle func(context.Context, domain.Event) error,
-) error {
+) (result error) {
+	ctx = otel.GetTextMapPropagator().Extract(ctx, traceCarrier(delivery.Headers))
+	ctx, span := otel.Tracer("castellani.rabbitmq").Start(
+		ctx,
+		"rabbitmq.process",
+		trace.WithSpanKind(trace.SpanKindConsumer),
+		trace.WithAttributes(
+			attribute.String("messaging.system", "rabbitmq"),
+			attribute.String("messaging.destination.name", topology.CoordinatorQueue),
+			attribute.String("messaging.message.id", delivery.MessageId),
+		),
+	)
+	defer func() {
+		if result != nil {
+			span.SetStatus(codes.Error, "processing failed")
+		}
+		span.End()
+	}()
+
 	event, decodeErr := eventFromMessage(delivery.Body)
 
 	if decodeErr != nil {

@@ -112,10 +112,12 @@ func claimOutboxEntry(
 	}
 
 	return application.Message{
-		ID:      id,
-		Type:    stringValue(updated.Attributes["type"]),
-		Payload: []byte(stringValue(updated.Attributes["envelope"])),
-		Lease:   token,
+		ID:          id,
+		Type:        stringValue(updated.Attributes["type"]),
+		Payload:     []byte(stringValue(updated.Attributes["envelope"])),
+		Lease:       token,
+		TraceParent: stringValue(updated.Attributes["traceparent"]),
+		TraceState:  stringValue(updated.Attributes["tracestate"]),
 	}, true, nil
 }
 

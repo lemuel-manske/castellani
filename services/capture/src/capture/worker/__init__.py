@@ -1,5 +1,6 @@
 from crawler.results import CaptureLimits
 
+from capture.fault_injection import CaptureFaultInjection
 from ports.capture import (
     AuthContextStore,
     CaptureAllocator,
@@ -18,6 +19,7 @@ def new_worker(
     artifacts: ArtifactStore,
     auth_contexts: AuthContextStore,
     limits: CaptureLimits,
+    fault_injection: CaptureFaultInjection | None = None,
 ) -> ConcreteCaptureWorker:
     return ConcreteCaptureWorker(
         task_repository=task_repository,
@@ -26,6 +28,7 @@ def new_worker(
         artifacts=artifacts,
         auth_contexts=auth_contexts,
         limits=limits,
+        fault_injection=fault_injection,
     )
 
 

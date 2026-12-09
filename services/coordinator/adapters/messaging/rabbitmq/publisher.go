@@ -6,6 +6,12 @@ import (
 	"fmt"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/lemuel-manske/castellani/services/coordinator/application"
 	"github.com/lemuel-manske/castellani/services/coordinator/domain"
 	"github.com/lemuel-manske/castellani/services/coordinator/topology"
@@ -15,6 +21,11 @@ import (
 const publishTimeout = 15 * time.Second
 
 func (p *RabbitPublisher) Publish(ctx context.Context, message application.Message) error {
+	ctx = propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{
+		"traceparent": message.TraceParent,
+		"tracestate":  message.TraceState,
+	})
+
 	publishing := amqp.Publishing{
 		DeliveryMode: amqp.Persistent,
 		ContentType:  "application/json",
@@ -58,7 +69,30 @@ func (p *RabbitPublisher) publish(
 	ctx context.Context,
 	exchange, routingKey string,
 	message amqp.Publishing,
-) error {
+) (result error) {
+	ctx, span := otel.Tracer("castellani.rabbitmq").Start(
+		ctx,
+		"rabbitmq.publish",
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(
+			attribute.String("messaging.system", "rabbitmq"),
+			attribute.String("messaging.destination.name", exchange),
+			attribute.String("messaging.message.id", message.MessageId),
+		),
+	)
+	defer func() {
+		if result != nil {
+			span.SetStatus(codes.Error, "publish failed")
+		}
+		span.End()
+	}()
+
+	if message.Headers == nil {
+		message.Headers = amqp.Table{}
+	}
+	carrier := traceCarrier(message.Headers)
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+
 	connection, err := amqp.Dial(p.url)
 
 	if err != nil {

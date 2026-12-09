@@ -29,10 +29,12 @@ type AcceptedArchive struct {
 }
 
 type Message struct {
-	ID      string
-	Type    string
-	Payload []byte
-	Lease   string
+	ID          string
+	Type        string
+	Payload     []byte
+	Lease       string
+	TraceParent string
+	TraceState  string
 }
 
 type ArchiveRepository interface {
