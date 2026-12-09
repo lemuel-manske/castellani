@@ -1,7 +1,0 @@
-name: 07 — Ler um trecho do WACZ
-description: Mostra `206 Partial Content` e o cabeçalho `Content-Range` ao solicitar os quatro primeiros bytes do pacote.
-method: GET
-url: http://127.0.0.1:8080/archives/${ARCHIVE_ID}/wacz
-headers:
-  - name: Range
-    value: bytes=0-3

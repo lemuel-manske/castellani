@@ -1,4 +1,0 @@
-name: 01 — Verificar o Gateway
-description: Confirma que o Gateway está pronto para receber requisições.
-method: GET
-url: http://127.0.0.1:8080/health/ready

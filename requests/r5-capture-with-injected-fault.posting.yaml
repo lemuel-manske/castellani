@@ -1,0 +1,21 @@
+name: "R5 — Captura com falha injetada"
+description: |-
+  Antes de enviar, rode na raiz:
+  `CAPTURE_FAULT_INJECTION_LATENCY_SECONDS=5 CAPTURE_FAULT_INJECTION_FAILURE_RATE=1 CAPTURE_FAULT_INJECTION_POINT=capture.page CAPTURE_FAULT_INJECTION_ARCHIVE_ID= docker compose up -d --no-deps --force-recreate --wait --scale capture-worker=1 capture-worker`
+  A API responde `202`; em **Acompanhar o progresso**, aguarde `FAILED`. Depois da demo, restaure a latência e a taxa para `0` e recrie o worker.
+method: POST
+url: http://127.0.0.1:8080/archives
+body:
+  content: |-
+    {
+      "seedUrl": "https://httpbin.org/html",
+      "maxDepth": 0,
+      "maxPages": 1
+    }
+  content_type: application/json
+headers:
+  - name: Idempotency-Key
+    value: live-demo-r5-${$uuid}
+captures:
+  ARCHIVE_ID: archiveId
+  ARCHIVE_STATUS_PATH: statusUrl

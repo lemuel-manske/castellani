@@ -1,5 +1,5 @@
-name: 02 — Solicitar uma captura
-description: Recebe `202 Accepted` e guarda o ID e o caminho de status do novo arquivamento.
+name: R3 — Solicitar arquivamento
+description: Mostre o `202 Accepted`, o `archiveId` e o `statusUrl`. Use Acompanhar o progresso para consultar o mesmo arquivamento.
 method: POST
 url: http://127.0.0.1:8080/archives
 body:
@@ -12,7 +12,7 @@ body:
   content_type: application/json
 headers:
   - name: Idempotency-Key
-    value: live-demo-${$uuid}
+    value: live-demo-r3-${$uuid}
 captures:
   ARCHIVE_ID: archiveId
   ARCHIVE_STATUS_PATH: statusUrl

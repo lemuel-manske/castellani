@@ -1,6 +1,0 @@
-name: 08 — Resolver o replay
-description: Mostra o `302` e o cabeçalho `Location` gerados para o snapshot.
-method: GET
-url: http://127.0.0.1:8080/archives/${ARCHIVE_ID}/snapshots/${SNAPSHOT_ID}/replay
-options:
-  follow_redirects: false
