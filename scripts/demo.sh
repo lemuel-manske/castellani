@@ -62,7 +62,7 @@ case "${1:-help}" in
         export CAPTURE_FAULT_INJECTION_LATENCY_SECONDS=8
         configure_workers 3
         printf '\nPainel: watch -n 1 ./scripts/demo.sh slots\n'
-        printf 'No Posting, edite a requisição R4 sem salvar: /links/5/0 e maxPages: 5.\n'
+        printf 'No Posting, envie R2 — Disputar vagas de captura.\n'
         ;;
     r4)
         export CAPTURE_HOST_REQUEST_INTERVAL_SECONDS=0

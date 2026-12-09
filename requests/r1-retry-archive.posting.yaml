@@ -1,4 +1,4 @@
-name: "R1 — Reenviar o mesmo pedido"
+name: R1 — Reenviar o mesmo pedido
 description: |-
   Envie duas vezes sem mudar a chave nem o corpo. As duas respostas devem ser `202 Accepted` com o mesmo `archiveId`.
   Para criar um arquivamento novo em outro ensaio, troque a chave na aba Headers antes do primeiro envio.
