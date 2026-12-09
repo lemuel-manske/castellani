@@ -6,7 +6,11 @@ from .allocation import (
     ReservationID,
 )
 from .attempt import CaptureAttempt, CaptureAttemptID
-from .crawl import CrawlScope
+from .crawl import (
+    CrawlScope,
+    CrawlStarter,
+    StartCrawlCommand,
+)
 from .dead_letter import (
     DEAD_LETTER_PENDING,
     DEAD_LETTER_RECONCILED,
@@ -25,7 +29,12 @@ from .discovery import (
     DiscoveryPlanner,
     DiscoveryStore,
 )
-from .frontier import ArchiveID, ArchiveRunID, CrawlFrontier, CrawlFrontierID
+from .frontier import (
+    ArchiveID,
+    ArchiveRunID,
+    CrawlFrontier,
+    CrawlFrontierID,
+)
 from .manifest import CrawlManifest, CrawlManifestID
 from .outbox import (
     OUTBOX_CLAIMED,
@@ -37,7 +46,7 @@ from .outbox import (
 )
 from .page import CollectionID, Page, PageID
 from .snapshot import Snapshot, SnapshotID, WARCArtifactID
-from .task import Task, TaskID
+from .task import Task, TaskClaim, TaskClaimLostError, TaskID, TaskStore
 from .url import URL, URL_IDENTITY_VERSION, InvalidURL
 from .wacz import (
     WACZ,
@@ -62,6 +71,7 @@ __all__ = [
     "CrawlManifest",
     "CrawlManifestID",
     "CrawlScope",
+    "CrawlStarter",
     "DEAD_LETTER_PENDING",
     "DEAD_LETTER_RECONCILED",
     "DeadLetter",
@@ -90,8 +100,12 @@ __all__ = [
     "ReservationID",
     "Snapshot",
     "SnapshotID",
+    "StartCrawlCommand",
     "Task",
+    "TaskClaim",
+    "TaskClaimLostError",
     "TaskID",
+    "TaskStore",
     "URL",
     "URL_IDENTITY_VERSION",
     "WACZ",

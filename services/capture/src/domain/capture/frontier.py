@@ -11,7 +11,7 @@ type CrawlFrontierID = str
 
 @dataclass(frozen=True)
 class CrawlFrontier(AggregateRoot):
-    id: CrawlFrontierID
+    id_: CrawlFrontierID
 
     archive_run_id: ArchiveRunID
 

@@ -17,7 +17,7 @@ MAX_DEPTH_UPDATES_PER_BATCH = 18
 class DiscoveredPage(ValueObject):
     """A normalized navigational page discovered one hop from a parent task."""
 
-    id: URL
+    id_: URL
 
     depth: int
 
@@ -65,7 +65,7 @@ class DiscoveryPlanner(DomainService):
         while queue:
             page = queue.popleft()
 
-            url = page.id
+            url = page.id_
 
             if url == parent.url:
                 continue
@@ -90,7 +90,7 @@ class DiscoveryPlanner(DomainService):
 
                 continue
 
-            if existing.id.navigation_url != page.id.navigation_url:
+            if existing.id_.navigation_url != page.id_.navigation_url:
                 raise RuntimeError(
                     "URL identity hash collision: stored navigation identity differs"
                 )

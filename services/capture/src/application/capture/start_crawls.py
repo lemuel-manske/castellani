@@ -3,25 +3,20 @@ from contextlib import aclosing
 
 from application.capture.ports.messaging import StartCrawlConsumer
 from domain.capture import (
-    Crawl,
-    is_supported_normalizer_version,
-)
-from domain.capture.crawl import CrawlStarterStore
-from domain.capture.dead_letter import (
     REASON_RETRIES_EXHAUSTED,
-    REASON_UNSUPPORTED_VERSION,
+    ArchiveID,
+    CrawlStarter,
+    StartCrawlCommand,
 )
 
 from .types import Processor
 
 
 class StartCrawlProcessor(Processor):
-    """Drives validated StartCrawl deliveries through a crawl starter."""
-
     def __init__(
         self,
         consumer: StartCrawlConsumer,
-        starter: CrawlStarterStore,
+        starter: CrawlStarter,
     ) -> None:
         self.consumer = consumer
         self.starter = starter
@@ -34,20 +29,17 @@ class StartCrawlProcessor(Processor):
 
                     continue
 
-                if not is_supported_normalizer_version(message.normalizer_version):
-                    await message.dead_letter(REASON_UNSUPPORTED_VERSION)
+                assert message.correlation_id
 
-                    continue
+                archive_id: ArchiveID = message.correlation_id
 
-                crawl = Crawl(
-                    archive_id=message.archive_id,
+                crawl = StartCrawlCommand(
+                    archive_id=archive_id,
                     seed_url=message.seed_url,
                     max_depth=message.max_depth,
                     max_pages=message.max_pages,
                     collection_id=message.collection_id,
                     allowed_origins=message.allowed_origins,
-                    auth_generation=message.auth_generation,
-                    normalizer_version=message.normalizer_version,
                 )
 
                 try:

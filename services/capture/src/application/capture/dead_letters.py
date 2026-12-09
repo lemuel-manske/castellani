@@ -1,6 +1,9 @@
 from contracts.messages import CAPTURE_PAGE_EVENT
-from domain.capture.dead_letter import DeadLetter, DeadLetterStore
-from domain.capture.task import TaskStore
+from domain.capture import (
+    DeadLetter,
+    DeadLetterStore,
+    TaskStore,
+)
 
 
 class DeadLetterAccounting:

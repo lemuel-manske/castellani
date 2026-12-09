@@ -11,7 +11,7 @@ type CrawlManifestID = str
 
 @dataclass(frozen=True)
 class CrawlManifest(Entity):
-    id: CrawlManifestID
+    id_: CrawlManifestID
 
     archive_run_id: ArchiveRunID
     snapshot_ids: tuple[SnapshotID, ...]

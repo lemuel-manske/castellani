@@ -1,2 +1,2 @@
-ARCHIVE_ARTIFACTS_BUCKET = "castellani-archive-artifacts"
-ARCHIVE_MANIFESTS_BUCKET = "castellani-archive-manifests"
+WACZ_BUCKET = "castellani-wacz"
+WARC_BUCKET = "castellani-warc"

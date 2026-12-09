@@ -1,13 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from ..roles import Entity
+from .snapshot import SnapshotID
 from .task import TaskID
-
-if TYPE_CHECKING:
-    from .snapshot import SnapshotID
 
 type CaptureAttemptID = str
 

@@ -8,5 +8,5 @@ class Envelope(TypedDict, Generic[Payload]):
     correlationId: str
     type: str
     version: Literal[1]
-    occurredAt: str
+    occurredAt: float
     payload: Payload

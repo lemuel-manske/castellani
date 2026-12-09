@@ -32,7 +32,7 @@ class WACZ(ValueObject):
 
 @dataclass(frozen=True)
 class WACZArtifact(Entity):
-    id: WACZArtifactID
+    id_: WACZArtifactID
 
     archive_run_id: ArchiveRunID
     manifest_id: CrawlManifestID

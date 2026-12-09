@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
 from ..roles import ValueObject
+from .frontier import ArchiveID
+from .page import CollectionID
 from .url import URL, InvalidURL
 
 
@@ -32,3 +35,22 @@ class CrawlScope(ValueObject):
             return False
 
         return self.origins == other.origins
+
+
+@dataclass(frozen=True)
+class StartCrawlCommand(ValueObject):
+    archive_id: ArchiveID
+
+    seed_url: str
+
+    max_depth: int
+    max_pages: int
+
+    collection_id: CollectionID | None = None
+
+    allowed_origins: tuple[str, ...] = ()
+
+
+class CrawlStarter(ABC):
+    @abstractmethod
+    async def __call__(self, msg: StartCrawlCommand) -> None: ...

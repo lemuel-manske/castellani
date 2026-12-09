@@ -1,5 +1,4 @@
 import os
-
 from boto3.session import Session
 from mypy_boto3_s3.client import S3Client
 from mypy_boto3_s3.type_defs import DeleteTypeDef, ObjectIdentifierTypeDef
@@ -11,13 +10,11 @@ from config.environment import (
     CAPTURE_S3_ENDPOINT_URL,
 )
 from topology.buckets import (
-    ARCHIVE_ARTIFACTS_BUCKET,
-    ARCHIVE_MANIFESTS_BUCKET,
+    WACZ_BUCKET,
 )
 
 BUCKETS: tuple[str, ...] = (
-    ARCHIVE_ARTIFACTS_BUCKET,
-    ARCHIVE_MANIFESTS_BUCKET,
+    WACZ_BUCKET,
 )
 
 DELETE_BATCH_SIZE = 1000

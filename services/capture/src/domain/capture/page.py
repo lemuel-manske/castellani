@@ -9,7 +9,7 @@ type PageID = str
 
 @dataclass(frozen=True)
 class Page(Entity):
-    id: PageID
+    id_: PageID
 
     collection_id: CollectionID
 

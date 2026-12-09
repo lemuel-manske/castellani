@@ -4,7 +4,6 @@ from capture.runtime import CaptureRuntime
 from capture.settings import CaptureSettings
 
 from .providers import (
-    ApplicationProvider,
     ArtifactsProvider,
     MessagingProvider,
     PersistenceProvider,
@@ -20,7 +19,6 @@ def create_container(settings: CaptureSettings) -> AsyncContainer:
         MessagingProvider(),
         ArtifactsProvider(),
         PersistenceProvider(),
-        ApplicationProvider(),
         runtime,
         context={CaptureSettings: settings},
     )

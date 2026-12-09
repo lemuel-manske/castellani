@@ -15,7 +15,7 @@ type WARCArtifactID = str
 
 @dataclass(frozen=True)
 class Snapshot(Entity):
-    id: SnapshotID
+    id_: SnapshotID
 
     page_id: PageID
     archive_run_id: ArchiveRunID

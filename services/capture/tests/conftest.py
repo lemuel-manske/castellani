@@ -1,6 +1,5 @@
 import os
 from collections.abc import AsyncIterator, Iterator
-from types import SimpleNamespace
 
 import aio_pika
 import pytest
@@ -11,33 +10,7 @@ from support.clock import SimpleClock, SimpleSleeper
 from support.dynamodb import cleanup_dynamodb, new_dynamodb_client, setup_dynamodb
 from support.s3 import cleanup_s3, new_s3_client, setup_s3
 
-from capture.worker import runner
 from config.environment import CAPTURE_RABBITMQ_URL
-
-pytest_plugins = [
-    "fixtures.archive_retrieval",
-    "fixtures.capture_allocator",
-    "fixtures.capture_page_deliveries",
-    "fixtures.crawl_starter",
-    "fixtures.crawl_finalizer",
-    "fixtures.dead_letter_ledger",
-    "fixtures.deterministic_attempt_ids",
-    "fixtures.deterministic_lease_tokens",
-    "fixtures.deterministic_package_owners",
-    "fixtures.host_limiter",
-    "fixtures.manifest_finalizer",
-    "fixtures.outbox_repository",
-    "fixtures.package_artifacts",
-    "fixtures.publication_repository",
-    "fixtures.task_repository",
-]
-
-
-@pytest.fixture(autouse=True)
-def worker_clock(monkeypatch: pytest.MonkeyPatch, clock: SimpleClock) -> SimpleClock:
-    monkeypatch.setattr(runner, "time", SimpleNamespace(time=clock))
-
-    return clock
 
 
 @pytest.fixture
