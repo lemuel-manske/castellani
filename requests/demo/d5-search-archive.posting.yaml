@@ -1,0 +1,9 @@
+name: D5 — Buscar no conteúdo arquivado
+description: Busca por `Melville` dentro do arquivamento criado em D1. Mostre o `snippet` e compare o `snapshotId` com o de D4.
+method: GET
+url: http://127.0.0.1:8080/search
+params:
+  - name: q
+    value: Melville
+  - name: archiveId
+    value: ${DEMO_ARCHIVE_ID}

@@ -1,0 +1,12 @@
+name: D7 — Abrir o replay no navegador
+description: |-
+  Antes de enviar, execute D1 → D2 (até `COMPLETED`) → D3 → D4 na mesma sessão do Posting.
+  D1 guarda o ID do arquivamento e D4 guarda a URL do snapshot. Se algum valor ainda aparecer como `${...}`, volte às etapas anteriores.
+  Depois do `200 OK`, abra a URL resolvida no navegador. O Posting mostra o HTML do visualizador; a página arquivada é renderizada no navegador.
+method: GET
+url: http://127.0.0.1:8080/replay
+params:
+  - name: source
+    value: /archives/${DEMO_ARCHIVE_ID}/wacz
+  - name: url
+    value: ${DEMO_SNAPSHOT_URL}

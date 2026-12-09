@@ -1,0 +1,6 @@
+name: D6 — Resolver o replay
+description: Mostra o `302 Found` e o cabeçalho `Location` do snapshot de D4 e D5. Use D7 para abrir o replay da demo no navegador.
+method: GET
+url: http://127.0.0.1:8080/archives/${DEMO_ARCHIVE_ID}/snapshots/${DEMO_SNAPSHOT_ID}/replay
+options:
+  follow_redirects: false

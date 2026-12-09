@@ -1,4 +1,4 @@
-name: "R4 — Capturar páginas ligadas"
+name: R4 — Capturar páginas ligadas
 description: |-
   Prepare três Capture Workers com `./scripts/demo.sh r4`.
   A página inicial liga a outras duas. Acompanhe o progresso até `COMPLETED` e confira as três URLs em **R4/R6 — Listar páginas capturadas**.
@@ -8,7 +8,7 @@ url: http://127.0.0.1:8080/archives
 body:
   content: |-
     {
-      "seedUrl": "https://httpbin.org/links/3/0",
+      "seedUrl": "https://httpbin.org/links/5/0",
       "maxDepth": 1,
       "maxPages": 3
     }

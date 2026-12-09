@@ -1,0 +1,4 @@
+name: D2 — Acompanhar a captura
+description: Reenvie até `status` chegar a `COMPLETED`. Antes de ir para D5, confira também se `search.status` é `READY`.
+method: GET
+url: http://127.0.0.1:8080${DEMO_STATUS_PATH}
