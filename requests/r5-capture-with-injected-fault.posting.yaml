@@ -1,8 +1,7 @@
 name: "R5 — Captura com falha injetada"
 description: |-
-  Antes de enviar, rode na raiz:
-  `CAPTURE_FAULT_INJECTION_LATENCY_SECONDS=5 CAPTURE_FAULT_INJECTION_FAILURE_RATE=1 CAPTURE_FAULT_INJECTION_POINT=capture.page CAPTURE_FAULT_INJECTION_ARCHIVE_ID= docker compose up -d --no-deps --force-recreate --wait --scale capture-worker=1 capture-worker`
-  A API responde `202`; em **Acompanhar o progresso**, aguarde `FAILED`. Depois da demo, restaure a latência e a taxa para `0` e recrie o worker.
+  Antes de enviar, rode `./scripts/demo.sh r5`: cinco segundos de latência e 100% de falha.
+  A API responde `202`; em **Acompanhar o progresso**, aguarde `FAILED`. Rode `./scripts/demo.sh normal` para desativar a falha.
 method: POST
 url: http://127.0.0.1:8080/archives
 body:

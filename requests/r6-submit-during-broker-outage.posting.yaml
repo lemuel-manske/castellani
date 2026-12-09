@@ -1,7 +1,7 @@
 name: "R6 — Enviar com o broker parado"
 description: |-
-  Rode `docker compose stop rabbitmq` na stack local antes de enviar. Mostre o `202` e consulte **Acompanhar o progresso** durante a queda.
-  Rode `docker compose start rabbitmq` e consulte o mesmo ID até `COMPLETED`. Confirme uma única página em **R4/R6 — Listar páginas capturadas**.
+  Rode `./scripts/demo.sh r6-down` antes de enviar. Mostre o `202` e consulte **Acompanhar o progresso** durante a queda.
+  Rode `./scripts/demo.sh r6-up` e consulte o mesmo ID até `COMPLETED`. Confirme uma única página em **R4/R6 — Listar páginas capturadas**.
 method: POST
 url: http://127.0.0.1:8080/archives
 body:

@@ -1,6 +1,6 @@
 name: "R4 — Capturar páginas ligadas"
 description: |-
-  Suba três Capture Workers com `CAPTURE_PORT=0 docker compose up -d --no-deps --wait --scale capture-worker=3 capture-worker`.
+  Prepare três Capture Workers com `./scripts/demo.sh r4`.
   A página inicial liga a outras duas. Acompanhe o progresso até `COMPLETED` e confira as três URLs em **R4/R6 — Listar páginas capturadas**.
   Mostre os consumidores de `castellani.capture.page` e a atividade das réplicas no RabbitMQ para evidenciar a distribuição.
 method: POST
