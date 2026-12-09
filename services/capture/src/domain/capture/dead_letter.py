@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from ..roles import Entity
-from .frontier import ArchiveRunID
+from .archive import ArchiveID
 
 DEAD_LETTER_PENDING = "PENDING"
 DEAD_LETTER_RECONCILED = "RECONCILED"
@@ -22,7 +22,7 @@ class DeadLetter(Entity):
     correlation_id: str | None = None
     resource_id: str | None = None
 
-    archive_run_id: ArchiveRunID | None = None
+    archive_id: ArchiveID | None = None
 
     status: str = DEAD_LETTER_PENDING
 

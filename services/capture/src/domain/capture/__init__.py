@@ -5,10 +5,26 @@ from .allocation import (
     InvalidReservationRenewal,
     ReservationID,
 )
+from .archive import (
+    ARCHIVE_ACCEPTED,
+    ARCHIVE_COMPENSATED,
+    ARCHIVE_COMPENSATING,
+    ARCHIVE_CRAWL_COMPLETED,
+    ARCHIVE_CRAWLING,
+    ARCHIVE_WACZ_PREPARED,
+    Archive,
+    ArchiveDecision,
+    ArchiveDecisionKind,
+    ArchiveState,
+    ArchiveStore,
+    InvalidArchiveDecision,
+)
 from .attempt import CaptureAttempt, CaptureAttemptID
 from .crawl import (
+    CrawlFinalizer,
     CrawlScope,
     CrawlStarter,
+    HostRateLimiter,
     StartCrawlCommand,
 )
 from .dead_letter import (
@@ -30,12 +46,15 @@ from .discovery import (
     DiscoveryStore,
 )
 from .frontier import (
-    ArchiveID,
-    ArchiveRunID,
     CrawlFrontier,
     CrawlFrontierID,
 )
-from .manifest import CrawlManifest, CrawlManifestID
+from .ids import ArchiveID, CrawlManifestID, WACZArtifactID
+from .manifest import (
+    CrawlManifest,
+    CrawlManifestStore,
+    ManifestFinalizationCommand,
+)
 from .outbox import (
     OUTBOX_CLAIMED,
     OUTBOX_PENDING,
@@ -46,30 +65,41 @@ from .outbox import (
 )
 from .page import CollectionID, Page, PageID
 from .snapshot import Snapshot, SnapshotID, WARCArtifactID
-from .task import Task, TaskClaim, TaskClaimLostError, TaskID, TaskStore
+from .task import Task, TaskID, TaskStore
 from .url import URL, URL_IDENTITY_VERSION, InvalidURL
 from .wacz import (
     WACZ,
     Range,
     WACZArtifact,
-    WACZArtifactID,
     WACZRangeNotSatisfiable,
     WACZStore,
 )
 
 __all__ = [
+    "ARCHIVE_ACCEPTED",
+    "ARCHIVE_COMPENSATED",
+    "ARCHIVE_COMPENSATING",
+    "ARCHIVE_CRAWL_COMPLETED",
+    "ARCHIVE_CRAWLING",
+    "ARCHIVE_WACZ_PREPARED",
+    "Archive",
+    "ArchiveDecision",
+    "ArchiveDecisionKind",
     "ArchiveID",
-    "ArchiveRunID",
+    "ArchiveState",
+    "ArchiveStore",
     "CaptureAttempt",
     "CaptureAttemptID",
     "CaptureReservation",
     "CaptureReservationLostError",
     "CaptureReservationStore",
     "CollectionID",
+    "CrawlFinalizer",
     "CrawlFrontier",
     "CrawlFrontierID",
     "CrawlManifest",
     "CrawlManifestID",
+    "CrawlManifestStore",
     "CrawlScope",
     "CrawlStarter",
     "DEAD_LETTER_PENDING",
@@ -80,10 +110,13 @@ __all__ = [
     "DiscoveryPlan",
     "DiscoveryPlanner",
     "DiscoveryStore",
+    "HostRateLimiter",
+    "InvalidArchiveDecision",
     "InvalidReservationRenewal",
     "InvalidURL",
     "MAX_DEPTH_UPDATES_PER_BATCH",
     "MAX_NEW_PAGES_PER_BATCH",
+    "ManifestFinalizationCommand",
     "OUTBOX_CLAIMED",
     "OUTBOX_PENDING",
     "OUTBOX_PUBLISHED",
@@ -102,8 +135,6 @@ __all__ = [
     "SnapshotID",
     "StartCrawlCommand",
     "Task",
-    "TaskClaim",
-    "TaskClaimLostError",
     "TaskID",
     "TaskStore",
     "URL",

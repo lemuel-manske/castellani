@@ -1,18 +1,14 @@
 import asyncio
-import json
 
-from adapters.serialization import manifest_document
-from application.capture.ports.runtime import CrawlFinalizer
-from domain.capture import ManifestFinalization, ManifestSource
-from domain.capture.manifest import ManifestArtifactsStore, ManifestRepositoryStore
+from domain.capture import (
+    ArchiveRunID,
+    CrawlFinalizer,
+    CrawlManifestStore,
+    ManifestFinalizationCommand,
+    WACZStore,
+)
 
 DEFAULT_POLL_INTERVAL = 0.5
-
-
-def serialize_manifest(source: ManifestSource) -> bytes:
-    document = manifest_document(source)
-
-    return json.dumps(document, sort_keys=True, separators=(",", ":")).encode()
 
 
 class ArchiveManifestFinalizer(CrawlFinalizer):
@@ -20,32 +16,29 @@ class ArchiveManifestFinalizer(CrawlFinalizer):
 
     def __init__(
         self,
-        repository: ManifestRepositoryStore,
-        artifacts: ManifestArtifactsStore,
+        store: CrawlManifestStore,
+        artifacts: WACZStore,
     ) -> None:
-        self.repository = repository
+        self.store = store
         self.artifacts = artifacts
 
-    async def __call__(self, archive_id: str) -> None:
-        source = await self.repository.read_manifest_source(archive_id)
+    async def __call__(self, archive_id: ArchiveRunID) -> None:
+        source = await self.store.get(archive_id)
 
         if source is None:
             return
 
-        artifact = await self.artifacts.persist_manifest(
+        artifact = await self.artifacts.get(
             archive_id,
-            serialize_manifest(source),
         )
 
-        await self.repository.commit_manifest(
-            ManifestFinalization(
+        await self.store.commit(
+            ManifestFinalizationCommand(
                 archive_id=archive_id,
-                artifact=artifact,
-                digest=artifact.sha256,
-                occurred_at=source.run.closed_at,
-                seed_succeeded=source.seed_succeeded,
-                captured_count=len(source.snapshots),
-                failed_count=len(source.failures),
+                fingerprint=artifact.wacz.fingerprint,
+                occurred_at=source.closed_at,
+                captured_count=len(source.snapshot_ids),
+                failed_count=len(source.failed_page_ids),
             )
         )
 
@@ -55,11 +48,11 @@ class PendingManifestRecover:
 
     def __init__(
         self,
-        repository: ManifestRepositoryStore,
+        store: CrawlManifestStore,
         finalizer: CrawlFinalizer,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
     ) -> None:
-        self.repository = repository
+        self.store = store
         self.finalizer = finalizer
 
         self.poll_interval = poll_interval
@@ -67,7 +60,19 @@ class PendingManifestRecover:
     async def run(self) -> None:
         while True:
             try:
-                finalized = await self.finalize_pending_once()
+                archive_ids = await self.store.pending()
+
+                c = 0
+
+                for archive_id in archive_ids:
+                    try:
+                        await self.finalizer(archive_id)
+                    except Exception:
+                        continue
+
+                    c += 1
+
+                finalized = c > 0
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -75,17 +80,3 @@ class PendingManifestRecover:
 
             if not finalized:
                 await asyncio.sleep(self.poll_interval)
-
-    async def finalize_pending_once(self) -> bool:
-        archive_ids = await self.repository.pending_manifest_archives()
-        finalized = 0
-
-        for archive_id in archive_ids:
-            try:
-                await self.finalizer(archive_id)
-            except Exception:
-                continue
-
-            finalized += 1
-
-        return finalized > 0

@@ -1,11 +1,12 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import datetime
 
 from ..roles import AggregateRoot
 from .crawl import CrawlScope
+from .ids import ArchiveID
 
-type ArchiveRunID = str
-type ArchiveID = ArchiveRunID
 type CrawlFrontierID = str
 
 
@@ -13,7 +14,7 @@ type CrawlFrontierID = str
 class CrawlFrontier(AggregateRoot):
     id_: CrawlFrontierID
 
-    archive_run_id: ArchiveRunID
+    archive_id: ArchiveID
 
     scope: CrawlScope
 

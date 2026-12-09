@@ -1,16 +1,14 @@
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from ..roles import Entity
+from .archive import ArchiveID
 from .crawl import CrawlScope
-from .frontier import ArchiveRunID
+from .discovery import DiscoveredPage
 from .page import PageID
 from .url import URL, InvalidURL
-
-if TYPE_CHECKING:
-    from .discovery import DiscoveredPage
 
 type TaskID = str
 
@@ -20,7 +18,7 @@ class Task(Entity):
     id: TaskID
 
     page_id: PageID
-    archive_run_id: ArchiveRunID
+    archive_id: ArchiveID
 
     url: URL
     depth: int
@@ -49,6 +47,13 @@ class Task(Entity):
             except InvalidURL:
                 continue
 
-            discovered.setdefault(url, DiscoveredPage(id=url, depth=depth))
+            discovered.setdefault(url, DiscoveredPage(id_=url, depth=depth))
 
         return tuple(discovered.values())
+
+
+class TaskStore(ABC):
+    @abstractmethod
+    async def fail_pending(
+        self, archive_id: ArchiveID, url: URL, reason_code: str, message: str
+    ) -> None: ...

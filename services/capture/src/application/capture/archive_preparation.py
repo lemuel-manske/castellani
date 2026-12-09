@@ -43,7 +43,55 @@ class ArchivePackager:
 
         while True:
             try:
-                packaged = await self._package_once()
+                package = await self.repository.claim_package(self.lease_duration)
+
+                if package is None:
+                    packages = False
+
+                try:
+                    pending = package.ensure_pending()
+
+                    body, manifest_reference = await self.manifests.read_manifest(
+                        pending.manifest_key,
+                    )
+
+                    if manifest_reference.sha256 != pending.manifest_digest:
+                        raise RuntimeError(f"manifest digest mismatch for {pending.archive_id}")
+
+                    references = artifact_references(body, pending.archive_id)
+
+                    with tempfile.TemporaryDirectory(dir=self.root) as directory:
+                        root = Path(directory)
+                        war_files = [
+                            await self.artifacts.download_artifact(
+                                reference,
+                                root / f"warc-{index}.warc.gz",
+                            )
+                            for index, reference in enumerate(references)
+                        ]
+
+                        package_path = root / "package.wacz"
+
+                        create_wacz(war_files, package_path)
+                        validate_wacz(package_path, [path.name for path in war_files])
+
+                        artifact = await self.artifacts.persist_package(
+                            package_path,
+                            pending.archive_id,
+                            pending.manifest_digest,
+                        )
+
+                    await self.repository.prepare(
+                        package,
+                        artifact,
+                        self.clock(),
+                    )
+                except Exception:
+                    await self.repository.release_package(package)
+
+                    raise
+
+                packaged = True
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -51,54 +99,3 @@ class ArchivePackager:
 
             if not packaged:
                 await asyncio.sleep(self.poll_interval)
-
-    async def _package_once(self) -> bool:
-        package = await self.repository.claim_package(self.lease_duration)
-
-        if package is None:
-            return False
-
-        try:
-            pending = package.ensure_pending()
-
-            body, manifest_reference = await self.manifests.read_manifest(
-                pending.manifest_key,
-            )
-
-            if manifest_reference.sha256 != pending.manifest_digest:
-                raise RuntimeError(f"manifest digest mismatch for {pending.archive_id}")
-
-            references = artifact_references(body, pending.archive_id)
-
-            with tempfile.TemporaryDirectory(dir=self.root) as directory:
-                root = Path(directory)
-                war_files = [
-                    await self.artifacts.download_artifact(
-                        reference,
-                        root / f"warc-{index}.warc.gz",
-                    )
-                    for index, reference in enumerate(references)
-                ]
-
-                package_path = root / "package.wacz"
-
-                create_wacz(war_files, package_path)
-                validate_wacz(package_path, [path.name for path in war_files])
-
-                artifact = await self.artifacts.persist_package(
-                    package_path,
-                    pending.archive_id,
-                    pending.manifest_digest,
-                )
-
-            await self.repository.prepare(
-                package,
-                artifact,
-                self.clock(),
-            )
-        except Exception:
-            await self.repository.release_package(package)
-
-            raise
-
-        return True

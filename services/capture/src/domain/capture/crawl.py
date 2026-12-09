@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..roles import ValueObject
-from .frontier import ArchiveID
+from .archive import ArchiveID
+from .attempt import CaptureAttemptID
 from .page import CollectionID
 from .url import URL, InvalidURL
 
@@ -54,3 +55,13 @@ class StartCrawlCommand(ValueObject):
 class CrawlStarter(ABC):
     @abstractmethod
     async def __call__(self, msg: StartCrawlCommand) -> None: ...
+
+
+class CrawlFinalizer(ABC):
+    @abstractmethod
+    async def __call__(self, archive_id: ArchiveID) -> None: ...
+
+
+class HostRateLimiter(ABC):
+    @abstractmethod
+    async def wait(self, url: URL, attempt_id: CaptureAttemptID) -> None: ...

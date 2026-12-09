@@ -1,11 +1,13 @@
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from ..roles import DomainService, ValueObject
+from .archive import ArchiveID
 from .crawl import CrawlScope
-from .frontier import ArchiveRunID
 from .task import Task
 from .url import URL
 
@@ -36,7 +38,7 @@ class DiscoveryPlan(ValueObject):
 
 class DiscoveryStore(ABC):
     @abstractmethod
-    def find(self, archive_run_id: ArchiveRunID, url: URL) -> DiscoveredPage | None: ...
+    def find(self, archive_id: ArchiveID, url: URL) -> DiscoveredPage | None: ...
 
 
 class DiscoveryPlanner(DomainService):
@@ -82,7 +84,7 @@ class DiscoveryPlanner(DomainService):
 
                 continue
 
-            existing = self.pages.find(parent.archive_run_id, url)
+            existing = self.pages.find(parent.archive_id, url)
 
             if existing is None:
                 if len(new_pages) < remaining and len(new_pages) < max_new_pages:

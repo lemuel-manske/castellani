@@ -7,13 +7,10 @@ from application.capture.ports.messaging import (
     ArchivePublicationMessage,
 )
 from domain.capture import (
-    InvalidArchiveDecision,
-)
-from domain.capture.dead_letter import (
     REASON_INVALID_DECISION,
     REASON_RETRIES_EXHAUSTED,
+    WACZStore,
 )
-from domain.capture.package import ArchiveDecisionStore, ArchivePublicationStore
 
 from .types import Processor
 
@@ -24,7 +21,7 @@ class ArchiveDecisionProcessor(Processor):
     def __init__(
         self,
         repository: ArchivePublicationStore,
-        artifacts: ArchiveDecisionStore,
+        artifacts: WACZStore,
         publication_consumer: ArchivePublicationConsumer,
         compensation_consumer: ArchiveCompensationConsumer,
     ) -> None:
@@ -108,7 +105,8 @@ class ArchiveDecisionProcessor(Processor):
             return
 
         try:
-            await self.artifacts.delete_archive_objects(message.archive_id)
+            await self.artifacts.delete(message.archive_id)
+
             await self.repository.complete_compensation(
                 message.archive_id, message.decision_version
             )

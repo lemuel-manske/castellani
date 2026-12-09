@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ..roles import Entity
+from .archive import ArchiveID
 from .attempt import CaptureAttemptID
-from .frontier import ArchiveRunID
 from .page import PageID
 from .url import URL
 
@@ -18,7 +18,7 @@ class Snapshot(Entity):
     id_: SnapshotID
 
     page_id: PageID
-    archive_run_id: ArchiveRunID
+    archive_id: ArchiveID
     capture_attempt_id: CaptureAttemptID
 
     captured_at: datetime
