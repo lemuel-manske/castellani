@@ -4,7 +4,7 @@ import asyncio
 
 from application.capture.archive_decisions import ArchiveDecisionProcessor
 from application.capture.archive_finalization import PendingManifestRecover
-from application.capture.archive_preparation import ArchivePackager
+from application.capture.archive_preparation import ArchivePreparer
 from application.capture.outbox import OutboxDispatcher
 from application.capture.page_tasks import PageTaskProcessor
 from application.capture.start_crawls import StartCrawlProcessor
@@ -23,21 +23,21 @@ class CaptureRuntime:
         self,
         page_processor: PageTaskProcessor,
         start_processor: StartCrawlProcessor,
-        packager: ArchivePackager,
+        preparer: ArchivePreparer,
         decision_processor: ArchiveDecisionProcessor,
         dispatcher: OutboxDispatcher,
         pending_manifest_processor: PendingManifestRecover,
     ) -> None:
         self.page_processor = page_processor
         self.start_processor = start_processor
-        self.packager = packager
+        self.preparer = preparer
         self.decision_processor = decision_processor
         self.dispatcher = dispatcher
         self.pending_manifest_processor = pending_manifest_processor
 
         self.consumer_task: asyncio.Task[None] | None = None
         self.start_consumer_task: asyncio.Task[None] | None = None
-        self.packaging_task: asyncio.Task[None] | None = None
+        self.preparation_task: asyncio.Task[None] | None = None
         self.decisions_task: asyncio.Task[None] | None = None
         self.dispatcher_task: asyncio.Task[None] | None = None
         self.manifest_finalization_task: asyncio.Task[None] | None = None
@@ -52,9 +52,9 @@ class CaptureRuntime:
 
     async def start(self) -> None:
         try:
-            self.packaging_task = asyncio.create_task(
-                self.packager.run(),
-                name="capture-archive-packager",
+            self.preparation_task = asyncio.create_task(
+                self.preparer.run(),
+                name="capture-archive-preparer",
             )
 
             consumer_ready = asyncio.Event()
@@ -138,7 +138,7 @@ class CaptureRuntime:
             supervisor.stop()
 
         for task in (
-            self.packaging_task,
+            self.preparation_task,
             self.decisions_task,
             self.dispatcher_task,
             self.manifest_finalization_task,
@@ -151,7 +151,7 @@ class CaptureRuntime:
             for task in (
                 self.consumer_task,
                 self.start_consumer_task,
-                self.packaging_task,
+                self.preparation_task,
                 self.decisions_task,
                 self.dispatcher_task,
                 self.manifest_finalization_task,
@@ -170,7 +170,7 @@ class CaptureRuntime:
 
         self.consumer_task = None
         self.start_consumer_task = None
-        self.packaging_task = None
+        self.preparation_task = None
         self.decisions_task = None
         self.dispatcher_task = None
         self.manifest_finalization_task = None

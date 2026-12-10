@@ -1,7 +1,8 @@
 import asyncio
 
 from domain.capture import (
-    ArchiveRunID,
+    ArchiveID,
+    ArchiveStore,
     CrawlFinalizer,
     CrawlManifestStore,
     ManifestFinalizationCommand,
@@ -17,12 +18,14 @@ class ArchiveManifestFinalizer(CrawlFinalizer):
     def __init__(
         self,
         store: CrawlManifestStore,
+        archives: ArchiveStore,
         artifacts: WACZStore,
     ) -> None:
         self.store = store
+        self.archives = archives
         self.artifacts = artifacts
 
-    async def __call__(self, archive_id: ArchiveRunID) -> None:
+    async def __call__(self, archive_id: ArchiveID) -> None:
         source = await self.store.get(archive_id)
 
         if source is None:
@@ -35,12 +38,18 @@ class ArchiveManifestFinalizer(CrawlFinalizer):
         await self.store.commit(
             ManifestFinalizationCommand(
                 archive_id=archive_id,
-                fingerprint=artifact.wacz.fingerprint,
+                digest=artifact.wacz.digest,
                 occurred_at=source.closed_at,
                 captured_count=len(source.snapshot_ids),
                 failed_count=len(source.failed_page_ids),
             )
         )
+
+        archive = await self.archives.get(archive_id)
+        if archive is None:
+            raise RuntimeError(f"unknown archive: {archive_id}")
+
+        await self.archives.save(archive.complete_crawl(source.id_))
 
 
 class PendingManifestRecover:

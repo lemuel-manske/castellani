@@ -1,101 +1,66 @@
 import asyncio
-import tempfile
-import time
-from pathlib import Path
 
-from crawler.wacz import create_wacz, validate_wacz
+from domain.capture import (
+    ARCHIVE_CRAWL_COMPLETED,
+    ArchiveID,
+    ArchiveStore,
+    CrawlManifestStore,
+    WACZArtifactFactory,
+)
 
-from adapters.serialization import artifact_references
-from application.capture.ports.clock import Clock
-from domain.capture.manifest import ManifestArtifactsStore
-from domain.capture.package import ArchivePublicationStore, PackageArtifactsStore
-
-DEFAULT_LEASE_DURATION = 60.0
 DEFAULT_POLL_INTERVAL = 0.5
 
 
-class ArchivePackager:
-    """Builds and commits a WACZ from each committed crawl manifest."""
+class ArchivePreparer:
+    """Prepares a WACZ for every archive whose crawl has completed."""
 
     def __init__(
         self,
-        repository: ArchivePublicationStore,
-        artifacts: PackageArtifactsStore,
-        manifests: ManifestArtifactsStore,
-        root: Path,
-        lease_duration: float = DEFAULT_LEASE_DURATION,
+        archives: ArchiveStore,
+        manifests: CrawlManifestStore,
+        factory: WACZArtifactFactory,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
-        clock: Clock = time.time,
     ) -> None:
-        self.repository = repository
-        self.artifacts = artifacts
+        self.archives = archives
         self.manifests = manifests
-
-        self.root = root
-
-        self.lease_duration = lease_duration
+        self.factory = factory
         self.poll_interval = poll_interval
 
-        self.clock = clock
-
     async def run(self) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
-
         while True:
             try:
-                package = await self.repository.claim_package(self.lease_duration)
+                archive_ids = await self.archives.pending_wacz()
+                prepared = False
 
-                if package is None:
-                    packages = False
+                for archive_id in archive_ids:
+                    try:
+                        await self.prepare(archive_id)
+                    except Exception:
+                        continue
 
-                try:
-                    pending = package.ensure_pending()
-
-                    body, manifest_reference = await self.manifests.read_manifest(
-                        pending.manifest_key,
-                    )
-
-                    if manifest_reference.sha256 != pending.manifest_digest:
-                        raise RuntimeError(f"manifest digest mismatch for {pending.archive_id}")
-
-                    references = artifact_references(body, pending.archive_id)
-
-                    with tempfile.TemporaryDirectory(dir=self.root) as directory:
-                        root = Path(directory)
-                        war_files = [
-                            await self.artifacts.download_artifact(
-                                reference,
-                                root / f"warc-{index}.warc.gz",
-                            )
-                            for index, reference in enumerate(references)
-                        ]
-
-                        package_path = root / "package.wacz"
-
-                        create_wacz(war_files, package_path)
-                        validate_wacz(package_path, [path.name for path in war_files])
-
-                        artifact = await self.artifacts.persist_package(
-                            package_path,
-                            pending.archive_id,
-                            pending.manifest_digest,
-                        )
-
-                    await self.repository.prepare(
-                        package,
-                        artifact,
-                        self.clock(),
-                    )
-                except Exception:
-                    await self.repository.release_package(package)
-
-                    raise
-
-                packaged = True
+                    prepared = True
             except asyncio.CancelledError:
                 raise
             except Exception:
-                packaged = False
+                prepared = False
 
-            if not packaged:
+            if not prepared:
                 await asyncio.sleep(self.poll_interval)
+
+    async def prepare(self, archive_id: ArchiveID) -> None:
+        archive = await self.archives.get(archive_id)
+        if archive is None or archive.state != ARCHIVE_CRAWL_COMPLETED:
+            return
+
+        manifest = await self.manifests.get(archive_id)
+        if manifest is None:
+            return
+
+        if archive.manifest_id != manifest.id_:
+            raise RuntimeError(f"archive manifest mismatch for {archive_id}")
+
+        artifact = await self.factory.create(manifest)
+
+        prepared = archive.prepare_wacz(artifact.id_, artifact.wacz.digest)
+
+        await self.archives.save(prepared)

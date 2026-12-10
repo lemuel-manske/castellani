@@ -8,9 +8,9 @@ from .archive import ArchiveID
 from .attempt import CaptureAttemptID
 from .page import PageID
 from .url import URL
+from .wacz import WARCArtifactID
 
 type SnapshotID = str
-type WARCArtifactID = str
 
 
 @dataclass(frozen=True)

@@ -3,9 +3,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ..roles import Entity, ValueObject
-from .ids import ArchiveID, CrawlManifestID
+from .archive import ArchiveID
 from .page import PageID
 from .snapshot import SnapshotID
+from .wacz import CrawlManifestID, WARCArtifactID
+
+type CrawlManifestID = str
 
 
 @dataclass(frozen=True)
@@ -13,8 +16,10 @@ class CrawlManifest(Entity):
     id_: CrawlManifestID
 
     archive_id: ArchiveID
-    snapshot_ids: tuple[SnapshotID, ...]
+
     failed_page_ids: tuple[PageID, ...]
+    snapshot_ids: tuple[SnapshotID, ...]
+    warc_artifact_ids: tuple[WARCArtifactID, ...]
 
     closed_at: datetime
 

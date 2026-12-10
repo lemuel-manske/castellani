@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ..roles import AggregateRoot
+from .archive import ArchiveID
 from .crawl import CrawlScope
-from .ids import ArchiveID
 
 type CrawlFrontierID = str
 

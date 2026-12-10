@@ -15,11 +15,15 @@ from .archive import (
     Archive,
     ArchiveDecision,
     ArchiveDecisionKind,
+    ArchiveID,
     ArchiveState,
     ArchiveStore,
     InvalidArchiveDecision,
 )
-from .attempt import CaptureAttempt, CaptureAttemptID
+from .attempt import (
+    CaptureAttempt,
+    CaptureAttemptID,
+)
 from .crawl import (
     CrawlFinalizer,
     CrawlScope,
@@ -49,9 +53,9 @@ from .frontier import (
     CrawlFrontier,
     CrawlFrontierID,
 )
-from .ids import ArchiveID, CrawlManifestID, WACZArtifactID
 from .manifest import (
     CrawlManifest,
+    CrawlManifestID,
     CrawlManifestStore,
     ManifestFinalizationCommand,
 )
@@ -63,24 +67,42 @@ from .outbox import (
     OutboxMessage,
     OutboxStore,
 )
-from .page import CollectionID, Page, PageID
-from .snapshot import Snapshot, SnapshotID, WARCArtifactID
-from .task import Task, TaskID, TaskStore
-from .url import URL, URL_IDENTITY_VERSION, InvalidURL
+from .page import (
+    CollectionID,
+    Page,
+    PageID,
+)
+from .snapshot import (
+    Snapshot,
+    SnapshotID,
+)
+from .task import (
+    Task,
+    TaskID,
+    TaskStore,
+)
+from .url import (
+    URL,
+    URL_IDENTITY_VERSION,
+    InvalidURL,
+)
 from .wacz import (
-    WACZ,
     Range,
+    WACZ,
     WACZArtifact,
+    WACZArtifactFactory,
+    WACZArtifactID,
     WACZRangeNotSatisfiable,
     WACZStore,
+    WARCArtifactID,
 )
 
 __all__ = [
     "ARCHIVE_ACCEPTED",
     "ARCHIVE_COMPENSATED",
     "ARCHIVE_COMPENSATING",
-    "ARCHIVE_CRAWL_COMPLETED",
     "ARCHIVE_CRAWLING",
+    "ARCHIVE_CRAWL_COMPLETED",
     "ARCHIVE_WACZ_PREPARED",
     "Archive",
     "ArchiveDecision",
@@ -141,6 +163,7 @@ __all__ = [
     "URL_IDENTITY_VERSION",
     "WACZ",
     "WACZArtifact",
+    "WACZArtifactFactory",
     "WACZArtifactID",
     "WACZRangeNotSatisfiable",
     "WACZStore",

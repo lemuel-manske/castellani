@@ -23,13 +23,13 @@ class DeadLetterAccounting:
             if letter.message_type != CAPTURE_PAGE_EVENT:
                 return
 
-            if letter.archive_run_id is None or letter.resource_id is None:
+            if letter.archive_id is None or letter.resource_id is None:
                 return
 
             url = URL.of(letter.resource_id)
 
             await self.tasks.fail_pending(
-                letter.archive_run_id,
+                letter.archive_id,
                 url,
                 letter.reason_code,
                 "page task was dead-lettered",

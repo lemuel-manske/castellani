@@ -1,9 +1,16 @@
+import tempfile
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 
+from crawler.wacz import create_wacz, validate_wacz
+
 from ..roles import Entity, ValueObject
-from .ids import ArchiveID, CrawlManifestID, WACZArtifactID
+from .archive import ArchiveID
+from .manifest import CrawlManifest, CrawlManifestID
+
+type WACZArtifactID = str
+type WARCArtifactID = str
 
 type Range = tuple[int, int | None]  # start, end
 
@@ -40,6 +47,13 @@ class WACZArtifact(Entity):
 
 class WACZStore(ABC):
     @abstractmethod
+    async def download_artifact(
+        self,
+        artifact_id: WARCArtifactID,
+        dest: Path,
+    ) -> Path: ...
+
+    @abstractmethod
     async def save(
         self,
         source: Path,
@@ -52,13 +66,6 @@ class WACZStore(ABC):
         self,
         archive_id: ArchiveID,
     ) -> None: ...
-
-    @abstractmethod
-    async def download(
-        self,
-        archive_id: ArchiveID,
-        dest: Path,
-    ) -> Path: ...
 
     @abstractmethod
     async def get(
@@ -74,3 +81,36 @@ class WACZStore(ABC):
         digest: str | None = None,
         metadata_only: bool = False,
     ) -> WACZArtifact: ...
+
+
+class WACZArtifactFactory:
+    """Builds and persists a WACZ artifact from a completed crawl manifest."""
+
+    def __init__(self, artifacts: WACZStore, root: Path) -> None:
+        self.artifacts = artifacts
+        self.root = root
+
+    async def create(self, crawl: CrawlManifest) -> WACZArtifact:
+        self.root.mkdir(parents=True, exist_ok=True)
+
+        with tempfile.TemporaryDirectory(dir=self.root) as directory:
+            root = Path(directory)
+
+            warc_files = [
+                await self.artifacts.download_artifact(
+                    artifact_id,
+                    root / f"warc-{index}.warc.gz",
+                )
+                for index, artifact_id in enumerate(crawl.warc_artifact_ids)
+            ]
+
+            wacz_path = root / "archive.wacz"
+
+            create_wacz(warc_files, wacz_path)
+            validate_wacz(wacz_path, [path.name for path in warc_files])
+
+            return await self.artifacts.save(
+                wacz_path,
+                crawl.archive_id,
+                crawl.id_,
+            )

@@ -6,7 +6,8 @@ from datetime import datetime
 from typing import Literal
 
 from ..roles import AggregateRoot, ValueObject
-from .ids import ArchiveID, CrawlManifestID, WACZArtifactID
+from .manifest import CrawlManifestID
+from .wacz import WACZArtifactID
 
 ARCHIVE_CRAWLING = "CRAWLING"
 ARCHIVE_CRAWL_COMPLETED = "CRAWL_COMPLETED"
@@ -17,6 +18,8 @@ ARCHIVE_COMPENSATED = "COMPENSATED"
 
 ACCEPT_KIND = "ACCEPT"
 COMPENSATE_KIND = "COMPENSATE"
+
+type ArchiveID = str
 
 type ArchiveDecisionKind = Literal["ACCEPT", "COMPENSATE"]
 
@@ -37,21 +40,16 @@ class InvalidArchiveDecision(ValueError):
 @dataclass(frozen=True)
 class ArchiveDecision(ValueObject):
     kind: ArchiveDecisionKind
-
     occurred_at: datetime
-
     version: int
-
     package_digest: str | None = None
     reason_code: str | None = None
 
     def __post_init__(self) -> None:
         if self.version < 1:
             raise ValueError("decision version must be positive")
-
         if self.kind == ACCEPT_KIND and not self.package_digest:
             raise ValueError("an acceptance decision requires a package digest")
-
         if self.kind == COMPENSATE_KIND and not self.reason_code:
             raise ValueError("a compensation decision requires a reason code")
 
@@ -59,23 +57,17 @@ class ArchiveDecision(ValueObject):
 @dataclass(frozen=True)
 class Archive(AggregateRoot):
     id_: ArchiveID
-
     state: ArchiveState = ARCHIVE_CRAWLING
-
     manifest_id: CrawlManifestID | None = None
     wacz_artifact_id: WACZArtifactID | None = None
-
     package_digest: str | None = None
-
     decision: ArchiveDecision | None = None
 
     def complete_crawl(self, manifest_id: CrawlManifestID) -> Archive:
         if self.state == ARCHIVE_CRAWL_COMPLETED and self.manifest_id == manifest_id:
             return self
-
         if self.state != ARCHIVE_CRAWLING:
             raise InvalidArchiveDecision("archive is not crawling")
-
         return Archive(
             id_=self.id_,
             state=ARCHIVE_CRAWL_COMPLETED,
@@ -93,10 +85,8 @@ class Archive(AggregateRoot):
             and self.package_digest == package_digest
         ):
             return self
-
         if self.state != ARCHIVE_CRAWL_COMPLETED or self.manifest_id is None:
             raise InvalidArchiveDecision("archive crawl is not complete")
-
         return Archive(
             id_=self.id_,
             state=ARCHIVE_WACZ_PREPARED,
@@ -108,25 +98,20 @@ class Archive(AggregateRoot):
     def apply_decision(self, decision: ArchiveDecision) -> Archive:
         if self.decision == decision:
             return self
-
         if self.state != ARCHIVE_WACZ_PREPARED:
             raise InvalidArchiveDecision("archive WACZ is not prepared")
-
         if self.decision is not None:
             raise InvalidArchiveDecision("archive already has a different decision")
-
         if decision.kind == ACCEPT_KIND and decision.package_digest != self.package_digest:
             raise InvalidArchiveDecision("acceptance digest does not match the prepared WACZ")
-
         state = ARCHIVE_ACCEPTED if decision.kind == ACCEPT_KIND else ARCHIVE_COMPENSATING
-
         return Archive(
             id_=self.id_,
+            state=state,
             manifest_id=self.manifest_id,
             wacz_artifact_id=self.wacz_artifact_id,
             package_digest=self.package_digest,
             decision=decision,
-            state=state,
         )
 
     def complete_compensation(self, decision_version: int) -> Archive:
@@ -136,17 +121,15 @@ class Archive(AggregateRoot):
             or self.decision.version != decision_version
         ):
             raise InvalidArchiveDecision("compensation does not match the current decision")
-
         if self.state == ARCHIVE_COMPENSATED:
             return self
-
         return Archive(
             id_=self.id_,
+            state=ARCHIVE_COMPENSATED,
             manifest_id=self.manifest_id,
             wacz_artifact_id=self.wacz_artifact_id,
             package_digest=self.package_digest,
             decision=self.decision,
-            state=ARCHIVE_COMPENSATED,
         )
 
 

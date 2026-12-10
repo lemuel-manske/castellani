@@ -7,10 +7,14 @@ from application.capture.ports.messaging import (
     ArchivePublicationMessage,
 )
 from domain.capture import (
+    ArchiveDecision,
+    ArchiveStore,
+    InvalidArchiveDecision,
     REASON_INVALID_DECISION,
     REASON_RETRIES_EXHAUSTED,
     WACZStore,
 )
+from utils.time import fromtimestamp
 
 from .types import Processor
 
@@ -20,12 +24,12 @@ class ArchiveDecisionProcessor(Processor):
 
     def __init__(
         self,
-        repository: ArchivePublicationStore,
+        archives: ArchiveStore,
         artifacts: WACZStore,
         publication_consumer: ArchivePublicationConsumer,
         compensation_consumer: ArchiveCompensationConsumer,
     ) -> None:
-        self.repository = repository
+        self.archives = archives
         self.artifacts = artifacts
         self.publication_consumer = publication_consumer
         self.compensation_consumer = compensation_consumer
@@ -63,13 +67,21 @@ class ArchiveDecisionProcessor(Processor):
             return
 
         try:
-            await self.repository.accept_publication(
-                message.archive_id,
-                message.package_digest,
-                message.decision_version,
-                message.correlation_id,
-                message.occurred_at,
+            archive = await self.archives.get(message.archive_id)
+
+            if archive is None:
+                raise InvalidArchiveDecision(f"unknown archive: {message.archive_id}")
+
+            decided = archive.apply_decision(
+                ArchiveDecision(
+                    kind="ACCEPT",
+                    occurred_at=fromtimestamp(message.occurred_at),
+                    version=message.decision_version,
+                    package_digest=message.package_digest,
+                )
             )
+
+            await self.archives.save(decided)
         except InvalidArchiveDecision:
             await message.dead_letter(REASON_INVALID_DECISION)
         except Exception:
@@ -88,13 +100,21 @@ class ArchiveDecisionProcessor(Processor):
             return
 
         try:
-            await self.repository.begin_compensation(
-                message.archive_id,
-                message.decision_version,
-                message.reason_code,
-                message.correlation_id,
-                message.occurred_at,
+            archive = await self.archives.get(message.archive_id)
+
+            if archive is None:
+                raise InvalidArchiveDecision(f"unknown archive: {message.archive_id}")
+
+            compensating = archive.apply_decision(
+                ArchiveDecision(
+                    kind="COMPENSATE",
+                    occurred_at=fromtimestamp(message.occurred_at),
+                    version=message.decision_version,
+                    reason_code=message.reason_code,
+                )
             )
+
+            await self.archives.save(compensating)
         except InvalidArchiveDecision:
             await message.dead_letter(REASON_INVALID_DECISION)
 
@@ -107,9 +127,9 @@ class ArchiveDecisionProcessor(Processor):
         try:
             await self.artifacts.delete(message.archive_id)
 
-            await self.repository.complete_compensation(
-                message.archive_id, message.decision_version
-            )
+            compensated = compensating.complete_compensation(message.decision_version)
+
+            await self.archives.save(compensated)
         except InvalidArchiveDecision:
             await message.dead_letter(REASON_INVALID_DECISION)
         except Exception:
