@@ -4,13 +4,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ..roles import Entity
-from .archive import ArchiveID
-from .attempt import CaptureAttemptID
+from .archive_id import ArchiveID
+from .attempt_id import CaptureAttemptID
 from .page import PageID
+from .snapshot_id import SnapshotID
 from .url import URL
-from .wacz import WARCArtifactID
-
-type SnapshotID = str
+from .warc_artifact_id import WARCArtifactID
 
 
 @dataclass(frozen=True)

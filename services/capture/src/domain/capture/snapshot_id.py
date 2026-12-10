@@ -1,0 +1,1 @@
+type SnapshotID = str

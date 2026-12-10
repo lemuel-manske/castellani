@@ -6,11 +6,10 @@ from pathlib import Path
 from crawler.wacz import create_wacz, validate_wacz
 
 from ..roles import Entity, ValueObject
-from .archive import ArchiveID
+from .archive_id import ArchiveID
 from .manifest import CrawlManifest, CrawlManifestID
-
-type WACZArtifactID = str
-type WARCArtifactID = str
+from .wacz_artifact_id import WACZArtifactID
+from .warc_artifact_id import WARCArtifactID
 
 type Range = tuple[int, int | None]  # start, end
 

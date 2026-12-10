@@ -3,12 +3,11 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ..roles import Entity, ValueObject
-from .archive import ArchiveID
+from .archive_id import ArchiveID
+from .manifest_id import CrawlManifestID
 from .page import PageID
-from .snapshot import SnapshotID
-from .wacz import CrawlManifestID, WARCArtifactID
-
-type CrawlManifestID = str
+from .snapshot_id import SnapshotID
+from .warc_artifact_id import WARCArtifactID
 
 
 @dataclass(frozen=True)

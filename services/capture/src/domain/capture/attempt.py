@@ -3,10 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..roles import Entity
-from .snapshot import SnapshotID
-from .task import TaskID
-
-type CaptureAttemptID = str
+from .attempt_id import CaptureAttemptID
+from .snapshot_id import SnapshotID
+from .task_id import TaskID
 
 
 @dataclass(frozen=True)

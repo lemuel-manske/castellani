@@ -8,26 +8,12 @@ from dataclasses import dataclass, replace
 from ..roles import DomainService, ValueObject
 from .archive import ArchiveID
 from .crawl import CrawlScope
+from .discovered_page import DiscoveredPage
 from .task import Task
 from .url import URL
 
 MAX_NEW_PAGES_PER_BATCH = 30
 MAX_DEPTH_UPDATES_PER_BATCH = 18
-
-
-@dataclass(frozen=True)
-class DiscoveredPage(ValueObject):
-    """A normalized navigational page discovered one hop from a parent task."""
-
-    id_: URL
-
-    depth: int
-
-    outgoing_links: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        if self.depth < 0:
-            raise ValueError("depth must not be negative")
 
 
 @dataclass(frozen=True)

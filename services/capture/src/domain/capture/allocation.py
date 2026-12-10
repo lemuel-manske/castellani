@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from ..roles import Entity
-from .attempt import CaptureAttemptID
+from .attempt_id import CaptureAttemptID
 
 type ReservationID = str
 

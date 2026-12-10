@@ -6,7 +6,7 @@ from typing import Any
 
 from ..roles import ValueObject
 from .archive import ArchiveID, ArchiveStore
-from .attempt import CaptureAttemptID
+from .attempt_id import CaptureAttemptID
 from .manifest import CrawlManifestStore, ManifestFinalizationCommand
 from .page import CollectionID
 from .url import URL, InvalidURL

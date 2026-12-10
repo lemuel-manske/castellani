@@ -4,13 +4,12 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from ..roles import Entity
-from .archive import ArchiveID
+from .archive_id import ArchiveID
 from .crawl import CrawlScope
-from .discovery import DiscoveredPage
+from .discovered_page import DiscoveredPage
 from .page import PageID
+from .task_id import TaskID
 from .url import URL, InvalidURL
-
-type TaskID = str
 
 
 @dataclass(frozen=True)
@@ -29,8 +28,6 @@ class Task(Entity):
         scope: CrawlScope,
         max_depth: int,
     ) -> tuple[DiscoveredPage, ...]:
-        from .discovery import DiscoveredPage
-
         depth = self.depth + 1
 
         if depth > max_depth:

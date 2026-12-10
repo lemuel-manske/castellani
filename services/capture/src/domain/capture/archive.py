@@ -6,8 +6,9 @@ from datetime import datetime
 from typing import Literal
 
 from ..roles import AggregateRoot, ValueObject
-from .manifest import CrawlManifestID
-from .wacz import WACZArtifactID
+from .archive_id import ArchiveID
+from .manifest_id import CrawlManifestID
+from .wacz_artifact_id import WACZArtifactID
 
 ARCHIVE_CRAWLING = "CRAWLING"
 ARCHIVE_CRAWL_COMPLETED = "CRAWL_COMPLETED"
@@ -18,8 +19,6 @@ ARCHIVE_COMPENSATED = "COMPENSATED"
 
 ACCEPT_KIND = "ACCEPT"
 COMPENSATE_KIND = "COMPENSATE"
-
-type ArchiveID = str
 
 type ArchiveDecisionKind = Literal["ACCEPT", "COMPENSATE"]
 
