@@ -34,7 +34,7 @@ class ArchivePreparer:
 
                 for archive_id in archive_ids:
                     try:
-                        await self.prepare(archive_id)
+                        await self._prepare(archive_id)
                     except Exception:
                         continue
 
@@ -47,7 +47,7 @@ class ArchivePreparer:
             if not prepared:
                 await asyncio.sleep(self.poll_interval)
 
-    async def prepare(self, archive_id: ArchiveID) -> None:
+    async def _prepare(self, archive_id: ArchiveID) -> None:
         archive = await self.archives.get(archive_id)
         if archive is None or archive.state != ARCHIVE_CRAWL_COMPLETED:
             return

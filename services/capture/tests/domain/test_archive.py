@@ -12,7 +12,8 @@ from domain.capture import (
 )
 
 
-def prepared_archive() -> Archive:
+@pytest.fixture
+def archive() -> Archive:
     return (
         Archive("archive-1")
         .complete_crawl("manifest-1")
@@ -20,8 +21,7 @@ def prepared_archive() -> Archive:
     )
 
 
-def test_acceptance_records_decision() -> None:
-    archive = prepared_archive()
+def test_acceptance_records_decision(archive: Archive) -> None:
     decision = ArchiveDecision(
         version=1,
         kind="ACCEPT",
@@ -36,8 +36,8 @@ def test_acceptance_records_decision() -> None:
     assert archive.decision is None
 
 
-def test_compensation_can_be_completed_idempotently() -> None:
-    archive = prepared_archive().apply_decision(
+def test_compensation_can_be_completed_idempotently(archive: Archive) -> None:
+    archive = archive.apply_decision(
         ArchiveDecision(
             version=2,
             kind="COMPENSATE",
@@ -54,8 +54,8 @@ def test_compensation_can_be_completed_idempotently() -> None:
     assert compensated.complete_compensation(2) is compensated
 
 
-def test_conflicting_decision_is_rejected() -> None:
-    archive = prepared_archive().apply_decision(
+def test_conflicting_decision_is_rejected(archive: Archive) -> None:
+    archive = archive.apply_decision(
         ArchiveDecision(
             version=1,
             kind="ACCEPT",

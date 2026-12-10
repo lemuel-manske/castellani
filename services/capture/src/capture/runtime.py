@@ -9,15 +9,13 @@ from application.capture.outbox import OutboxDispatcher
 from application.capture.page_tasks import PageTaskProcessor
 from application.capture.start_crawls import StartCrawlProcessor
 
-from .supervisor import ConsumerSupervisor
-
 CONSUMER_START_TIMEOUT_SECONDS = 10
 
 SHUTDOWN_TIMEOUT_SECONDS = 35
 
 
 class CaptureRuntime:
-    """Manages the Capture worker and messaging tasks."""
+    """Runtime for the Capture worker and messaging tasks."""
 
     def __init__(
         self,
@@ -42,8 +40,6 @@ class CaptureRuntime:
         self.dispatcher_task: asyncio.Task[None] | None = None
         self.manifest_finalization_task: asyncio.Task[None] | None = None
 
-        self.consumer_supervisors: list[ConsumerSupervisor] = []
-
         self._ready = False
 
     @property
@@ -58,15 +54,8 @@ class CaptureRuntime:
             )
 
             consumer_ready = asyncio.Event()
-
-            page_supervisor = ConsumerSupervisor(
-                name="capture-rabbitmq-consumer",
-                processor=self.page_processor,
-            )
-            self.consumer_supervisors.append(page_supervisor)
-
             self.consumer_task = asyncio.create_task(
-                page_supervisor.run(ready=consumer_ready),
+                self.page_processor.run(ready=consumer_ready),
                 name="capture-rabbitmq-consumer-supervisor",
             )
 
@@ -76,15 +65,8 @@ class CaptureRuntime:
             )
 
             start_ready = asyncio.Event()
-
-            start_supervisor = ConsumerSupervisor(
-                name="capture-start-crawl-consumer",
-                processor=self.start_processor,
-            )
-            self.consumer_supervisors.append(start_supervisor)
-
             self.start_consumer_task = asyncio.create_task(
-                start_supervisor.run(ready=start_ready),
+                self.start_processor.run(ready=start_ready),
                 name="capture-start-crawl-consumer-supervisor",
             )
 
@@ -94,15 +76,8 @@ class CaptureRuntime:
             )
 
             decisions_ready = asyncio.Event()
-
-            decisions_supervisor = ConsumerSupervisor(
-                name="capture-archive-decisions",
-                processor=self.decision_processor,
-            )
-            self.consumer_supervisors.append(decisions_supervisor)
-
             self.decisions_task = asyncio.create_task(
-                decisions_supervisor.run(ready=decisions_ready),
+                self.decision_processor.run(ready=decisions_ready),
                 name="capture-archive-decisions-supervisor",
             )
 
@@ -124,6 +99,7 @@ class CaptureRuntime:
             self._ready = True
         except Exception:
             await self.stop()
+
             raise
 
     async def stop(self) -> None:
@@ -133,9 +109,6 @@ class CaptureRuntime:
         self.start_processor.consumer.stop()
         self.decision_processor.publication_consumer.stop()
         self.decision_processor.compensation_consumer.stop()
-
-        for supervisor in self.consumer_supervisors:
-            supervisor.stop()
 
         for task in (
             self.preparation_task,

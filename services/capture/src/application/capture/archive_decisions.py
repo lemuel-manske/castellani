@@ -16,10 +16,8 @@ from domain.capture import (
 )
 from utils.time import fromtimestamp
 
-from .types import Processor
 
-
-class ArchiveDecisionProcessor(Processor):
+class ArchiveDecisionProcessor:
     """Applies Coordinator decisions to durable Capture facts."""
 
     def __init__(
