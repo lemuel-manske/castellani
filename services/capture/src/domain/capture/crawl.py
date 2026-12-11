@@ -9,7 +9,7 @@ from .archive import ArchiveID, ArchiveStore
 from .attempt_id import CaptureAttemptID
 from .manifest import CrawlManifestStore, ManifestFinalizationCommand
 from .page import CollectionID
-from .url import URL, InvalidURL
+from .url import URL, Address, InvalidURL
 from .wacz import WACZStore
 
 
@@ -20,16 +20,16 @@ class CrawlScope(ValueObject):
     @classmethod
     def from_seed(
         cls,
-        seed: URL,
+        seed: str,
         allowed_origins: tuple[str, ...] = (),
     ) -> CrawlScope:
-        origins = (seed.origin(), *(URL.of(origin).origin() for origin in allowed_origins))
+        origins = (Address.of(seed).origin(), *(Address.of(origin).origin() for origin in allowed_origins))
 
         return cls(frozenset(origins))
 
     def contains(self, raw_url: str) -> bool:
         try:
-            return URL.of(raw_url).origin() in self.origins
+            return Address.of(raw_url).origin() in self.origins
         except InvalidURL:
             return False
 
@@ -44,7 +44,7 @@ class CrawlScope(ValueObject):
 class StartCrawlCommand(ValueObject):
     archive_id: ArchiveID
 
-    seed_url: str
+    seed_url: URL
 
     max_depth: int
     max_pages: int

@@ -86,6 +86,7 @@ from .task import (
 from .url import (
     URL,
     URL_IDENTITY_VERSION,
+    Address,
     InvalidURL,
 )
 from .wacz import (
@@ -112,6 +113,7 @@ __all__ = [
     "ArchiveID",
     "ArchiveState",
     "ArchiveStore",
+    "Address",
     "CaptureAttempt",
     "CaptureAttemptID",
     "CaptureReservation",

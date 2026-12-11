@@ -4,6 +4,7 @@ import pytest
 
 from domain.capture import (
     URL,
+    Address,
     CrawlScope,
     DiscoveredPage,
     DiscoveryPlanner,
@@ -32,7 +33,9 @@ def planner(pages: Pages) -> DiscoveryPlanner:
 
 @pytest.fixture
 def discovered() -> DiscoveredPage:
-    return DiscoveredPage(URL.of("https://example.org/a"), depth=1)
+    address = Address.of("https://example.org/a")
+
+    return DiscoveredPage(address, depth=1)
 
 
 def test_discovered_page_rejects_negative_depth(discovered: DiscoveredPage) -> None:
@@ -56,7 +59,10 @@ def test_planner_excludes_parent(
     task: Task,
     scope: CrawlScope,
 ) -> None:
-    page = DiscoveredPage(task.url, 1)
+    page = DiscoveredPage(
+        Address.of("https://example.org/"),
+        depth=1,
+    )
 
     plan = planner.plan(task, scope, (page,), max_depth=3, admitted=1, maximum=5)
 
@@ -107,11 +113,11 @@ def test_planner_updates_existing_page_at_shallower_depth(
     scope: CrawlScope,
     discovered: DiscoveredPage,
 ) -> None:
-    pages.pages[discovered.id_] = replace(discovered, depth=2)
+    pages.pages[discovered.url_key] = replace(discovered, depth=2)
 
     plan = planner.plan(task, scope, (discovered,), max_depth=3, admitted=2, maximum=5)
 
-    assert plan.depth_updates == {discovered.id_: 1}
+    assert plan.depth_updates == {discovered.url_key: 1}
 
 
 def test_planner_does_not_update_existing_page_at_same_depth(
@@ -121,7 +127,7 @@ def test_planner_does_not_update_existing_page_at_same_depth(
     scope: CrawlScope,
     discovered: DiscoveredPage,
 ) -> None:
-    pages.pages[discovered.id_] = discovered
+    pages.pages[discovered.url_key] = discovered
 
     plan = planner.plan(task, scope, (discovered,), max_depth=3, admitted=2, maximum=5)
 
@@ -135,13 +141,14 @@ def test_planner_revisits_outgoing_links_after_depth_improvement(
     scope: CrawlScope,
     discovered: DiscoveredPage,
 ) -> None:
-    pages.pages[discovered.id_] = replace(
+    pages.pages[discovered.url_key] = replace(
         discovered, depth=3, outgoing_links=("https://example.org/child",)
     )
 
     plan = planner.plan(task, scope, (discovered,), max_depth=3, admitted=2, maximum=5)
 
-    assert plan.new_pages == (DiscoveredPage(URL.of("https://example.org/child"), 2),)
+    child = Address.of("https://example.org/child")
+    assert plan.new_pages == (DiscoveredPage(child.url, child, 2),)
 
 
 def test_planner_respects_depth_update_batch_limit(
@@ -151,7 +158,7 @@ def test_planner_respects_depth_update_batch_limit(
     scope: CrawlScope,
     discovered: DiscoveredPage,
 ) -> None:
-    pages.pages[discovered.id_] = replace(discovered, depth=2)
+    pages.pages[discovered.url_key] = replace(discovered, depth=2)
 
     plan = planner.plan(
         task, scope, (discovered,), max_depth=3, admitted=2, maximum=5, max_depth_updates=0

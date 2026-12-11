@@ -35,6 +35,6 @@ def test_discovery_deduplicates_url_identity(task: Task, scope: CrawlScope) -> N
 
 
 def test_scope_normalizes_origins() -> None:
-    scope = CrawlScope.from_seed(URL.of("https://EXAMPLE.org:443/path"))
+    scope = CrawlScope.from_seed("https://EXAMPLE.org:443/path")
 
     assert scope.contains("https://example.org/other")

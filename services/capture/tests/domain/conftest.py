@@ -5,7 +5,7 @@ from domain.capture import URL, CrawlScope, Task
 
 @pytest.fixture
 def scope() -> CrawlScope:
-    return CrawlScope.from_seed(URL.of("https://example.org/"), ("https://other.example/",))
+    return CrawlScope.from_seed("https://example.org/", allowed_origins=("https://other.example/",))
 
 
 @pytest.fixture

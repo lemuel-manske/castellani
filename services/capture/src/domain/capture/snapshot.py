@@ -9,7 +9,7 @@ from .archive_id import ArchiveID
 from .attempt_id import CaptureAttemptID
 from .page import PageID
 from .snapshot_id import SnapshotID
-from .url import URL
+from .url import Address
 from .warc_artifact_id import WARCArtifactID
 
 
@@ -23,7 +23,7 @@ class Snapshot(Entity):
 
     captured_at: datetime
 
-    url: URL
+    address: Address
 
     warc_artifact_ids: tuple[WARCArtifactID, ...]
 

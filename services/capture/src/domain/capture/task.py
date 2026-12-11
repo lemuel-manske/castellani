@@ -9,7 +9,7 @@ from .crawl import CrawlScope
 from .discovered_page import DiscoveredPage
 from .page import PageID
 from .task_id import TaskID
-from .url import URL, InvalidURL
+from .url import URL, Address, InvalidURL
 
 
 @dataclass(frozen=True)
@@ -20,6 +20,7 @@ class Task(Entity):
     archive_id: ArchiveID
 
     url: URL
+
     depth: int
 
     def discover(
@@ -40,11 +41,13 @@ class Task(Entity):
                 continue
 
             try:
-                url = URL.of(link)
+                address = Address.of(link)
             except InvalidURL:
                 continue
 
-            discovered.setdefault(url, DiscoveredPage(id_=url, depth=depth))
+            discovered.setdefault(
+                address.url, DiscoveredPage(address=address, depth=depth)
+            )
 
         return tuple(discovered.values())
 

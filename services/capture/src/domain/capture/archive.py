@@ -39,8 +39,11 @@ class InvalidArchiveDecision(ValueError):
 @dataclass(frozen=True)
 class ArchiveDecision(ValueObject):
     kind: ArchiveDecisionKind
+
     occurred_at: datetime
+
     version: int
+
     package_digest: str | None = None
     reason_code: str | None = None
 
@@ -58,10 +61,14 @@ class ArchiveDecision(ValueObject):
 @dataclass(frozen=True)
 class Archive(AggregateRoot):
     id_: ArchiveID
+
     state: ArchiveState = ARCHIVE_CRAWLING
+
     manifest_id: CrawlManifestID | None = None
     wacz_artifact_id: WACZArtifactID | None = None
+
     package_digest: str | None = None
+
     decision: ArchiveDecision | None = None
 
     def complete_crawl(self, manifest_id: CrawlManifestID) -> Archive:

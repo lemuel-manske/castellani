@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from ..roles import Entity
 from .archive_id import ArchiveID
-from .url import URL
+from .url import Address
 
 type CollectionID = str
 type PageID = str
@@ -15,7 +15,7 @@ class Page(Entity):
 
     collection_id: CollectionID
 
-    url: URL
+    address: Address
 
 
 class PageStore(ABC):

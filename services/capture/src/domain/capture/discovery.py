@@ -53,7 +53,7 @@ class DiscoveryPlanner(DomainService):
         while queue:
             page = queue.popleft()
 
-            url = page.id_
+            url = page.url_key
 
             if url == parent.url:
                 continue
@@ -78,7 +78,7 @@ class DiscoveryPlanner(DomainService):
 
                 continue
 
-            if existing.id_.navigation_url != page.id_.navigation_url:
+            if existing.address.navigation_url != page.address.navigation_url:
                 raise RuntimeError(
                     "URL identity hash collision: stored navigation identity differs"
                 )

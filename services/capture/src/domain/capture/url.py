@@ -2,7 +2,6 @@ import ipaddress
 import re
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from crawler import is_valid_url
@@ -23,79 +22,87 @@ class InvalidURL(ValueError):
 
 @dataclass(frozen=True)
 class URL(ValueObject):
-    """URL identity."""
+    """Versioned navigation identity."""
 
-    key: str  # the cannon url
+    key: str
+
+    @classmethod
+    def of(cls, raw_url: str) -> "URL":
+        _, navigation_url = normalize_address(raw_url)
+
+        identity = f"url-v{URL_IDENTITY_VERSION}:{navigation_url}"
+
+        digest = sha256(identity.encode("utf-8")).hexdigest()
+
+        return cls(f"v{URL_IDENTITY_VERSION}-{digest}")
+
+
+@dataclass(frozen=True)
+class Address(ValueObject):
+    """The original and normalized forms of a navigation address."""
 
     discovery_url: str
     fetch_url: str
     navigation_url: str
 
     @classmethod
-    def of(cls, raw_url: str) -> "URL":
-        if not raw_url:
-            raise InvalidURL("url must not be empty")
-
-        if not is_valid_url(raw_url):
-            raise InvalidURL("url must be a valid absolute HTTP(S) URL without credentials")
-
-        parsed = urlsplit(raw_url)
-
-        assert parsed.hostname
-        assert parsed.scheme
-
-        if parsed.port == 0:
-            raise InvalidURL("url port must be between 1 and 65535")
-
-        default_port = SCHEME_TO_PORT[parsed.scheme]
-
-        hostname = normalize_hostname(parsed.hostname)
-
-        authority = f"[{hostname}]" if ":" in hostname else hostname
-
-        if parsed.port is not None and parsed.port != default_port:
-            authority = f"{authority}:{parsed.port}"
-
-        path = normalize_component(parsed.path or "/", safe=SAFE_PATH)
-        path = remove_dot_segments(path)
-
-        if not path:
-            path = "/"
-
-        query = normalize_component(parsed.query, safe=SAFE_PATH)
-        fragment = normalize_component(parsed.fragment, safe=SAFE_PATH)
-
-        fetch_url = urlunsplit((parsed.scheme, authority, path, query, ""))
-
-        navigation_fragment = (
-            fragment if fragment.startswith("/") or fragment.startswith("!/") else ""
-        )
-
-        navigation_url = f"{fetch_url}#{navigation_fragment}" if navigation_fragment else fetch_url
-        identity = f"url-v{URL_IDENTITY_VERSION}:{navigation_url}"
-
-        digest = sha256(identity.encode("utf-8")).hexdigest()
-
+    def of(cls, raw_url: str) -> "Address":
+        fetch_url, navigation_url = normalize_address(raw_url)
         return cls(
-            key=f"v{URL_IDENTITY_VERSION}-{digest}",
             discovery_url=raw_url,
             fetch_url=fetch_url,
             navigation_url=navigation_url,
         )
+
+    @property
+    def url(self) -> URL:
+        return URL.of(self.navigation_url)
 
     def origin(self) -> str:
         parsed = urlsplit(self.fetch_url)
 
         return f"{parsed.scheme}://{parsed.netloc}"
 
-    def __eq__(self, other: Any) -> bool:
-        if not isinstance(other, URL):
-            return NotImplemented
 
-        return self.key == other.key
+def normalize_address(raw_url: str) -> tuple[str, str]:
+    if not raw_url:
+        raise InvalidURL("url must not be empty")
 
-    def __hash__(self) -> int:
-        return hash(self.key)
+    if not is_valid_url(raw_url):
+        raise InvalidURL("url must be a valid absolute HTTP(S) URL without credentials")
+
+    parsed = urlsplit(raw_url)
+
+    assert parsed.hostname
+    assert parsed.scheme
+
+    if parsed.port == 0:
+        raise InvalidURL("url port must be between 1 and 65535")
+
+    default_port = SCHEME_TO_PORT[parsed.scheme]
+
+    hostname = normalize_hostname(parsed.hostname)
+
+    authority = f"[{hostname}]" if ":" in hostname else hostname
+
+    if parsed.port is not None and parsed.port != default_port:
+        authority = f"{authority}:{parsed.port}"
+
+    path = remove_dot_segments(normalize_component(parsed.path or "/", safe=SAFE_PATH))
+
+    if not path:
+        path = "/"
+
+    query = normalize_component(parsed.query, safe=SAFE_PATH)
+    fragment = normalize_component(parsed.fragment, safe=SAFE_PATH)
+
+    fetch_url = urlunsplit((parsed.scheme, authority, path, query, ""))
+
+    navigation_fragment = fragment if fragment.startswith("/") or fragment.startswith("!/") else ""
+
+    navigation_url = f"{fetch_url}#{navigation_fragment}" if navigation_fragment else fetch_url
+
+    return fetch_url, navigation_url
 
 
 def normalize_hostname(hostname: str) -> str:
