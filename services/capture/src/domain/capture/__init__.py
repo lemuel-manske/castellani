@@ -24,6 +24,8 @@ from .archive import (
     ArchiveStore,
     CrawlCompleted,
     InvalidArchiveDecision,
+    PreparationLease,
+    PreparationLeaseLost,
     WACZPrepared,
 )
 from .attempt import (
@@ -152,6 +154,8 @@ __all__ = [
     "InvalidArchiveDecision",
     "InvalidReservationRenewal",
     "InvalidURL",
+    "PreparationLease",
+    "PreparationLeaseLost",
     "MAX_DEPTH_UPDATES_PER_BATCH",
     "MAX_NEW_PAGES_PER_BATCH",
     "OUTBOX_CLAIMED",

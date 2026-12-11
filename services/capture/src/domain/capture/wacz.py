@@ -1,3 +1,4 @@
+import asyncio
 import tempfile
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -58,7 +59,10 @@ class WACZStore(ABC):
         source: Path,
         archive_id: ArchiveID,
         manifest_id: CrawlManifestID,
-    ) -> WACZArtifact: ...
+    ) -> WACZArtifact:
+        """Persist without overwriting a different artifact, including from a stale worker."""
+
+        ...
 
     @abstractmethod
     async def delete(
@@ -89,8 +93,20 @@ class WACZArtifactFactory:
 
             wacz_path = root / "archive.wacz"
 
-            create_wacz(warc_files, wacz_path)
-            validate_wacz(wacz_path, [path.name for path in warc_files])
+            def build() -> None:
+                create_wacz(warc_files, wacz_path)
+                validate_wacz(wacz_path, [path.name for path in warc_files])
+
+            building = asyncio.create_task(asyncio.to_thread(build))
+
+            try:
+                await asyncio.shield(building)
+            except asyncio.CancelledError:
+                try:
+                    await building
+                except Exception:
+                    pass
+                raise
 
             return await self.artifacts.save(
                 wacz_path,

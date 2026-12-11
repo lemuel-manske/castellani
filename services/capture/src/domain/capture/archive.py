@@ -40,6 +40,20 @@ class ArchiveRevisionConflict(RuntimeError):
     """Raised when an archive has changed since it was loaded."""
 
 
+class PreparationLeaseLost(RuntimeError):
+    """Raised when preparation ownership expires or is lost."""
+
+
+@dataclass(frozen=True)
+class PreparationLease(ValueObject):
+    """Exclusive preparation ownership; expires_at is timezone-aware UTC."""
+
+    archive_id: ArchiveID
+
+    token: str
+    expires_at: datetime
+
+
 @dataclass(frozen=True)
 class ArchiveDecision(ValueObject):
     kind: ArchiveDecisionKind
@@ -239,7 +253,43 @@ class Archive(AggregateRoot):
 
 class ArchiveStore(ABC):
     @abstractmethod
-    async def pending_wacz(self) -> list[ArchiveID]: ...
+    async def claim_preparation(self, lease_duration: float) -> PreparationLease | None:
+        """
+        Atomically claim a completed archive using a fresh token and positive duration.
+
+        Only unleased or expired archives are eligible. Return None if none is available.
+        """
+
+        ...
+
+    @abstractmethod
+    async def renew_preparation(
+        self, lease: PreparationLease, lease_duration: float
+    ) -> PreparationLease:
+        """Extend an unexpired lease owned by this token, or raise PreparationLeaseLost."""
+
+        ...
+
+    @abstractmethod
+    async def release_preparation(self, lease: PreparationLease) -> None:
+        """Release only this token's lease; tolerate an expired or already released lease."""
+
+        ...
+
+    @abstractmethod
+    async def save_prepared(
+        self, archive: Archive, lease: PreparationLease, expected_revision: int
+    ) -> None:
+        """
+        Atomically verify lease and revision, save the prepared archive, and enqueue events.
+
+        Compare the token against the current persisted lease and check its current expiry;
+        a concurrent renewal does not invalidate an earlier value with the same token.
+
+        Raise PreparationLeaseLost if the lease is expired or no longer owned; otherwise
+        ArchiveRevisionConflict if the archive revision has changed.
+        """
+        ...
 
     @abstractmethod
     async def get(self, archive_id: ArchiveID) -> Archive | None:
@@ -255,8 +305,12 @@ class ArchiveStore(ABC):
         The saved archive must have revision expected_revision + 1.
 
         Raise ArchiveRevisionConflict if it no longer matches or does not exist.
+
         Neither state nor events are persisted if the transaction fails.
+
         Events are not part of persisted Archive state and must not be returned by get().
+
+        A transition to WACZ_PREPARED must use save_prepared instead.
         """
 
         ...

@@ -10,6 +10,7 @@ from domain.capture import (
     DeadLetterStore,
     DiscoveredPage,
     DiscoveryStore,
+    PreparationLease,
     Task,
     TaskStore,
 )
@@ -70,8 +71,21 @@ class FakeArchiveStore(ArchiveStore):
         self.outbox.extend(archive.events)
         self.archive = archive.without_events()
 
-    async def pending_wacz(self) -> list[str]:
-        return []
+    async def claim_preparation(self, lease_duration: float) -> PreparationLease | None:
+        return None
+
+    async def renew_preparation(
+        self, lease: PreparationLease, lease_duration: float
+    ) -> PreparationLease:
+        raise NotImplementedError
+
+    async def release_preparation(self, lease: PreparationLease) -> None:
+        raise NotImplementedError
+
+    async def save_prepared(
+        self, archive: Archive, lease: PreparationLease, expected_revision: int
+    ) -> None:
+        raise NotImplementedError
 
 
 class FakeCrawlManifestStore(CrawlManifestStore):
