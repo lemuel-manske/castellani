@@ -104,6 +104,9 @@ class ArchivePreparer:
         if manifest is None or archive.manifest_id != manifest.id_:
             raise RuntimeError(f"archive manifest mismatch for {lease.archive_id}")
 
+        if not manifest.succeded():
+            raise RuntimeError(f"crawl did not succeed for {lease.archive_id}")
+
         artifact = await self.factory.create(manifest)
 
         prepared = archive.prepare_wacz(artifact.id_, artifact.wacz.digest)
@@ -126,6 +129,7 @@ class ArchivePreparer:
                 pass
 
             remaining = (lease.expires_at - datetime.now(UTC)).total_seconds()
+
             if remaining <= 0:
                 raise PreparationLeaseLost("preparation lease expired")
 

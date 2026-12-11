@@ -22,6 +22,9 @@ class CrawlManifest(Entity):
 
     closed_at: datetime
 
+    def succeded(self) -> bool:
+        return len(self.snapshot_ids) > 0
+
 
 class CrawlManifestStore(ABC):
     @abstractmethod

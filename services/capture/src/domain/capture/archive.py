@@ -257,7 +257,9 @@ class ArchiveStore(ABC):
         """
         Atomically claim a completed archive using a fresh token and positive duration.
 
-        Only unleased or expired archives are eligible. Return None if none is available.
+        Only unleased or expired archives whose manifest succeeded are eligible.
+
+        Return None if none is available.
         """
 
         ...
