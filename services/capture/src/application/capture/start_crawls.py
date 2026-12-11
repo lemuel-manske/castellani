@@ -3,11 +3,11 @@ from contextlib import aclosing
 
 from application.capture.ports.messaging import StartCrawlConsumer
 from domain.capture import (
-    ArchiveID,
-    CrawlStarter,
+    REASON_INVALID_MESSAGE,
     REASON_RETRIES_EXHAUSTED,
-    StartCrawlCommand,
     URL,
+    CrawlStarter,
+    StartCrawlCommand,
 )
 
 
@@ -28,12 +28,13 @@ class StartCrawlProcessor:
 
                     continue
 
-                assert message.correlation_id
+                if not message.archive_id or message.correlation_id != message.archive_id:
+                    await message.dead_letter(REASON_INVALID_MESSAGE)
 
-                archive_id: ArchiveID = message.correlation_id
+                    continue
 
                 crawl = StartCrawlCommand(
-                    archive_id=archive_id,
+                    archive_id=message.archive_id,
                     seed_url=URL.of(message.seed_url),
                     max_depth=message.max_depth,
                     max_pages=message.max_pages,
