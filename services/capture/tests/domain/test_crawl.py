@@ -1,6 +1,6 @@
 import pytest
 
-from domain.capture import URL, CrawlScope, Task
+from domain.capture import CrawlScope, Task
 
 
 @pytest.mark.parametrize("url", ["https://example.org/page", "https://other.example/path"])

@@ -1,4 +1,17 @@
-from domain.capture import URL, DeadLetter, DeadLetterStore, Task, TaskStore
+from domain.capture import (
+    Archive,
+    ArchiveRevisionConflict,
+    ArchiveStore,
+    CrawlManifest,
+    CrawlManifestStore,
+    DeadLetter,
+    DeadLetterStore,
+    DiscoveredPage,
+    DiscoveryStore,
+    Task,
+    TaskStore,
+    URL,
+)
 
 
 class FakeDeadLetterStore(DeadLetterStore):
@@ -27,3 +40,70 @@ class FakeTaskStore(TaskStore):
         self, archive_id: str, url: URL, reason_code: str, message: str
     ) -> None:
         self.failed.append((archive_id, url))
+
+
+
+class FakeArchiveStore(ArchiveStore):
+    def __init__(self) -> None:
+        self.archive: Archive | None = Archive("archive-1")
+
+        self.fail_save = False
+
+    async def get(self, archive_id: str) -> Archive | None:
+        if self.archive is not None and self.archive.id_ == archive_id:
+            return self.archive
+
+        return None
+
+    async def save(self, archive: Archive, expected_revision: int) -> None:
+        if self.fail_save:
+            raise OSError("archive save failed")
+
+        if self.archive is None or self.archive.revision != expected_revision:
+            raise ArchiveRevisionConflict
+
+        if archive.revision != expected_revision + 1:
+            raise ValueError("invalid revision")
+
+        self.archive = archive
+
+    async def pending_wacz(self) -> list[str]:
+        return []
+
+
+class FakeCrawlManifestStore(CrawlManifestStore):
+    def __init__(self, manifest: CrawlManifest, archives: FakeArchiveStore) -> None:
+        self.manifest = manifest
+        self.archives = archives
+
+        self.saved: CrawlManifest | None = None
+
+        self.fail_save = False
+
+    async def get(self, archive_id: str) -> CrawlManifest | None:
+        return self.manifest if self.manifest.archive_id == archive_id else None
+
+    async def pending(self) -> list[str]:
+        archive = await self.archives.get(self.manifest.archive_id)
+
+        if archive is None or archive.manifest_id != self.manifest.id_:
+            return [self.manifest.archive_id]
+
+        return []
+
+    async def save(self, manifest: CrawlManifest) -> None:
+        if self.fail_save:
+            raise OSError("manifest save failed")
+
+        if self.saved is not None and self.saved != manifest:
+            raise ValueError("manifest conflicts with saved artifact")
+
+        self.saved = manifest
+
+
+class FakeDiscoveryStore(DiscoveryStore):
+    def __init__(self) -> None:
+        self.pages: dict[URL, DiscoveredPage] = {}
+
+    def find(self, archive_id: str, url: URL) -> DiscoveredPage | None:
+        return self.pages.get(url)

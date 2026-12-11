@@ -7,6 +7,7 @@ from application.capture.ports.messaging import (
     ArchivePublicationMessage,
 )
 from domain.capture import (
+    ARCHIVE_COMPENSATED,
     REASON_INVALID_DECISION,
     REASON_RETRIES_EXHAUSTED,
     ArchiveDecision,
@@ -79,7 +80,8 @@ class ArchiveDecisionProcessor:
                 )
             )
 
-            await self.archives.save(decided)
+            if decided is not archive:
+                await self.archives.save(decided, expected_revision=archive.revision)
         except InvalidArchiveDecision:
             await message.dead_letter(REASON_INVALID_DECISION)
         except Exception:
@@ -112,7 +114,8 @@ class ArchiveDecisionProcessor:
                 )
             )
 
-            await self.archives.save(compensating)
+            if compensating is not archive:
+                await self.archives.save(compensating, expected_revision=archive.revision)
         except InvalidArchiveDecision:
             await message.dead_letter(REASON_INVALID_DECISION)
 
@@ -122,12 +125,16 @@ class ArchiveDecisionProcessor:
 
             return
 
+        if compensating.state == ARCHIVE_COMPENSATED:
+            await message.ack()
+            return
+
         try:
             await self.artifacts.delete(message.archive_id)
 
             compensated = compensating.complete_compensation(message.decision_version)
 
-            await self.archives.save(compensated)
+            await self.archives.save(compensated, expected_revision=compensating.revision)
         except InvalidArchiveDecision:
             await message.dead_letter(REASON_INVALID_DECISION)
         except Exception:

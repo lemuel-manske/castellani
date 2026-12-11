@@ -63,4 +63,4 @@ class ArchivePreparer:
 
         prepared = archive.prepare_wacz(artifact.id_, artifact.wacz.digest)
 
-        await self.archives.save(prepared)
+        await self.archives.save(prepared, expected_revision=archive.revision)

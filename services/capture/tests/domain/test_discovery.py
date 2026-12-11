@@ -3,7 +3,6 @@ from dataclasses import replace
 import pytest
 
 from domain.capture import (
-    URL,
     Address,
     CrawlScope,
     DiscoveredPage,
@@ -11,23 +10,16 @@ from domain.capture import (
     DiscoveryStore,
     Task,
 )
-
-
-class Pages(DiscoveryStore):
-    def __init__(self) -> None:
-        self.pages: dict[URL, DiscoveredPage] = {}
-
-    def find(self, archive_id: str, url: URL) -> DiscoveredPage | None:
-        return self.pages.get(url)
+from support.domain import FakeDiscoveryStore
 
 
 @pytest.fixture
-def pages() -> Pages:
-    return Pages()
+def pages() -> DiscoveryStore:
+    return FakeDiscoveryStore()
 
 
 @pytest.fixture
-def planner(pages: Pages) -> DiscoveryPlanner:
+def planner(pages: FakeDiscoveryStore) -> DiscoveryPlanner:
     return DiscoveryPlanner(pages)
 
 
@@ -108,7 +100,7 @@ def test_planner_uses_smallest_discovered_depth(
 
 def test_planner_updates_existing_page_at_shallower_depth(
     planner: DiscoveryPlanner,
-    pages: Pages,
+    pages: FakeDiscoveryStore,
     task: Task,
     scope: CrawlScope,
     discovered: DiscoveredPage,
@@ -122,7 +114,7 @@ def test_planner_updates_existing_page_at_shallower_depth(
 
 def test_planner_does_not_update_existing_page_at_same_depth(
     planner: DiscoveryPlanner,
-    pages: Pages,
+    pages: FakeDiscoveryStore,
     task: Task,
     scope: CrawlScope,
     discovered: DiscoveredPage,
@@ -136,7 +128,7 @@ def test_planner_does_not_update_existing_page_at_same_depth(
 
 def test_planner_revisits_outgoing_links_after_depth_improvement(
     planner: DiscoveryPlanner,
-    pages: Pages,
+    pages: FakeDiscoveryStore,
     task: Task,
     scope: CrawlScope,
     discovered: DiscoveredPage,
@@ -148,12 +140,13 @@ def test_planner_revisits_outgoing_links_after_depth_improvement(
     plan = planner.plan(task, scope, (discovered,), max_depth=3, admitted=2, maximum=5)
 
     child = Address.of("https://example.org/child")
-    assert plan.new_pages == (DiscoveredPage(child.url, child, 2),)
+
+    assert plan.new_pages == (DiscoveredPage(child, 2),)
 
 
 def test_planner_respects_depth_update_batch_limit(
     planner: DiscoveryPlanner,
-    pages: Pages,
+    pages: FakeDiscoveryStore,
     task: Task,
     scope: CrawlScope,
     discovered: DiscoveredPage,

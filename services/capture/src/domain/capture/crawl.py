@@ -86,7 +86,7 @@ class CrawlFinalizer:
         completed = archive.complete_crawl(source.id_)
 
         await self.store.save(source)
-        await self.archives.save(completed)
+        await self.archives.save(completed, expected_revision=archive.revision)
 
 
 class HostRateLimiter(ABC):

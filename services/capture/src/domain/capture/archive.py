@@ -36,6 +36,10 @@ class InvalidArchiveDecision(ValueError):
     """Raised when a decision conflicts with an archive's lifecycle."""
 
 
+class ArchiveRevisionConflict(RuntimeError):
+    """Raised when an archive has changed since it was loaded."""
+
+
 @dataclass(frozen=True)
 class ArchiveDecision(ValueObject):
     kind: ArchiveDecisionKind
@@ -71,6 +75,8 @@ class Archive(AggregateRoot):
 
     decision: ArchiveDecision | None = None
 
+    revision: int = 0
+
     def complete_crawl(self, manifest_id: CrawlManifestID) -> Archive:
         if self.state == ARCHIVE_CRAWL_COMPLETED and self.manifest_id == manifest_id:
             return self
@@ -82,6 +88,7 @@ class Archive(AggregateRoot):
             id_=self.id_,
             state=ARCHIVE_CRAWL_COMPLETED,
             manifest_id=manifest_id,
+            revision=self.revision + 1,
         )
 
     def prepare_wacz(
@@ -105,6 +112,7 @@ class Archive(AggregateRoot):
             manifest_id=self.manifest_id,
             wacz_artifact_id=artifact_id,
             package_digest=package_digest,
+            revision=self.revision + 1,
         )
 
     def apply_decision(self, decision: ArchiveDecision) -> Archive:
@@ -129,6 +137,7 @@ class Archive(AggregateRoot):
             wacz_artifact_id=self.wacz_artifact_id,
             package_digest=self.package_digest,
             decision=decision,
+            revision=self.revision + 1,
         )
 
     def complete_compensation(self, decision_version: int) -> Archive:
@@ -149,6 +158,7 @@ class Archive(AggregateRoot):
             wacz_artifact_id=self.wacz_artifact_id,
             package_digest=self.package_digest,
             decision=self.decision,
+            revision=self.revision + 1,
         )
 
 
@@ -160,4 +170,13 @@ class ArchiveStore(ABC):
     async def get(self, archive_id: ArchiveID) -> Archive | None: ...
 
     @abstractmethod
-    async def save(self, archive: Archive) -> None: ...
+    async def save(self, archive: Archive, expected_revision: int) -> None:
+        """
+        Atomically replace an existing archive at expected_revision.
+
+        The saved archive must have revision expected_revision + 1.
+
+        Raise ArchiveRevisionConflict if it no longer matches or does not exist.
+        """
+
+        ...
