@@ -22,6 +22,12 @@ class WACZRangeNotSatisfiable(ValueError):
         self.content_length = content_length
 
 
+class WACZAlreadyExists(ValueError):
+    """
+    Raised when attempting to save a WACZ that already exists for the given archive and manifest.
+    """
+
+
 @dataclass(frozen=True)
 class WACZ(ValueObject):
     digest: str

@@ -57,9 +57,7 @@ class ArchiveEventSerializer:
     def __init__(self, references: ArchiveEventReferences) -> None:
         self.references = references
 
-    async def serialize(
-        self, event: ArchiveEvent, recorded_at: datetime
-    ) -> SerializedArchiveEvent:
+    async def serialize(self, event: ArchiveEvent, recorded_at: datetime) -> SerializedArchiveEvent:
         match event:
             case CrawlCompleted():
                 return await serialize_crawl_completed(event, self.references)

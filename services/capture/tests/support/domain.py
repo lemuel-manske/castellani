@@ -38,11 +38,8 @@ class FakeTaskStore(TaskStore):
     async def find_by_page(self, archive_id: str, page_id: str) -> Task | None:
         return None
 
-    async def fail_pending(
-        self, archive_id: str, url: URL, reason_code: str, message: str
-    ) -> None:
+    async def fail_pending(self, archive_id: str, url: URL, reason_code: str, message: str) -> None:
         self.failed.append((archive_id, url))
-
 
 
 class FakeArchiveStore(ArchiveStore):

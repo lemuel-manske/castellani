@@ -19,9 +19,7 @@ MAX_PAGE_LIMIT = 100
 @router.get(ARCHIVE_PAGES_PATH, response_model=None)
 @inject
 async def list_pages(
-    archive_id: str,
-    request: Request,
-    retrieval: FromDishka[ArchiveRetrieval]
+    archive_id: str, request: Request, retrieval: FromDishka[ArchiveRetrieval]
 ) -> JSON | Response:
     raw_limit = request.query_params.get("limit")
 

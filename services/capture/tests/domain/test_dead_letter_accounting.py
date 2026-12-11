@@ -1,9 +1,9 @@
 import pytest
+from support.domain import FakeDeadLetterStore, FakeTaskStore
 
 from application.capture.dead_letters import DeadLetterAccounting
 from contracts.messages import CAPTURE_PAGE_EVENT
 from domain.capture import URL, DeadLetter, DeadLetterStore, TaskStore
-from support.domain import FakeTaskStore, FakeDeadLetterStore
 
 
 @pytest.fixture

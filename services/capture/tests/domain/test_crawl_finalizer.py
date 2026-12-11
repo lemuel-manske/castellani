@@ -58,8 +58,7 @@ async def test_finalization_records_manifest_on_archive(
 
 
 async def test_finalization_enqueues_crawl_completed(
-    manifests: FakeCrawlManifestStore,
-    archives: FakeArchiveStore
+    manifests: FakeCrawlManifestStore, archives: FakeArchiveStore
 ) -> None:
     await CrawlFinalizer(manifests, archives)("archive-1")
 
@@ -67,8 +66,7 @@ async def test_finalization_enqueues_crawl_completed(
 
 
 async def test_loaded_archive_has_no_pending_events(
-    manifests: FakeCrawlManifestStore,
-    archives: FakeArchiveStore
+    manifests: FakeCrawlManifestStore, archives: FakeArchiveStore
 ) -> None:
     await CrawlFinalizer(manifests, archives)("archive-1")
 
@@ -135,9 +133,7 @@ async def test_finalization_retry_does_not_revert_a_prepared_archive(
     archives: FakeArchiveStore,
 ) -> None:
     archives.archive = (
-        Archive("archive-1")
-        .complete_crawl("manifest-1")
-        .prepare_wacz("wacz-1", "digest")
+        Archive("archive-1").complete_crawl("manifest-1").prepare_wacz("wacz-1", "digest")
     )
 
     previous = archives.archive

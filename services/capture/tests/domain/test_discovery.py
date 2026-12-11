@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 import pytest
+from support.domain import FakeDiscoveryStore
 
 from domain.capture import (
     Address,
@@ -10,7 +11,6 @@ from domain.capture import (
     DiscoveryStore,
     Task,
 )
-from support.domain import FakeDiscoveryStore
 
 
 @pytest.fixture
@@ -62,10 +62,7 @@ def test_planner_excludes_parent(
 
 
 def test_planner_respects_capacity(
-    planner: DiscoveryPlanner,
-    task: Task,
-    scope: CrawlScope,
-    discovered: DiscoveredPage
+    planner: DiscoveryPlanner, task: Task, scope: CrawlScope, discovered: DiscoveredPage
 ) -> None:
     plan = planner.plan(task, scope, (discovered,), max_depth=3, admitted=5, maximum=5)
 
@@ -73,10 +70,7 @@ def test_planner_respects_capacity(
 
 
 def test_planner_respects_new_page_batch_limit(
-    planner: DiscoveryPlanner,
-    task: Task,
-    scope: CrawlScope,
-    discovered: DiscoveredPage
+    planner: DiscoveryPlanner, task: Task, scope: CrawlScope, discovered: DiscoveredPage
 ) -> None:
     plan = planner.plan(
         task, scope, (discovered,), max_depth=3, admitted=1, maximum=5, max_new_pages=0
@@ -86,10 +80,7 @@ def test_planner_respects_new_page_batch_limit(
 
 
 def test_planner_uses_smallest_discovered_depth(
-    planner: DiscoveryPlanner,
-    task: Task,
-    scope: CrawlScope,
-    discovered: DiscoveredPage
+    planner: DiscoveryPlanner, task: Task, scope: CrawlScope, discovered: DiscoveredPage
 ) -> None:
     plan = planner.plan(
         task, scope, (replace(discovered, depth=3), discovered), max_depth=3, admitted=1, maximum=5

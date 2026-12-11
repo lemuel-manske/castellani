@@ -13,6 +13,7 @@ from topology.buckets import WARC_BUCKET
 CONTENT = b"captured WARC bytes"
 
 
+@pytest.mark.integration
 async def test_download_returns_verified_bytes(
     s3: S3Client, warc_store: S3WARCStore, tmp_path: Path
 ) -> None:
@@ -29,10 +30,9 @@ async def test_download_returns_verified_bytes(
     assert dest.read_bytes() == CONTENT
 
 
+@pytest.mark.integration
 async def test_download_rejects_digest_mismatch(
-    s3: S3Client,
-    warc_store: S3WARCStore,
-    tmp_path: Path
+    s3: S3Client, warc_store: S3WARCStore, tmp_path: Path
 ) -> None:
     s3.put_object(Bucket=WARC_BUCKET, Key="warc-1", Body=CONTENT, Metadata={"sha256": "0" * 64})
 
@@ -40,10 +40,9 @@ async def test_download_rejects_digest_mismatch(
         await warc_store.download("warc-1", tmp_path / "artifact")
 
 
+@pytest.mark.integration
 async def test_download_rejects_missing_digest_metadata(
-    s3: S3Client,
-    warc_store: S3WARCStore,
-    tmp_path: Path
+    s3: S3Client, warc_store: S3WARCStore, tmp_path: Path
 ) -> None:
     s3.put_object(Bucket=WARC_BUCKET, Key="warc-1", Body=CONTENT)
 
@@ -51,10 +50,9 @@ async def test_download_rejects_missing_digest_metadata(
         await warc_store.download("warc-1", tmp_path / "artifact")
 
 
+@pytest.mark.integration
 async def test_failed_verification_does_not_replace_destination(
-    s3: S3Client,
-    warc_store: S3WARCStore,
-    tmp_path: Path
+    s3: S3Client, warc_store: S3WARCStore, tmp_path: Path
 ) -> None:
     s3.put_object(Bucket=WARC_BUCKET, Key="warc-1", Body=CONTENT, Metadata={"sha256": "0" * 64})
 
@@ -67,10 +65,9 @@ async def test_failed_verification_does_not_replace_destination(
     assert dest.read_bytes() == b"existing"
 
 
+@pytest.mark.integration
 async def test_failed_verification_removes_temporary_file(
-    s3: S3Client,
-    warc_store: S3WARCStore,
-    tmp_path: Path
+    s3: S3Client, warc_store: S3WARCStore, tmp_path: Path
 ) -> None:
     s3.put_object(Bucket=WARC_BUCKET, Key="warc-1", Body=CONTENT, Metadata={"sha256": "0" * 64})
 

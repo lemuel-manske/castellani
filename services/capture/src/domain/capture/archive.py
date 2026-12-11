@@ -183,7 +183,7 @@ class Archive(AggregateRoot):
                     artifact_id=artifact_id,
                     manifest_id=self.manifest_id,
                     digest=package_digest,
-                    revision=self.revision + 1
+                    revision=self.revision + 1,
                 ),
             ),
         )

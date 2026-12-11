@@ -1,5 +1,5 @@
-from typing import Any, ClassVar, Protocol
 from dataclasses import Field
+from typing import Any, ClassVar, Protocol
 
 from utils.types import JSON
 
@@ -15,17 +15,11 @@ def asjson(data: Dataclass | dict[str, Any]) -> JSON:
     """
 
     def snake_to_camel(s: str) -> str:
-        parts = s.split('_')
+        parts = s.split("_")
 
-        return parts[0] + ''.join(p.title() for p in parts[1:])
+        return parts[0] + "".join(p.title() for p in parts[1:])
 
     if isinstance(data, dict):
-        return {
-            snake_to_camel(k): v
-            for k, v in data.items()
-        }
+        return {snake_to_camel(k): v for k, v in data.items()}
 
-    return {
-        snake_to_camel(field): getattr(data, field)
-        for field in data.__dataclass_fields__
-    }
+    return {snake_to_camel(field): getattr(data, field) for field in data.__dataclass_fields__}

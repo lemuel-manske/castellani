@@ -22,7 +22,10 @@ class CrawlScope(ValueObject):
         seed: str,
         allowed_origins: tuple[str, ...] = (),
     ) -> CrawlScope:
-        origins = (Address.of(seed).origin(), *(Address.of(origin).origin() for origin in allowed_origins))
+        origins = (
+            Address.of(seed).origin(),
+            *(Address.of(origin).origin() for origin in allowed_origins),
+        )
 
         return cls(frozenset(origins))
 

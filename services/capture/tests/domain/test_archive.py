@@ -44,9 +44,7 @@ def compensation() -> ArchiveDecision:
 @pytest.fixture
 def archive() -> Archive:
     return (
-        Archive("archive-1")
-        .complete_crawl("manifest-1")
-        .prepare_wacz("artifact-1", "sha256:abc")
+        Archive("archive-1").complete_crawl("manifest-1").prepare_wacz("artifact-1", "sha256:abc")
     )
 
 
@@ -129,7 +127,9 @@ def test_preparation_records_artifact(completed: Archive) -> None:
     prepared = completed.prepare_wacz("artifact-1", "sha256:abc")
 
     assert (prepared.state, prepared.wacz_artifact_id, prepared.package_digest) == (
-        ARCHIVE_WACZ_PREPARED, "artifact-1", "sha256:abc"
+        ARCHIVE_WACZ_PREPARED,
+        "artifact-1",
+        "sha256:abc",
     )
 
 
@@ -231,8 +231,7 @@ def test_starting_compensation_emits_no_event(
 def test_compensation_completion_emits_event(
     archive: Archive, compensation: ArchiveDecision
 ) -> None:
-    compensated = archive.without_events() \
-        .apply_decision(compensation).complete_compensation(2)
+    compensated = archive.without_events().apply_decision(compensation).complete_compensation(2)
 
     assert compensated.events == (ArchiveCompensated("archive-1", 2, 4),)
 

@@ -2,9 +2,10 @@ import asyncio
 import hashlib
 import os
 import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator, cast
+from typing import cast
 
 from mypy_boto3_s3.client import S3Client
 
@@ -19,7 +20,7 @@ class HeadMetadata:
     sha256: str
     content_length: int
     version_id: str | None
- 
+
 
 @dataclass(frozen=True)
 class Head:
@@ -53,9 +54,7 @@ def head(
 
 
 def body(
-    client: S3Client,
-    artifact_id: WARCArtifactID,
-    version_id: str | None = None
+    client: S3Client, artifact_id: WARCArtifactID, version_id: str | None = None
 ) -> Iterator[bytes]:
     response = None
 
@@ -96,7 +95,7 @@ class S3WARCStore(WARCStore):
                 WARC(
                     head_.metadata.sha256,
                     head_.metadata.content_length,
-                )
+                ),
             )
 
             version_id = head_.metadata.version_id
@@ -110,11 +109,7 @@ class S3WARCStore(WARCStore):
                     digest = hashlib.sha256()
                     size = 0
 
-                    for chunk in body(
-                        self.client,
-                        artifact_id,
-                        version_id
-                    ):
+                    for chunk in body(self.client, artifact_id, version_id):
                         size += len(chunk)
                         digest.update(chunk)
                         file.write(chunk)
@@ -132,9 +127,7 @@ class S3WARCStore(WARCStore):
                 if temporary is not None:
                     temporary.unlink(missing_ok=True)
 
-        operation = asyncio.create_task(
-            asyncio.to_thread(do_download)
-        )
+        operation = asyncio.create_task(asyncio.to_thread(do_download))
 
         try:
             return await asyncio.shield(operation)

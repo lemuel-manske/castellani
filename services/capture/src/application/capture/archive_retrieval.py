@@ -36,8 +36,7 @@ class PageListing:
     next_cursor: str | None = None
 
 
-class MissingTaskError(RuntimeError):
-    ...
+class MissingTaskError(RuntimeError): ...
 
 
 class ArchiveRetrieval:

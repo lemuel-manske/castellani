@@ -56,7 +56,7 @@ class Task(Entity):
                 DiscoveredPage(
                     address=address,
                     depth=depth,
-                )
+                ),
             )
 
         return tuple(discovered.values())

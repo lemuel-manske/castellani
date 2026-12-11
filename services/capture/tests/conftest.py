@@ -6,11 +6,12 @@ import pytest
 from aio_pika.abc import AbstractRobustConnection
 from mypy_boto3_dynamodb.client import DynamoDBClient
 from mypy_boto3_s3.client import S3Client
-from adapters.artifacts.s3.warc import S3WARCStore
 from support.clock import SimpleClock, SimpleSleeper
 from support.dynamodb import cleanup_dynamodb, new_dynamodb_client, setup_dynamodb
 from support.s3 import cleanup_s3, new_s3_client, setup_s3
 
+from adapters.artifacts.s3.wacz import S3WACZStore
+from adapters.artifacts.s3.warc import S3WARCStore
 from config.environment import CAPTURE_RABBITMQ_URL
 
 
@@ -70,3 +71,8 @@ def s3() -> Iterator[S3Client]:
 @pytest.fixture
 def warc_store(s3: S3Client) -> S3WARCStore:
     return S3WARCStore(s3)
+
+
+@pytest.fixture
+def wacz_store(s3: S3Client) -> S3WACZStore:
+    return S3WACZStore(s3)
