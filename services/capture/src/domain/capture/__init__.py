@@ -71,10 +71,12 @@ from .page import (
     CollectionID,
     Page,
     PageID,
+    PageStore,
 )
 from .snapshot import (
     Snapshot,
     SnapshotID,
+    SnapshotStore,
 )
 from .task import (
     Task,
@@ -147,6 +149,7 @@ __all__ = [
     "OutboxStore",
     "Page",
     "PageID",
+    "PageStore",
     "REASON_INVALID_DECISION",
     "REASON_INVALID_MESSAGE",
     "REASON_RETRIES_EXHAUSTED",
@@ -155,6 +158,7 @@ __all__ = [
     "ReservationID",
     "Snapshot",
     "SnapshotID",
+    "SnapshotStore",
     "StartCrawlCommand",
     "Task",
     "TaskID",

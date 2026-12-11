@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -27,3 +28,12 @@ class Snapshot(Entity):
     warc_artifact_ids: tuple[WARCArtifactID, ...]
 
     missing_resources: tuple[str, ...] = ()
+
+
+class SnapshotStore(ABC):
+    @abstractmethod
+    async def get(
+        self,
+        archive_id: ArchiveID,
+        snapshot_id: SnapshotID,
+    ) -> Snapshot | None: ...
