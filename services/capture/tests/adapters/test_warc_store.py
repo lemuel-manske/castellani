@@ -75,3 +75,59 @@ async def test_failed_verification_removes_temporary_file(
         await warc_store.download("warc-1", tmp_path / "artifact")
 
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.integration
+async def test_save_returns_artifact_with_digest_and_size(
+    warc_store: S3WARCStore, tmp_path: Path
+) -> None:
+    source = tmp_path / "capture.warc.gz"
+    source.write_bytes(b"warc contents")
+
+    artifact = await warc_store.save(source, "archive-1")
+
+    assert artifact.warc.digest == hashlib.sha256(b"warc contents").hexdigest()
+    assert artifact.warc.content_length == len(b"warc contents")
+
+
+@pytest.mark.integration
+async def test_saved_artifact_can_be_downloaded(warc_store: S3WARCStore, tmp_path: Path) -> None:
+    source = tmp_path / "capture.warc.gz"
+    source.write_bytes(b"warc contents")
+    artifact = await warc_store.save(source, "archive-1")
+    destination = tmp_path / "download.warc.gz"
+
+    await warc_store.download(artifact.id_, destination)
+
+    assert destination.read_bytes() == b"warc contents"
+
+
+@pytest.mark.integration
+async def test_save_is_idempotent(warc_store: S3WARCStore, tmp_path: Path) -> None:
+    source = tmp_path / "capture.warc.gz"
+    source.write_bytes(b"warc contents")
+
+    first = await warc_store.save(source, "archive-1")
+    second = await warc_store.save(source, "archive-1")
+
+    assert second == first
+
+
+@pytest.mark.integration
+async def test_save_rejects_conflicting_existing_object(
+    s3: S3Client, warc_store: S3WARCStore, tmp_path: Path
+) -> None:
+    source = tmp_path / "capture.warc.gz"
+    source.write_bytes(b"warc contents")
+
+    digest = hashlib.sha256(b"warc contents").hexdigest()
+
+    s3.put_object(
+        Bucket=WARC_BUCKET,
+        Key=f"archives/archive-1/{digest}.warc.gz",
+        Body=b"different contents",
+        Metadata={"sha256": "0" * 64},
+    )
+
+    with pytest.raises(WARCArtifactIntegrityError):
+        await warc_store.save(source, "archive-1")

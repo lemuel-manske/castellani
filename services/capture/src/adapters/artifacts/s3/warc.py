@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import hashlib
 import os
 import tempfile
@@ -6,10 +7,19 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
+from urllib.parse import quote
 
+from botocore.exceptions import ClientError
 from mypy_boto3_s3.client import S3Client
 
-from domain.capture import WARC, WARCArtifact, WARCArtifactID, WARCArtifactIntegrityError, WARCStore
+from domain.capture import (
+    WARC,
+    ArchiveID,
+    WARCArtifact,
+    WARCArtifactID,
+    WARCArtifactIntegrityError,
+    WARCStore,
+)
 from topology.buckets import WARC_BUCKET
 
 CHUNK_SIZE = 1024 * 1024
@@ -27,6 +37,10 @@ class Head:
     metadata: HeadMetadata
 
 
+def precondition_failed(error: ClientError) -> bool:
+    return error.response.get("Error", {}).get("Code") in ("PreconditionFailed", "412")
+
+
 def head(
     client: S3Client,
     artifact_id: WARCArtifactID,
@@ -36,12 +50,13 @@ def head(
     raw_meta = raw.get("Metadata", {})
 
     sha256 = raw_meta.get("sha256")
-    content_length = raw_meta.get("ContentLength")
-    version_id = raw_meta.get("VersionId")
+    content_length = raw.get("ContentLength")
+    version_id = cast(str | None, raw.get("VersionId"))
 
     content_length = cast(int | None, content_length)
 
-    assert sha256 is not None
+    if sha256 is None:
+        raise WARCArtifactIntegrityError()
     assert content_length is not None
 
     return Head(
@@ -72,10 +87,46 @@ def body(
 
     body = response["Body"]
 
-    while chunk := body.read(CHUNK_SIZE):
-        yield chunk
+    try:
+        while chunk := body.read(CHUNK_SIZE):
+            yield chunk
+    finally:
+        body.close()
 
-    body.close()
+
+def put(client: S3Client, source: Path, archive_id: ArchiveID) -> WARCArtifact:
+    digest = hashlib.sha256()
+    size = 0
+
+    with source.open("rb") as file:
+        while chunk := file.read(CHUNK_SIZE):
+            digest.update(chunk)
+            size += len(chunk)
+
+        sha256 = digest.hexdigest()
+        key = f"archives/{quote(archive_id, safe='')}/{sha256}.warc.gz"
+        file.seek(0)
+
+        try:
+            client.put_object(
+                Bucket=WARC_BUCKET,
+                Key=key,
+                Body=file,
+                ContentLength=size,
+                Metadata={"sha256": sha256},
+                ChecksumSHA256=base64.b64encode(digest.digest()).decode("ascii"),
+                IfNoneMatch="*",
+            )
+        except ClientError as error:
+            if not precondition_failed(error):
+                raise
+
+            existing = head(client, key)
+
+            if existing.metadata.sha256 != sha256 or existing.metadata.content_length != size:
+                raise WARCArtifactIntegrityError() from error
+
+    return WARCArtifact(key, WARC(sha256, size))
 
 
 class S3WARCStore(WARCStore):
@@ -83,6 +134,21 @@ class S3WARCStore(WARCStore):
 
     def __init__(self, client: S3Client) -> None:
         self.client = client
+
+    async def save(self, source: Path, archive_id: ArchiveID) -> WARCArtifact:
+        def do_save() -> WARCArtifact:
+            return put(self.client, source, archive_id)
+
+        operation = asyncio.create_task(asyncio.to_thread(do_save))
+
+        try:
+            return await asyncio.shield(operation)
+        except asyncio.CancelledError:
+            try:
+                await operation
+            except Exception:
+                pass
+            raise
 
     async def download(self, artifact_id: WARCArtifactID, dest: Path) -> Path:
         def do_download() -> Path:
