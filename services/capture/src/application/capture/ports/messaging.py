@@ -45,7 +45,6 @@ class StartCrawlMessage(Protocol):
     max_pages: int
     collection_id: str | None
     allowed_origins: tuple[str, ...]
-    auth_generation: int | None
     retry_exhausted: bool
 
     async def ack(self) -> None: ...
