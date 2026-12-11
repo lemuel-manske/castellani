@@ -3,16 +3,15 @@ from contextlib import aclosing
 
 from application.capture.ports.messaging import StartCrawlConsumer
 from domain.capture import (
-    REASON_RETRIES_EXHAUSTED,
     ArchiveID,
     CrawlStarter,
+    REASON_RETRIES_EXHAUSTED,
     StartCrawlCommand,
+    URL,
 )
 
-from .types import Processor
 
-
-class StartCrawlProcessor(Processor):
+class StartCrawlProcessor:
     def __init__(
         self,
         consumer: StartCrawlConsumer,
@@ -35,7 +34,7 @@ class StartCrawlProcessor(Processor):
 
                 crawl = StartCrawlCommand(
                     archive_id=archive_id,
-                    seed_url=message.seed_url,
+                    seed_url=URL.of(message.seed_url),
                     max_depth=message.max_depth,
                     max_pages=message.max_pages,
                     collection_id=message.collection_id,

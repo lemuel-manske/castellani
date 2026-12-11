@@ -67,5 +67,5 @@ class ArchiveRetrieval:
             archive_id=snapshot.archive_id,
             snapshot_id=snapshot.id_,
             captured_at=snapshot.captured_at,
-            url=snapshot.url.key,
+            url=snapshot.address.navigation_url,
         )
