@@ -26,7 +26,7 @@ class DeadLetterAccounting:
             if letter.archive_id is None or letter.resource_id is None:
                 return
 
-            url = URL.of(letter.resource_id)
+            url = URL(letter.resource_id)
 
             await self.tasks.fail_pending(
                 letter.archive_id,

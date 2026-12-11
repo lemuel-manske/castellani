@@ -33,9 +33,16 @@ class StartCrawlProcessor:
 
                     continue
 
+                try:
+                    address = Address.of(message.seed_url)
+                except ValueError:
+                    await message.dead_letter(REASON_INVALID_MESSAGE)
+
+                    continue
+
                 crawl = StartCrawlCommand(
                     archive_id=message.archive_id,
-                    address=Address.of(message.seed_url),
+                    address=address,
                     max_depth=message.max_depth,
                     max_pages=message.max_pages,
                     collection_id=message.collection_id,
