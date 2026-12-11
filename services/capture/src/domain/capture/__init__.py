@@ -32,6 +32,11 @@ from .attempt import (
     CaptureAttempt,
     CaptureAttemptID,
 )
+from .capture_claim import (
+    CaptureClaim,
+    CaptureTasks,
+    InvalidCaptureClaimRenewal,
+)
 from .crawl import (
     CrawlFinalizer,
     CrawlScope,
@@ -131,9 +136,11 @@ __all__ = [
     "ArchiveStore",
     "CaptureAttempt",
     "CaptureAttemptID",
+    "CaptureClaim",
     "CaptureReservation",
     "CaptureReservationLostError",
     "CaptureReservationStore",
+    "CaptureTasks",
     "CollectionID",
     "CrawlCompleted",
     "CrawlFinalizer",
@@ -154,6 +161,7 @@ __all__ = [
     "DiscoveryStore",
     "HostRateLimiter",
     "InvalidArchiveDecision",
+    "InvalidCaptureClaimRenewal",
     "InvalidReservationRenewal",
     "InvalidURL",
     "MAX_DEPTH_UPDATES_PER_BATCH",

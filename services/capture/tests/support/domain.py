@@ -1,18 +1,31 @@
+import time
+from pathlib import Path
+
 from domain.capture import (
     URL,
+    WARC,
     Archive,
     ArchiveEvent,
     ArchiveRevisionConflict,
     ArchiveStore,
+    CaptureAttempt,
+    CaptureClaim,
+    CaptureReservation,
+    CaptureReservationStore,
+    CaptureTasks,
     CrawlManifest,
     CrawlManifestStore,
     DeadLetter,
     DeadLetterStore,
     DiscoveredPage,
     DiscoveryStore,
+    HostRateLimiter,
     PreparationLease,
+    Snapshot,
     Task,
     TaskStore,
+    WARCArtifact,
+    WARCStore,
 )
 
 
@@ -121,3 +134,63 @@ class FakeDiscoveryStore(DiscoveryStore):
 
     def find(self, archive_id: str, url: URL) -> DiscoveredPage | None:
         return self.pages.get(url)
+
+
+class FakeCaptureTasks(CaptureTasks):
+    def __init__(self) -> None:
+        self.claimed = CaptureClaim(
+            Task("task", "page", "archive", URL("url-key"), 0),
+            CaptureAttempt("attempt", 1, "task"),
+            time.time() + 60,
+        )
+        self.snapshot: Snapshot | None = None
+        self.links: tuple[str, ...] = ()
+        self.released = False
+
+    async def claim(self, archive_id: str, url: URL) -> CaptureClaim | None:
+        return self.claimed
+
+    async def renew(self, claim: CaptureClaim) -> CaptureClaim:
+        return CaptureClaim(claim.task, claim.attempt, time.time() + 120)
+
+    async def complete(
+        self, claim: CaptureClaim, snapshot: Snapshot, outgoing_links: tuple[str, ...]
+    ) -> None:
+        self.snapshot = snapshot
+        self.links = outgoing_links
+
+    async def release(self, claim: CaptureClaim) -> None:
+        self.released = True
+
+
+class FakeCaptureReservationStore(CaptureReservationStore):
+    def __init__(self) -> None:
+        self.available = True
+        self.released = False
+
+    async def reserve(self, attempt_id: str) -> CaptureReservation | None:
+        if not self.available:
+            return None
+
+        return CaptureReservation("reservation", attempt_id, 1, time.time() + 60)
+
+    async def renew(self, reservation: CaptureReservation) -> CaptureReservation:
+        return CaptureReservation(
+            reservation.reservation_id, reservation.attempt_id, reservation.fence, time.time() + 120
+        )
+
+    async def release(self, reservation: CaptureReservation) -> None:
+        self.released = True
+
+
+class FakeHostRateLimiter(HostRateLimiter):
+    async def wait(self, url: URL, attempt_id: str) -> None:
+        pass
+
+
+class FakeWARCStore(WARCStore):
+    async def save(self, source: Path, archive_id: str) -> WARCArtifact:
+        return WARCArtifact("warc-1", WARC("digest", len(source.read_bytes())))
+
+    async def download(self, artifact_id: str, dest: Path) -> Path:
+        raise NotImplementedError

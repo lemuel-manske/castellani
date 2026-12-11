@@ -1,10 +1,10 @@
 import asyncio
 from contextlib import aclosing
 
-from application.capture.ports.messaging import PageTaskConsumer
-from application.capture.ports.worker import CaptureRunner
 from domain.capture.dead_letter import REASON_RETRIES_EXHAUSTED
 
+from .capture_runner import CaptureRunner
+from .ports.messaging import PageTaskConsumer
 from .types import Processor
 
 
