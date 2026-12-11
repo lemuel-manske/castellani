@@ -106,8 +106,9 @@ from .wacz import (
     WACZArtifactID,
     WACZRangeNotSatisfiable,
     WACZStore,
-    WARCArtifactID,
 )
+from .warc import WARC, WARCArtifact, WARCArtifactIntegrityError, WARCStore
+from .warc_artifact_id import WARCArtifactID
 
 __all__ = [
     "ARCHIVE_ACCEPTED",
@@ -192,4 +193,8 @@ __all__ = [
     "WACZPrepared",
     "WACZStore",
     "WARCArtifactID",
+    "WARCArtifactIntegrityError",
+    "WARC",
+    "WARCArtifact",
+    "WARCStore",
 ]

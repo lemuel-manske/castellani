@@ -10,7 +10,7 @@ from ..roles import Entity, ValueObject
 from .archive_id import ArchiveID
 from .manifest import CrawlManifest, CrawlManifestID
 from .wacz_artifact_id import WACZArtifactID
-from .warc_artifact_id import WARCArtifactID
+from .warc import WARCStore
 
 type Range = tuple[int, int | None]  # start, end
 
@@ -47,13 +47,6 @@ class WACZArtifact(Entity):
 
 class WACZStore(ABC):
     @abstractmethod
-    async def download_artifact(
-        self,
-        artifact_id: WARCArtifactID,
-        dest: Path,
-    ) -> Path: ...
-
-    @abstractmethod
     async def save(
         self,
         source: Path,
@@ -70,11 +63,14 @@ class WACZStore(ABC):
         archive_id: ArchiveID,
     ) -> None: ...
 
+
 class WACZArtifactFactory:
     """Builds and persists a WACZ artifact from a completed crawl manifest."""
 
-    def __init__(self, artifacts: WACZStore, root: Path) -> None:
+    def __init__(self, warcs: WARCStore, artifacts: WACZStore, root: Path) -> None:
+        self.warcs = warcs
         self.artifacts = artifacts
+
         self.root = root
 
     async def create(self, crawl: CrawlManifest) -> WACZArtifact:
@@ -84,7 +80,7 @@ class WACZArtifactFactory:
             root = Path(directory)
 
             warc_files = [
-                await self.artifacts.download_artifact(
+                await self.warcs.download(
                     artifact_id,
                     root / f"warc-{index}.warc.gz",
                 )

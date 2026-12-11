@@ -12,9 +12,10 @@ from config.environment import (
 )
 from topology.buckets import (
     WACZ_BUCKET,
+    WARC_BUCKET,
 )
 
-BUCKETS: tuple[str, ...] = (WACZ_BUCKET,)
+BUCKETS: tuple[str, ...] = (WACZ_BUCKET, WARC_BUCKET)
 
 DELETE_BATCH_SIZE = 1000
 
