@@ -7,11 +7,11 @@ from application.capture.ports.messaging import (
     ArchivePublicationMessage,
 )
 from domain.capture import (
+    REASON_INVALID_DECISION,
+    REASON_RETRIES_EXHAUSTED,
     ArchiveDecision,
     ArchiveStore,
     InvalidArchiveDecision,
-    REASON_INVALID_DECISION,
-    REASON_RETRIES_EXHAUSTED,
     WACZStore,
 )
 from utils.time import fromtimestamp
@@ -139,6 +139,10 @@ class ArchiveDecisionProcessor:
         async for message in self.publication_consumer.messages(ready=ready):
             await self.process_publication(message)
 
+        raise RuntimeError("publication decision consumer exited")
+
     async def _consume_compensations(self, ready: asyncio.Event) -> None:
         async for message in self.compensation_consumer.messages(ready=ready):
             await self.process_compensation(message)
+
+        raise RuntimeError("compensation decision consumer exited")
