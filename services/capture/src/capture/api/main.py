@@ -5,6 +5,7 @@ from dishka import AsyncContainer
 from dishka.integrations.fastapi import setup_dishka
 from fastapi import FastAPI
 
+from application.capture.archive_retrieval import MissingTaskError
 from bootstrap import create_container
 from domain.capture import WACZRangeNotSatisfiable
 
@@ -38,6 +39,7 @@ def app() -> FastAPI:
     setup_dishka(create_container(CaptureSettings.from_environment()), application)
 
     application.add_exception_handler(WACZRangeNotSatisfiable, handle_archive_error)
+    application.add_exception_handler(MissingTaskError, handle_archive_error)
 
     application.include_router(health_router)
     application.include_router(metadata_router)

@@ -1,12 +1,13 @@
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime
 
 from domain.capture import (
-    Page,
     PageStore,
+    SnapshotID,
     SnapshotStore,
+    TaskStatus,
+    TaskStore,
 )
-from utils.types import JSON
 
 
 @dataclass(frozen=True)
@@ -18,16 +19,25 @@ class SnapshotItem:
 
     url: str
 
-    def asjson(self) -> JSON:
-        return asdict(self)
+
+@dataclass(frozen=True)
+class PageItem:
+    url: str
+    status: TaskStatus
+    snapshot_id: SnapshotID | None = None
+    captured_at: datetime | None = None
+    error_code: str | None = None
+    missing_resources: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class PageListing:
-    items: tuple[Page, ...]
+    items: tuple[PageItem, ...]
+    next_cursor: str | None = None
 
-    def asjson(self) -> JSON:
-        return asdict(self)
+
+class MissingTaskError(RuntimeError):
+    ...
 
 
 class ArchiveRetrieval:
@@ -36,9 +46,11 @@ class ArchiveRetrieval:
     def __init__(
         self,
         pages: PageStore,
+        tasks: TaskStore,
         snapshots: SnapshotStore,
     ) -> None:
         self.pages = pages
+        self.tasks = tasks
         self.snapshots = snapshots
 
     async def list_pages(
@@ -47,10 +59,32 @@ class ArchiveRetrieval:
         limit: int,
         cursor: str | None,
     ) -> PageListing:
-        pages = await self.pages.get_all(archive_id, limit, cursor)
+        batch = await self.pages.get_all(archive_id, limit, cursor)
+
+        items: list[PageItem] = []
+
+        for page in batch.pages:
+            task = await self.tasks.find_by_page(archive_id, page.id_)
+
+            if task is None:
+                raise MissingTaskError()
+
+            snapshot = await self.snapshots.find_by_page(archive_id, page.id_)
+
+            items.append(
+                PageItem(
+                    url=page.address.navigation_url,
+                    status=task.status,
+                    error_code=task.error_code,
+                    snapshot_id=snapshot.id_ if snapshot is not None else None,
+                    captured_at=snapshot.captured_at if snapshot is not None else None,
+                    missing_resources=snapshot.missing_resources if snapshot is not None else (),
+                )
+            )
 
         return PageListing(
-            items=tuple(pages),
+            items=tuple(items),
+            next_cursor=batch.next_cursor,
         )
 
     async def get_snapshot(
@@ -58,7 +92,7 @@ class ArchiveRetrieval:
         archive_id: str,
         snapshot_id: str,
     ) -> SnapshotItem | None:
-        snapshot = await self.snapshots.get(archive_id, snapshot_id)
+        snapshot = await self.snapshots.find(archive_id, snapshot_id)
 
         if snapshot is None:
             return None

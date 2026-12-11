@@ -18,6 +18,12 @@ class Page(Entity):
     address: Address
 
 
+@dataclass(frozen=True)
+class PageBatch:
+    pages: tuple[Page, ...]
+    next_cursor: str | None = None
+
+
 class PageStore(ABC):
     @abstractmethod
     async def get_all(
@@ -25,4 +31,4 @@ class PageStore(ABC):
         archive_id: ArchiveID,
         limit: int,
         cursor: str | None,
-    ) -> list[Page]: ...
+    ) -> PageBatch: ...

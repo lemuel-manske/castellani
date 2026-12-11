@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import Literal
 
 from ..roles import Entity
 from .archive_id import ArchiveID
@@ -10,6 +11,8 @@ from .discovered_page import DiscoveredPage
 from .page import PageID
 from .task_id import TaskID
 from .url import URL, Address, InvalidURL
+
+type TaskStatus = Literal["PENDING", "RUNNING", "COMPLETED", "FAILED"]
 
 
 @dataclass(frozen=True)
@@ -22,6 +25,9 @@ class Task(Entity):
     url: URL
 
     depth: int
+
+    status: TaskStatus = "PENDING"
+    error_code: str | None = None
 
     def discover(
         self,
@@ -57,6 +63,13 @@ class Task(Entity):
 
 
 class TaskStore(ABC):
+    @abstractmethod
+    async def find_by_page(
+        self,
+        archive_id: ArchiveID,
+        page_id: PageID,
+    ) -> Task | None: ...
+
     @abstractmethod
     async def fail_pending(
         self,

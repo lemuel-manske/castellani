@@ -7,6 +7,7 @@ from utils.problem import problem
 from utils.types import JSON
 
 from .routes import ARCHIVE_PAGES_PATH, ARCHIVE_SNAPSHOT_PATH
+from .utils import asjson
 
 router = APIRouter()
 
@@ -18,7 +19,9 @@ MAX_PAGE_LIMIT = 100
 @router.get(ARCHIVE_PAGES_PATH, response_model=None)
 @inject
 async def list_pages(
-    archive_id: str, request: Request, retrieval: FromDishka[ArchiveRetrieval]
+    archive_id: str,
+    request: Request,
+    retrieval: FromDishka[ArchiveRetrieval]
 ) -> JSON | Response:
     raw_limit = request.query_params.get("limit")
 
@@ -46,7 +49,7 @@ async def list_pages(
         request.query_params.get("cursor"),
     )
 
-    return listing.asjson()
+    return asjson(listing)
 
 
 @router.get(ARCHIVE_SNAPSHOT_PATH, response_model=None)
@@ -66,4 +69,4 @@ async def get_snapshot(
             "The requested snapshot does not exist for this archive.",
         )
 
-    return snapshot.asjson()
+    return asjson(snapshot)

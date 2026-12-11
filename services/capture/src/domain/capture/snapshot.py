@@ -32,7 +32,14 @@ class Snapshot(Entity):
 
 class SnapshotStore(ABC):
     @abstractmethod
-    async def get(
+    async def find_by_page(
+        self,
+        archive_id: ArchiveID,
+        page_id: PageID,
+    ) -> Snapshot | None: ...
+
+    @abstractmethod
+    async def find(
         self,
         archive_id: ArchiveID,
         snapshot_id: SnapshotID,

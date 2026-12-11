@@ -69,6 +69,7 @@ from .outbox import (
 from .page import (
     CollectionID,
     Page,
+    PageBatch,
     PageID,
     PageStore,
 )
@@ -80,6 +81,7 @@ from .snapshot import (
 from .task import (
     Task,
     TaskID,
+    TaskStatus,
     TaskStore,
 )
 from .url import (
@@ -148,6 +150,7 @@ __all__ = [
     "OutboxMessage",
     "OutboxStore",
     "Page",
+    "PageBatch",
     "PageID",
     "PageStore",
     "REASON_INVALID_DECISION",
@@ -162,6 +165,7 @@ __all__ = [
     "StartCrawlCommand",
     "Task",
     "TaskID",
+    "TaskStatus",
     "TaskStore",
     "URL",
     "URL_IDENTITY_VERSION",
