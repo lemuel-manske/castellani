@@ -5,7 +5,7 @@ from application.capture.ports.messaging import StartCrawlConsumer
 from domain.capture import (
     REASON_INVALID_MESSAGE,
     REASON_RETRIES_EXHAUSTED,
-    URL,
+    Address,
     CrawlStarter,
     StartCrawlCommand,
 )
@@ -35,7 +35,7 @@ class StartCrawlProcessor:
 
                 crawl = StartCrawlCommand(
                     archive_id=message.archive_id,
-                    seed_url=URL.of(message.seed_url),
+                    address=Address.of(message.seed_url),
                     max_depth=message.max_depth,
                     max_pages=message.max_pages,
                     collection_id=message.collection_id,

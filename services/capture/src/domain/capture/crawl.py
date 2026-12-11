@@ -43,7 +43,7 @@ class CrawlScope(ValueObject):
 class StartCrawlCommand(ValueObject):
     archive_id: ArchiveID
 
-    seed_url: URL
+    address: Address
 
     max_depth: int
     max_pages: int
