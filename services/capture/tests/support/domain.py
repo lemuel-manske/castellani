@@ -1,5 +1,7 @@
 from domain.capture import (
+    URL,
     Archive,
+    ArchiveEvent,
     ArchiveRevisionConflict,
     ArchiveStore,
     CrawlManifest,
@@ -10,7 +12,6 @@ from domain.capture import (
     DiscoveryStore,
     Task,
     TaskStore,
-    URL,
 )
 
 
@@ -48,6 +49,7 @@ class FakeArchiveStore(ArchiveStore):
         self.archive: Archive | None = Archive("archive-1")
 
         self.fail_save = False
+        self.outbox: list[ArchiveEvent] = []
 
     async def get(self, archive_id: str) -> Archive | None:
         if self.archive is not None and self.archive.id_ == archive_id:
@@ -65,7 +67,8 @@ class FakeArchiveStore(ArchiveStore):
         if archive.revision != expected_revision + 1:
             raise ValueError("invalid revision")
 
-        self.archive = archive
+        self.outbox.extend(archive.events)
+        self.archive = archive.without_events()
 
     async def pending_wacz(self) -> list[str]:
         return []

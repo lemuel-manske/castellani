@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
-from ..roles import AggregateRoot, ValueObject
+from ..roles import AggregateRoot, DomainEvent, ValueObject
 from .archive_id import ArchiveID
 from .manifest_id import CrawlManifestID
 from .wacz_artifact_id import WACZArtifactID
@@ -63,6 +63,49 @@ class ArchiveDecision(ValueObject):
 
 
 @dataclass(frozen=True)
+class CrawlCompleted(DomainEvent):
+    archive_id: ArchiveID
+
+    manifest_id: CrawlManifestID
+
+    revision: int
+
+
+@dataclass(frozen=True)
+class WACZPrepared(DomainEvent):
+    archive_id: ArchiveID
+
+    artifact_id: WACZArtifactID
+    manifest_id: CrawlManifestID
+
+    digest: str
+    revision: int
+
+
+@dataclass(frozen=True)
+class ArchiveAccepted(DomainEvent):
+    archive_id: ArchiveID
+
+    digest: str
+
+    occurred_at: datetime
+
+    decision_version: int
+    revision: int
+
+
+@dataclass(frozen=True)
+class ArchiveCompensated(DomainEvent):
+    archive_id: ArchiveID
+
+    decision_version: int
+    revision: int
+
+
+type ArchiveEvent = CrawlCompleted | WACZPrepared | ArchiveAccepted | ArchiveCompensated
+
+
+@dataclass(frozen=True)
 class Archive(AggregateRoot):
     id_: ArchiveID
 
@@ -77,6 +120,12 @@ class Archive(AggregateRoot):
 
     revision: int = 0
 
+    events: tuple[ArchiveEvent, ...] = field(default=(), compare=False, repr=False)
+
+    def without_events(self) -> Archive:
+        """Return a copy with no uncommitted events after a successful save."""
+        return replace(self, events=())
+
     def complete_crawl(self, manifest_id: CrawlManifestID) -> Archive:
         if self.state == ARCHIVE_CRAWL_COMPLETED and self.manifest_id == manifest_id:
             return self
@@ -84,11 +133,12 @@ class Archive(AggregateRoot):
         if self.state != ARCHIVE_CRAWLING:
             raise InvalidArchiveDecision("archive is not crawling")
 
-        return Archive(
-            id_=self.id_,
+        return replace(
+            self,
             state=ARCHIVE_CRAWL_COMPLETED,
             manifest_id=manifest_id,
             revision=self.revision + 1,
+            events=(*self.events, CrawlCompleted(self.id_, manifest_id, self.revision + 1)),
         )
 
     def prepare_wacz(
@@ -106,13 +156,22 @@ class Archive(AggregateRoot):
         if self.state != ARCHIVE_CRAWL_COMPLETED or self.manifest_id is None:
             raise InvalidArchiveDecision("archive crawl is not complete")
 
-        return Archive(
-            id_=self.id_,
+        return replace(
+            self,
             state=ARCHIVE_WACZ_PREPARED,
-            manifest_id=self.manifest_id,
             wacz_artifact_id=artifact_id,
             package_digest=package_digest,
             revision=self.revision + 1,
+            events=(
+                *self.events,
+                WACZPrepared(
+                    archive_id=self.id_,
+                    artifact_id=artifact_id,
+                    manifest_id=self.manifest_id,
+                    digest=package_digest,
+                    revision=self.revision + 1
+                ),
+            ),
         )
 
     def apply_decision(self, decision: ArchiveDecision) -> Archive:
@@ -129,15 +188,27 @@ class Archive(AggregateRoot):
             raise InvalidArchiveDecision("acceptance digest does not match the prepared WACZ")
 
         state = ARCHIVE_ACCEPTED if decision.kind == ACCEPT_KIND else ARCHIVE_COMPENSATING
+        events = self.events
 
-        return Archive(
-            id_=self.id_,
+        if decision.kind == ACCEPT_KIND:
+            assert decision.package_digest is not None
+            events = (
+                *events,
+                ArchiveAccepted(
+                    archive_id=self.id_,
+                    decision_version=decision.version,
+                    digest=decision.package_digest,
+                    occurred_at=decision.occurred_at,
+                    revision=self.revision + 1,
+                ),
+            )
+
+        return replace(
+            self,
             state=state,
-            manifest_id=self.manifest_id,
-            wacz_artifact_id=self.wacz_artifact_id,
-            package_digest=self.package_digest,
             decision=decision,
             revision=self.revision + 1,
+            events=events,
         )
 
     def complete_compensation(self, decision_version: int) -> Archive:
@@ -151,14 +222,18 @@ class Archive(AggregateRoot):
         if self.state == ARCHIVE_COMPENSATED:
             return self
 
-        return Archive(
-            id_=self.id_,
+        return replace(
+            self,
             state=ARCHIVE_COMPENSATED,
-            manifest_id=self.manifest_id,
-            wacz_artifact_id=self.wacz_artifact_id,
-            package_digest=self.package_digest,
-            decision=self.decision,
             revision=self.revision + 1,
+            events=(
+                *self.events,
+                ArchiveCompensated(
+                    archive_id=self.id_,
+                    decision_version=decision_version,
+                    revision=self.revision + 1,
+                ),
+            ),
         )
 
 
@@ -167,16 +242,21 @@ class ArchiveStore(ABC):
     async def pending_wacz(self) -> list[ArchiveID]: ...
 
     @abstractmethod
-    async def get(self, archive_id: ArchiveID) -> Archive | None: ...
+    async def get(self, archive_id: ArchiveID) -> Archive | None:
+        """Load persisted state without pending events."""
+
+        ...
 
     @abstractmethod
     async def save(self, archive: Archive, expected_revision: int) -> None:
         """
-        Atomically replace an existing archive at expected_revision.
+        Atomically replace an existing archive and enqueue its pending events.
 
         The saved archive must have revision expected_revision + 1.
 
         Raise ArchiveRevisionConflict if it no longer matches or does not exist.
+        Neither state nor events are persisted if the transaction fails.
+        Events are not part of persisted Archive state and must not be returned by get().
         """
 
         ...

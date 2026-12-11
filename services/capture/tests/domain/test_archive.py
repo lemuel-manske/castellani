@@ -10,8 +10,12 @@ from domain.capture import (
     ARCHIVE_CRAWL_COMPLETED,
     ARCHIVE_WACZ_PREPARED,
     Archive,
+    ArchiveAccepted,
+    ArchiveCompensated,
     ArchiveDecision,
+    CrawlCompleted,
     InvalidArchiveDecision,
+    WACZPrepared,
 )
 
 
@@ -192,3 +196,57 @@ def test_acceptance_requires_digest(acceptance: ArchiveDecision) -> None:
 def test_compensation_requires_reason(compensation: ArchiveDecision) -> None:
     with pytest.raises(ValueError):
         replace(compensation, reason_code=None)
+
+
+def test_crawl_completion_emits_event(crawling: Archive) -> None:
+    completed = crawling.complete_crawl("manifest-1")
+
+    assert completed.events == (CrawlCompleted("archive-1", "manifest-1", 1),)
+
+
+def test_preparation_emits_event(completed: Archive) -> None:
+    prepared = completed.without_events().prepare_wacz("artifact-1", "sha256:abc")
+
+    assert prepared.events == (
+        WACZPrepared("archive-1", "artifact-1", "manifest-1", "sha256:abc", 2),
+    )
+
+
+def test_acceptance_emits_event(archive: Archive, acceptance: ArchiveDecision) -> None:
+    accepted = archive.without_events().apply_decision(acceptance)
+
+    assert accepted.events == (
+        ArchiveAccepted("archive-1", "sha256:abc", acceptance.occurred_at, 3, 1),
+    )
+
+
+def test_starting_compensation_emits_no_event(
+    archive: Archive, compensation: ArchiveDecision
+) -> None:
+    compensating = archive.without_events().apply_decision(compensation)
+
+    assert compensating.events == ()
+
+
+def test_compensation_completion_emits_event(
+    archive: Archive, compensation: ArchiveDecision
+) -> None:
+    compensated = archive.without_events() \
+        .apply_decision(compensation).complete_compensation(2)
+
+    assert compensated.events == (ArchiveCompensated("archive-1", 2, 4),)
+
+
+def test_repeating_decision_does_not_add_event(
+    archive: Archive, acceptance: ArchiveDecision
+) -> None:
+    accepted = archive.without_events().apply_decision(acceptance)
+
+    assert accepted.apply_decision(acceptance).events == accepted.events
+
+
+def test_clearing_events_preserves_original(archive: Archive) -> None:
+    cleared = archive.without_events()
+
+    assert cleared.events == ()
+    assert len(archive.events) == 2

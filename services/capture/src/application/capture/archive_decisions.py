@@ -116,6 +116,8 @@ class ArchiveDecisionProcessor:
 
             if compensating is not archive:
                 await self.archives.save(compensating, expected_revision=archive.revision)
+
+                compensating = compensating.without_events()
         except InvalidArchiveDecision:
             await message.dead_letter(REASON_INVALID_DECISION)
 

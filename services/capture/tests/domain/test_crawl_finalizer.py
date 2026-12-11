@@ -1,17 +1,18 @@
 from datetime import UTC, datetime
 
 import pytest
+from support.domain import FakeArchiveStore, FakeCrawlManifestStore
 
 from domain.capture import (
     ARCHIVE_CRAWL_COMPLETED,
     Archive,
+    ArchiveRevisionConflict,
     ArchiveStore,
+    CrawlCompleted,
     CrawlFinalizer,
     CrawlManifest,
     CrawlManifestStore,
 )
-
-from support.domain import FakeArchiveStore, FakeCrawlManifestStore
 
 
 @pytest.fixture
@@ -54,6 +55,39 @@ async def test_finalization_records_manifest_on_archive(
     assert archives.archive == Archive(
         "archive-1", state=ARCHIVE_CRAWL_COMPLETED, manifest_id="manifest-1", revision=1
     )
+
+
+async def test_finalization_enqueues_crawl_completed(
+    manifests: FakeCrawlManifestStore,
+    archives: FakeArchiveStore
+) -> None:
+    await CrawlFinalizer(manifests, archives)("archive-1")
+
+    assert archives.outbox == [CrawlCompleted("archive-1", "manifest-1", 1)]
+
+
+async def test_loaded_archive_has_no_pending_events(
+    manifests: FakeCrawlManifestStore,
+    archives: FakeArchiveStore
+) -> None:
+    await CrawlFinalizer(manifests, archives)("archive-1")
+
+    archive = await archives.get("archive-1")
+
+    assert archive is not None and archive.events == ()
+
+
+async def test_failed_revision_check_does_not_enqueue_event(
+    archives: FakeArchiveStore,
+) -> None:
+    assert archives.archive is not None
+
+    updated = archives.archive.complete_crawl("manifest-1")
+
+    with pytest.raises(ArchiveRevisionConflict):
+        await archives.save(updated, expected_revision=99)
+
+    assert archives.outbox == []
 
 
 async def test_failed_manifest_save_does_not_complete_archive(
