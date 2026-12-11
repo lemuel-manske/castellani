@@ -57,7 +57,6 @@ from .manifest import (
     CrawlManifest,
     CrawlManifestID,
     CrawlManifestStore,
-    ManifestFinalizationCommand,
 )
 from .outbox import (
     OUTBOX_CLAIMED,
@@ -142,7 +141,6 @@ __all__ = [
     "InvalidURL",
     "MAX_DEPTH_UPDATES_PER_BATCH",
     "MAX_NEW_PAGES_PER_BATCH",
-    "ManifestFinalizationCommand",
     "OUTBOX_CLAIMED",
     "OUTBOX_PENDING",
     "OUTBOX_PUBLISHED",

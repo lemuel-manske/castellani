@@ -46,7 +46,11 @@ class Task(Entity):
                 continue
 
             discovered.setdefault(
-                address.url, DiscoveredPage(address=address, depth=depth)
+                address.url,
+                DiscoveredPage(
+                    address=address,
+                    depth=depth,
+                )
             )
 
         return tuple(discovered.values())
@@ -55,5 +59,9 @@ class Task(Entity):
 class TaskStore(ABC):
     @abstractmethod
     async def fail_pending(
-        self, archive_id: ArchiveID, url: URL, reason_code: str, message: str
+        self,
+        archive_id: ArchiveID,
+        url: URL,
+        reason_code: str,
+        message: str,
     ) -> None: ...

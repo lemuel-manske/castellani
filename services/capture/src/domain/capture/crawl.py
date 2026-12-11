@@ -7,10 +7,9 @@ from typing import Any
 from ..roles import ValueObject
 from .archive import ArchiveID, ArchiveStore
 from .attempt_id import CaptureAttemptID
-from .manifest import CrawlManifestStore, ManifestFinalizationCommand
+from .manifest import CrawlManifestStore
 from .page import CollectionID
 from .url import URL, Address, InvalidURL
-from .wacz import WACZStore
 
 
 @dataclass(frozen=True)
@@ -66,11 +65,9 @@ class CrawlFinalizer:
         self,
         store: CrawlManifestStore,
         archives: ArchiveStore,
-        artifacts: WACZStore,
     ) -> None:
         self.store = store
         self.archives = archives
-        self.artifacts = artifacts
 
     async def __call__(self, archive_id: ArchiveID) -> None:
         source = await self.store.get(archive_id)
@@ -78,26 +75,18 @@ class CrawlFinalizer:
         if source is None:
             return
 
-        artifact = await self.artifacts.get(
-            archive_id,
-        )
-
-        await self.store.commit(
-            ManifestFinalizationCommand(
-                archive_id=archive_id,
-                digest=artifact.wacz.digest,
-                occurred_at=source.closed_at,
-                captured_count=len(source.snapshot_ids),
-                failed_count=len(source.failed_page_ids),
-            )
-        )
-
         archive = await self.archives.get(archive_id)
 
         if archive is None:
             raise RuntimeError(f"unknown archive: {archive_id}")
 
-        await self.archives.save(archive.complete_crawl(source.id_))
+        if archive.manifest_id == source.id_:
+            return
+
+        completed = archive.complete_crawl(source.id_)
+
+        await self.store.save(source)
+        await self.archives.save(completed)
 
 
 class HostRateLimiter(ABC):

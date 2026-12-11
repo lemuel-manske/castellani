@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 
-from ..roles import Entity, ValueObject
+from ..roles import Entity
 from .archive_id import ArchiveID
 from .manifest_id import CrawlManifestID
 from .page import PageID
@@ -23,32 +23,26 @@ class CrawlManifest(Entity):
     closed_at: datetime
 
 
-@dataclass(frozen=True)
-class ManifestFinalizationCommand(ValueObject):
-    archive_id: ArchiveID
-
-    digest: str
-
-    occurred_at: datetime
-
-    captured_count: int
-    failed_count: int
-
-
 class CrawlManifestStore(ABC):
     @abstractmethod
     async def get(
         self,
         archive_id: ArchiveID,
-    ) -> CrawlManifest | None: ...
+    ) -> CrawlManifest | None:
+        """Return the closed crawl's manifest, whether or not it has been saved."""
+        ...
 
     @abstractmethod
     async def pending(
         self,
-    ) -> list[ArchiveID]: ...
+    ) -> list[ArchiveID]:
+        """Return closed crawls until their Archive records the saved manifest."""
+        ...
 
     @abstractmethod
-    async def commit(
+    async def save(
         self,
-        request: ManifestFinalizationCommand,
-    ) -> None: ...
+        manifest: CrawlManifest,
+    ) -> None:
+        """Persist the immutable manifest; saving the same manifest again is a no-op."""
+        ...

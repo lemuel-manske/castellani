@@ -66,22 +66,6 @@ class WACZStore(ABC):
         archive_id: ArchiveID,
     ) -> None: ...
 
-    @abstractmethod
-    async def get(
-        self,
-        archive_id: ArchiveID,
-    ) -> WACZArtifact: ...
-
-    @abstractmethod
-    async def read(
-        self,
-        id_: WACZArtifactID,
-        range_: Range | None,
-        digest: str | None = None,
-        metadata_only: bool = False,
-    ) -> WACZArtifact: ...
-
-
 class WACZArtifactFactory:
     """Builds and persists a WACZ artifact from a completed crawl manifest."""
 
