@@ -46,7 +46,6 @@ class StartCrawlMessage(Protocol):
     collection_id: str | None
     allowed_origins: tuple[str, ...]
     auth_generation: int | None
-    normalizer_version: str | None
     retry_exhausted: bool
 
     async def ack(self) -> None: ...

@@ -253,7 +253,6 @@ class RabbitMQStartCrawlMessage(StartCrawlMessage):
         self.collection_id = payload.get("collectionId")
         self.allowed_origins = tuple(payload.get("allowedOrigins", []))
         self.auth_generation = payload.get("authGeneration")
-        self.normalizer_version = payload.get("normalizerVersion")
         self.message_id = envelope["messageId"]
         self.message_type = envelope["type"]
         self.correlation_id = envelope["correlationId"]
