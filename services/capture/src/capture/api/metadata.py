@@ -1,3 +1,4 @@
+from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
@@ -15,7 +16,10 @@ MAX_PAGE_LIMIT = 100
 
 
 @router.get(ARCHIVE_PAGES_PATH, response_model=None)
-async def list_pages(archive_id: str, request: Request) -> JSON | Response:
+@inject
+async def list_pages(
+    archive_id: str, request: Request, retrieval: FromDishka[ArchiveRetrieval]
+) -> JSON | Response:
     raw_limit = request.query_params.get("limit")
 
     if raw_limit is None:
@@ -36,8 +40,6 @@ async def list_pages(archive_id: str, request: Request) -> JSON | Response:
                 "limit must be between 1 and 100",
             )
 
-    retrieval: ArchiveRetrieval = request.app.state.archive_retrieval
-
     listing = await retrieval.list_pages(
         archive_id,
         limit,
@@ -48,13 +50,12 @@ async def list_pages(archive_id: str, request: Request) -> JSON | Response:
 
 
 @router.get(ARCHIVE_SNAPSHOT_PATH, response_model=None)
+@inject
 async def get_snapshot(
     archive_id: str,
     snapshot_id: str,
-    request: Request,
+    retrieval: FromDishka[ArchiveRetrieval],
 ) -> JSON | Response:
-    retrieval: ArchiveRetrieval = request.app.state.archive_retrieval
-
     snapshot = await retrieval.get_snapshot(archive_id, snapshot_id)
 
     if snapshot is None:
