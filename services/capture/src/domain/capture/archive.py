@@ -3,22 +3,22 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Final
 
 from ..roles import AggregateRoot, DomainEvent, ValueObject
 from .archive_id import ArchiveID
 from .manifest_id import CrawlManifestID
 from .wacz_artifact_id import WACZArtifactID
 
-ARCHIVE_CRAWLING = "CRAWLING"
-ARCHIVE_CRAWL_COMPLETED = "CRAWL_COMPLETED"
-ARCHIVE_WACZ_PREPARED = "WACZ_PREPARED"
-ARCHIVE_ACCEPTED = "ACCEPTED"
-ARCHIVE_COMPENSATING = "COMPENSATING"
-ARCHIVE_COMPENSATED = "COMPENSATED"
+ARCHIVE_CRAWLING: Final = "CRAWLING"
+ARCHIVE_CRAWL_COMPLETED: Final = "CRAWL_COMPLETED"
+ARCHIVE_WACZ_PREPARED: Final = "WACZ_PREPARED"
+ARCHIVE_ACCEPTED: Final = "ACCEPTED"
+ARCHIVE_COMPENSATING: Final = "COMPENSATING"
+ARCHIVE_COMPENSATED: Final = "COMPENSATED"
 
-ACCEPT_KIND = "ACCEPT"
-COMPENSATE_KIND = "COMPENSATE"
+ACCEPT_KIND: Final = "ACCEPT"
+COMPENSATE_KIND: Final = "COMPENSATE"
 
 type ArchiveDecisionKind = Literal["ACCEPT", "COMPENSATE"]
 

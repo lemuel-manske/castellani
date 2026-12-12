@@ -1,5 +1,6 @@
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -9,7 +10,7 @@ from support.clock import SimpleClock
 
 from adapters.browser import BrowserPageCapture
 from adapters.persistence.dynamodb.capture_tasks import DynamoCaptureTasks
-from domain.capture import URL, CaptureClaim
+from domain.capture import TASK_RUNNING, URL, Address, CaptureClaim, Snapshot
 from topology.tables import TASK_TABLE
 
 
@@ -48,7 +49,7 @@ def active_capture_claim(dynamodb: DynamoDBClient) -> CaptureClaim:
             "archive_id": {"S": claim.archive_id},
             "url_key": {"S": claim.page_id.key},
             "depth": {"N": "0"},
-            "status": {"S": "RUNNING"},
+            "status": {"S": TASK_RUNNING},
             "attempt_id": {"S": claim.attempt_id},
             "fence": {"N": "1"},
             "lease_until": {"N": "120"},
@@ -56,6 +57,19 @@ def active_capture_claim(dynamodb: DynamoDBClient) -> CaptureClaim:
     )
 
     return claim
+
+
+@pytest.fixture
+def captured_snapshot(active_capture_claim: CaptureClaim) -> Snapshot:
+    return Snapshot(
+        id_="snapshot",
+        page_id=active_capture_claim.page_id,
+        archive_id=active_capture_claim.archive_id,
+        capture_attempt_id=active_capture_claim.attempt_id,
+        captured_at=datetime(2026, 1, 1, tzinfo=UTC),
+        address=Address.of("https://example.com"),
+        warc_artifact_ids=("warc-1",),
+    )
 
 
 @pytest.fixture

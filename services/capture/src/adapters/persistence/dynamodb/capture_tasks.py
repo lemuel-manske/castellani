@@ -6,19 +6,23 @@ from mypy_boto3_dynamodb.client import DynamoDBClient
 
 from application.capture.ports.clock import Clock
 from domain.capture import (
+    TASK_COMPLETED,
+    TASK_PENDING,
+    TASK_RUNNING,
     URL,
     ArchiveID,
     CaptureClaim,
     CaptureTasks,
     Snapshot,
     Task,
+    TaskCaptured,
     new_attempt_id,
 )
 from topology.tables import TASK_TABLE
 from utils.fn import complete_before_cancellation
 
 from .errors import is_conditional_failure
-from .items import claim_from_item, task_from_item
+from .items import claim_from_item, task_captured_to_item, task_from_item
 
 MAX_CLOCK_SKEW: float = 0.0001
 
@@ -46,8 +50,8 @@ def claim_task(
         ),
         ExpressionAttributeNames={"#status": "status"},
         ExpressionAttributeValues={
-            ":running": {"S": "RUNNING"},
-            ":pending": {"S": "PENDING"},
+            ":running": {"S": TASK_RUNNING},
+            ":pending": {"S": TASK_PENDING},
             ":attempt": {"S": attempt_id},
             ":lease": {"N": str(lease_until)},
             ":now": {"N": str(now)},
@@ -76,7 +80,7 @@ def renew_task(
         ),
         ExpressionAttributeNames={"#status": "status"},
         ExpressionAttributeValues={
-            ":running": {"S": "RUNNING"},
+            ":running": {"S": TASK_RUNNING},
             ":attempt": {"S": claim.attempt_id},
             ":fence": {"N": str(claim.fence)},
             ":previous": {"N": str(claim.lease_until)},
@@ -118,12 +122,37 @@ def release_task(client: DynamoDBClient, claim: CaptureClaim, now: float) -> Non
         ),
         ExpressionAttributeNames={"#status": "status"},
         ExpressionAttributeValues={
-            ":pending": {"S": "PENDING"},
-            ":running": {"S": "RUNNING"},
+            ":pending": {"S": TASK_PENDING},
+            ":running": {"S": TASK_RUNNING},
             ":attempt": {"S": claim.attempt_id},
             ":fence": {"N": str(claim.fence)},
             ":previous": {"N": str(claim.lease_until)},
             ":now": {"N": str(now)},
+        },
+    )
+
+
+def complete_task(
+    client: DynamoDBClient, claim: CaptureClaim, event: TaskCaptured, now: float
+) -> None:
+    client.update_item(
+        TableName=TASK_TABLE,
+        Key={"archive_id": {"S": claim.archive_id}, "url_key": {"S": claim.page_id.key}},
+        UpdateExpression="SET #status = :completed, capture_event = :event",
+        ConditionExpression=(
+            "#status = :running AND attempt_id = :attempt AND fence = :fence "
+            "AND lease_until = :previous AND lease_until > :now "
+            "AND attribute_not_exists(capture_event)"
+        ),
+        ExpressionAttributeNames={"#status": "status"},
+        ExpressionAttributeValues={
+            ":completed": {"S": TASK_COMPLETED},
+            ":running": {"S": TASK_RUNNING},
+            ":attempt": {"S": claim.attempt_id},
+            ":fence": {"N": str(claim.fence)},
+            ":previous": {"N": str(claim.lease_until)},
+            ":now": {"N": str(now)},
+            ":event": task_captured_to_item(event),
         },
     )
 
@@ -164,7 +193,7 @@ class DynamoCaptureTasks(CaptureTasks):
 
                 task = task_from_item(item) if item else None
 
-                if task is not None and task.status == "COMPLETED":
+                if task is not None and task.status == TASK_COMPLETED:
                     return None
 
                 raise CaptureTaskUnavailable() from error
@@ -191,7 +220,7 @@ class DynamoCaptureTasks(CaptureTasks):
             task, current = read_task(self.client, claim)
             now = self.clock()
 
-            if task.status != "RUNNING":
+            if task.status != TASK_RUNNING:
                 raise CaptureTaskUnavailable()
 
             if (
@@ -211,7 +240,24 @@ class DynamoCaptureTasks(CaptureTasks):
     async def complete(
         self, claim: CaptureClaim, snapshot: Snapshot, outgoing_links: tuple[str, ...]
     ) -> None:
-        raise NotImplementedError
+        task = await self.get_task(claim)
+
+        if snapshot.capture_attempt_id != claim.attempt_id:
+            raise ValueError("snapshot does not belong to capture attempt")
+
+        completed = task.complete(snapshot, outgoing_links)
+        event = completed.events[-1]
+
+        def do_complete() -> None:
+            try:
+                complete_task(self.client, claim, event, self.clock())
+            except ClientError as error:
+                if is_conditional_failure(error):
+                    raise
+
+                raise CaptureTaskUnavailable() from error
+
+        await complete_before_cancellation(asyncio.to_thread(do_complete))
 
     async def release(self, claim: CaptureClaim) -> None:
         def do_release() -> None:

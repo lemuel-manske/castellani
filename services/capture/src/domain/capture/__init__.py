@@ -93,7 +93,12 @@ from .snapshot import (
     SnapshotStore,
 )
 from .task import (
+    TASK_COMPLETED,
+    TASK_FAILED,
+    TASK_PENDING,
+    TASK_RUNNING,
     Task,
+    TaskCaptured,
     TaskStatus,
     TaskStore,
 )
@@ -189,7 +194,12 @@ __all__ = [
     "SnapshotID",
     "SnapshotStore",
     "StartCrawlCommand",
+    "TASK_COMPLETED",
+    "TASK_FAILED",
+    "TASK_PENDING",
+    "TASK_RUNNING",
     "Task",
+    "TaskCaptured",
     "TaskStatus",
     "TaskStore",
     "URL",

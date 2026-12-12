@@ -8,7 +8,15 @@ from adapters.persistence.dynamodb.capture_tasks import (
     CaptureTaskUnavailable,
     DynamoCaptureTasks,
 )
-from domain.capture import URL, CaptureClaim, Task
+from domain.capture import (
+    TASK_COMPLETED,
+    TASK_PENDING,
+    TASK_RUNNING,
+    URL,
+    CaptureClaim,
+    Snapshot,
+    Task,
+)
 from topology.tables import TASK_TABLE
 
 
@@ -24,7 +32,7 @@ async def test_claim_acquires_pending_task(
             "archive_id": {"S": "archive"},
             "url_key": {"S": url.key},
             "depth": {"N": "0"},
-            "status": {"S": "PENDING"},
+            "status": {"S": TASK_PENDING},
         },
     )
 
@@ -49,7 +57,7 @@ async def test_claim_rejects_active_task(
             "archive_id": {"S": "archive"},
             "url_key": {"S": url.key},
             "depth": {"N": "0"},
-            "status": {"S": "RUNNING"},
+            "status": {"S": TASK_RUNNING},
             "lease_until": {"N": "110"},
             "fence": {"N": "1"},
         },
@@ -71,7 +79,7 @@ async def test_claim_increments_fence_after_expiry(
             "archive_id": {"S": "archive"},
             "url_key": {"S": url.key},
             "depth": {"N": "0"},
-            "status": {"S": "RUNNING"},
+            "status": {"S": TASK_RUNNING},
             "lease_until": {"N": "100"},
             "fence": {"N": "3"},
         },
@@ -95,7 +103,7 @@ async def test_claim_returns_none_for_completed_task(
             "archive_id": {"S": "archive"},
             "url_key": {"S": url.key},
             "depth": {"N": "0"},
-            "status": {"S": "COMPLETED"},
+            "status": {"S": TASK_COMPLETED},
         },
     )
 
@@ -125,7 +133,7 @@ async def test_renew_extends_owned_claim(
         Item={
             "archive_id": {"S": "archive"},
             "url_key": {"S": claim.page_id.key},
-            "status": {"S": "RUNNING"},
+            "status": {"S": TASK_RUNNING},
             "attempt_id": {"S": "attempt"},
             "fence": {"N": "1"},
             "lease_until": {"N": "120"},
@@ -160,7 +168,7 @@ async def test_renew_rejects_stale_attempt(
         Item={
             "archive_id": {"S": "archive"},
             "url_key": {"S": claim.page_id.key},
-            "status": {"S": "RUNNING"},
+            "status": {"S": TASK_RUNNING},
             "attempt_id": {"S": "new"},
             "fence": {"N": "2"},
             "lease_until": {"N": "120"},
@@ -188,7 +196,7 @@ async def test_renew_rejects_expired_claim(
         Item={
             "archive_id": {"S": "archive"},
             "url_key": {"S": claim.page_id.key},
-            "status": {"S": "RUNNING"},
+            "status": {"S": TASK_RUNNING},
             "attempt_id": {"S": "attempt"},
             "fence": {"N": "1"},
             "lease_until": {"N": "100"},
@@ -209,7 +217,7 @@ async def test_get_task_returns_claimed_task(
         archive_id="archive",
         page_id=URL.of("https://example.com"),
         depth=0,
-        status="RUNNING",
+        status=TASK_RUNNING,
     )
 
 
@@ -266,7 +274,7 @@ async def test_get_task_rejects_completed_task(
             "archive_id": {"S": claim.archive_id},
             "url_key": {"S": claim.page_id.key},
             "depth": {"N": "0"},
-            "status": {"S": "COMPLETED"},
+            "status": {"S": TASK_COMPLETED},
         },
     )
 
@@ -328,3 +336,67 @@ async def test_release_rejects_claim_before_renewal(
 
     with pytest.raises(CaptureTaskUnavailable):
         await dynamo_capture_tasks.release(active_capture_claim)
+
+
+@pytest.mark.integration
+async def test_complete_marks_task_completed(
+    dynamo_capture_tasks: DynamoCaptureTasks,
+    active_capture_claim: CaptureClaim,
+    captured_snapshot: Snapshot,
+) -> None:
+    await dynamo_capture_tasks.complete(active_capture_claim, captured_snapshot, ())
+
+    assert await dynamo_capture_tasks.claim(
+        active_capture_claim.archive_id, active_capture_claim.page_id
+    ) is None
+
+
+@pytest.mark.integration
+async def test_complete_records_discovery_event(
+    dynamodb: DynamoDBClient,
+    dynamo_capture_tasks: DynamoCaptureTasks,
+    active_capture_claim: CaptureClaim,
+    captured_snapshot: Snapshot,
+) -> None:
+    await dynamo_capture_tasks.complete(
+        active_capture_claim, captured_snapshot, ("https://example.com/next",)
+    )
+    response = dynamodb.get_item(
+        TableName=TASK_TABLE,
+        Key={
+            "archive_id": {"S": active_capture_claim.archive_id},
+            "url_key": {"S": active_capture_claim.page_id.key},
+        },
+        ConsistentRead=True,
+    )
+
+    item = response.get("Item")
+    assert item is not None
+    event = item["capture_event"].get("M")
+    assert event is not None
+
+    assert event["outgoing_links"] == {"L": [{"S": "https://example.com/next"}]}
+
+
+@pytest.mark.integration
+async def test_complete_rejects_snapshot_from_another_attempt(
+    dynamo_capture_tasks: DynamoCaptureTasks,
+    active_capture_claim: CaptureClaim,
+    captured_snapshot: Snapshot,
+) -> None:
+    snapshot = replace(captured_snapshot, capture_attempt_id="another-attempt")
+
+    with pytest.raises(ValueError, match="snapshot does not belong to capture attempt"):
+        await dynamo_capture_tasks.complete(active_capture_claim, snapshot, ())
+
+
+@pytest.mark.integration
+async def test_complete_rejects_stale_claim(
+    dynamo_capture_tasks: DynamoCaptureTasks,
+    active_capture_claim: CaptureClaim,
+    captured_snapshot: Snapshot,
+) -> None:
+    stale = replace(active_capture_claim, fence=0)
+
+    with pytest.raises(CaptureTaskUnavailable):
+        await dynamo_capture_tasks.complete(stale, captured_snapshot, ())

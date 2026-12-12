@@ -1,17 +1,29 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, field, replace
+from typing import Final, Literal
 
-from ..roles import AggregateRoot
+from ..roles import AggregateRoot, DomainEvent
 from .archive_id import ArchiveID
 from .crawl import CrawlScope
 from .discovered_page import DiscoveredPage
 from .page import PageID
+from .snapshot import Snapshot
 from .url import URL, Address, InvalidURL
 
+TASK_PENDING: Final = "PENDING"
+TASK_RUNNING: Final = "RUNNING"
+TASK_COMPLETED: Final = "COMPLETED"
+TASK_FAILED: Final = "FAILED"
+
 type TaskStatus = Literal["PENDING", "RUNNING", "COMPLETED", "FAILED"]
+
+
+@dataclass(frozen=True)
+class TaskCaptured(DomainEvent):
+    snapshot: Snapshot
+    outgoing_links: tuple[str, ...]
 
 
 def discover_pages(
@@ -54,8 +66,23 @@ class Task(AggregateRoot):
 
     depth: int
 
-    status: TaskStatus = "PENDING"
+    status: TaskStatus = TASK_PENDING
     error_code: str | None = None
+
+    events: tuple[TaskCaptured, ...] = field(default=(), compare=False, repr=False)
+
+    def complete(self, snapshot: Snapshot, outgoing_links: tuple[str, ...]) -> Task:
+        if self.status != TASK_RUNNING:
+            raise ValueError("task is not running")
+
+        if snapshot.archive_id != self.archive_id or snapshot.page_id != self.page_id:
+            raise ValueError("snapshot does not belong to task")
+
+        return replace(
+            self,
+            status=TASK_COMPLETED,
+            events=(*self.events, TaskCaptured(snapshot, outgoing_links)),
+        )
 
     def discover(
         self,

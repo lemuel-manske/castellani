@@ -54,7 +54,7 @@ class CaptureTasks(ABC):
     async def complete(
         self, claim: CaptureClaim, snapshot: Snapshot, outgoing_links: tuple[str, ...]
     ) -> None:
-        """Atomically commit snapshot, discovery and task accounting if the claim is current."""
+        """Complete the task and durably record its capture event if the claim is current."""
 
         ...
 
