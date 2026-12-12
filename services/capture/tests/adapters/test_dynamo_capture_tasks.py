@@ -272,3 +272,59 @@ async def test_get_task_rejects_completed_task(
 
     with pytest.raises(CaptureTaskUnavailable):
         await dynamo_capture_tasks.get_task(claim)
+
+
+@pytest.mark.integration
+async def test_release_allows_task_to_be_claimed_again(
+    dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
+) -> None:
+    await dynamo_capture_tasks.release(active_capture_claim)
+
+    claim = await dynamo_capture_tasks.claim(
+        active_capture_claim.archive_id, active_capture_claim.page_id
+    )
+
+    assert claim is not None
+    assert claim.fence == 2
+
+
+@pytest.mark.integration
+async def test_release_rejects_stale_attempt(
+    dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
+) -> None:
+    stale = replace(active_capture_claim, attempt_id="old-attempt")
+
+    with pytest.raises(CaptureTaskUnavailable):
+        await dynamo_capture_tasks.release(stale)
+
+
+@pytest.mark.integration
+async def test_release_rejects_stale_fence(
+    dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
+) -> None:
+    stale = replace(active_capture_claim, fence=0)
+
+    with pytest.raises(CaptureTaskUnavailable):
+        await dynamo_capture_tasks.release(stale)
+
+
+@pytest.mark.integration
+async def test_release_rejects_expired_claim(
+    dynamo_capture_tasks: DynamoCaptureTasks,
+    active_capture_claim: CaptureClaim,
+    capture_clock: SimpleClock,
+) -> None:
+    capture_clock.advance(20)
+
+    with pytest.raises(CaptureTaskUnavailable):
+        await dynamo_capture_tasks.release(active_capture_claim)
+
+
+@pytest.mark.integration
+async def test_release_rejects_claim_before_renewal(
+    dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
+) -> None:
+    await dynamo_capture_tasks.renew(active_capture_claim)
+
+    with pytest.raises(CaptureTaskUnavailable):
+        await dynamo_capture_tasks.release(active_capture_claim)

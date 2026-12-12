@@ -107,6 +107,27 @@ def read_task(client: DynamoDBClient, claim: CaptureClaim) -> tuple[Task, Captur
     return task, current
 
 
+def release_task(client: DynamoDBClient, claim: CaptureClaim, now: float) -> None:
+    client.update_item(
+        TableName=TASK_TABLE,
+        Key={"archive_id": {"S": claim.archive_id}, "url_key": {"S": claim.page_id.key}},
+        UpdateExpression="SET #status = :pending REMOVE attempt_id, lease_until",
+        ConditionExpression=(
+            "#status = :running AND attempt_id = :attempt AND fence = :fence "
+            "AND lease_until = :previous AND lease_until > :now"
+        ),
+        ExpressionAttributeNames={"#status": "status"},
+        ExpressionAttributeValues={
+            ":pending": {"S": "PENDING"},
+            ":running": {"S": "RUNNING"},
+            ":attempt": {"S": claim.attempt_id},
+            ":fence": {"N": str(claim.fence)},
+            ":previous": {"N": str(claim.lease_until)},
+            ":now": {"N": str(now)},
+        },
+    )
+
+
 class DynamoCaptureTasks(CaptureTasks):
     def __init__(
         self,
@@ -193,4 +214,13 @@ class DynamoCaptureTasks(CaptureTasks):
         raise NotImplementedError
 
     async def release(self, claim: CaptureClaim) -> None:
-        raise NotImplementedError
+        def do_release() -> None:
+            try:
+                release_task(self.client, claim, self.clock())
+            except ClientError as error:
+                if is_conditional_failure(error):
+                    raise
+
+                raise CaptureTaskUnavailable() from error
+
+        await complete_before_cancellation(asyncio.to_thread(do_release))
