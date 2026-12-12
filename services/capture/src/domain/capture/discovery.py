@@ -9,7 +9,7 @@ from ..roles import DomainService, ValueObject
 from .archive import ArchiveID
 from .crawl import CrawlScope
 from .discovered_page import DiscoveredPage
-from .task import Task
+from .task import Task, discover_pages
 from .url import URL
 
 MAX_NEW_PAGES_PER_BATCH = 30
@@ -92,9 +92,10 @@ class DiscoveryPlanner(DomainService):
             depth_updates[url] = min(depth_updates.get(url, page.depth), page.depth)
 
             queue.extend(
-                replace(parent, url=url, depth=page.depth).discover(
+                discover_pages(
                     existing.outgoing_links,
                     scope,
+                    page.depth,
                     max_depth,
                 )
             )

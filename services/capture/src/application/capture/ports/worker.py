@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from domain.capture import Address, Task
+from domain.capture import Address
 
 
 @dataclass(frozen=True)
@@ -17,4 +17,4 @@ class CaptureResult:
 
 class PageCapture(ABC):
     @abstractmethod
-    async def capture(self, task: Task, directory: Path) -> CaptureResult: ...
+    async def capture(self, address: Address, directory: Path) -> CaptureResult: ...

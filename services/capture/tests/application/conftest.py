@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import pytest
-from application.capture.ports.worker import PageCapture
 from support.application import FakePageCapture
 from support.domain import (
     FakeCaptureReservationStore,
@@ -11,7 +10,8 @@ from support.domain import (
 )
 
 from application.capture.capture_runner import CaptureRunner
-from domain.capture import CaptureReservationStore, CaptureTasks, HostRateLimiter
+from application.capture.ports.worker import PageCapture
+from domain.capture import CaptureReservationStore, CaptureTasks, HostRateLimiter, WARCStore
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def page_capture() -> PageCapture:
 
 
 @pytest.fixture
-def warc_store() -> FakeWARCStore:
+def warc_store() -> WARCStore:
     return FakeWARCStore()
 
 
@@ -43,7 +43,7 @@ def warc_store() -> FakeWARCStore:
 def capture_runner(
     capture_tasks: FakeCaptureTasks,
     reservations: FakeCaptureReservationStore,
-    host_rate_limiter: FakeHostRateLimiter,
+    host_limiter: FakeHostRateLimiter,
     page_capture: FakePageCapture,
     warc_store: FakeWARCStore,
     tmp_path: Path
@@ -51,7 +51,7 @@ def capture_runner(
     return CaptureRunner(
         capture_tasks,
         reservations,
-        host_rate_limiter,
+        host_limiter,
         page_capture,
         warc_store,
         tmp_path,

@@ -11,18 +11,34 @@ def frontier(scope: CrawlScope) -> CrawlFrontier:
     return CrawlFrontier("frontier-1", "archive-1", scope, max_depth=2, max_pages=5)
 
 
-@pytest.mark.parametrize("depth,pages", [(-1, 1), (0, 0)])
-def test_frontier_rejects_invalid_limits(frontier: CrawlFrontier, depth: int, pages: int) -> None:
+def test_frontier_rejects_negative_max_depth(frontier: CrawlFrontier) -> None:
     with pytest.raises(ValueError):
-        replace(frontier, max_depth=depth, max_pages=pages)
+        replace(frontier, max_depth=-1, max_pages=1)
 
 
-@pytest.mark.parametrize(
-    "field", ["admitted_pages", "outstanding_pages", "completed_pages", "failed_pages"]
-)
-def test_frontier_rejects_negative_counts(frontier: CrawlFrontier, field: str) -> None:
+def test_frontier_rejects_zero_max_pages(frontier: CrawlFrontier) -> None:
     with pytest.raises(ValueError):
-        replace(frontier, **{field: -1})
+        replace(frontier, max_depth=0, max_pages=0)
+
+
+def test_frontier_rejects_negative_admitted_pages(frontier: CrawlFrontier) -> None:
+    with pytest.raises(ValueError):
+        replace(frontier, admitted_pages=-1)
+
+
+def test_frontier_rejects_negative_outstanding_pages(frontier: CrawlFrontier) -> None:
+    with pytest.raises(ValueError):
+        replace(frontier, outstanding_pages=-1)
+
+
+def test_frontier_rejects_negative_completed_pages(frontier: CrawlFrontier) -> None:
+    with pytest.raises(ValueError):
+        replace(frontier, completed_pages=-1)
+
+
+def test_frontier_rejects_negative_failed_pages(frontier: CrawlFrontier) -> None:
+    with pytest.raises(ValueError):
+        replace(frontier, failed_pages=-1)
 
 
 def test_frontier_requires_accounted_pages(frontier: CrawlFrontier) -> None:

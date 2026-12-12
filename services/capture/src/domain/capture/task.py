@@ -15,6 +15,39 @@ from .url import URL, Address, InvalidURL
 type TaskStatus = Literal["PENDING", "RUNNING", "COMPLETED", "FAILED"]
 
 
+def discover_pages(
+    outgoing: tuple[str, ...],
+    scope: CrawlScope,
+    source_depth: int,
+    max_depth: int,
+) -> tuple[DiscoveredPage, ...]:
+    depth = source_depth + 1
+
+    if depth > max_depth:
+        return ()
+
+    discovered: dict[URL, DiscoveredPage] = {}
+
+    for link in outgoing:
+        if not scope.contains(link):
+            continue
+
+        try:
+            address = Address.of(link)
+        except InvalidURL:
+            continue
+
+        discovered.setdefault(
+            address.url,
+            DiscoveredPage(
+                address=address,
+                depth=depth,
+            ),
+        )
+
+    return tuple(discovered.values())
+
+
 @dataclass(frozen=True)
 class Task(Entity):
     id: TaskID
@@ -22,12 +55,16 @@ class Task(Entity):
     page_id: PageID
     archive_id: ArchiveID
 
-    url: URL
+    address: Address
 
     depth: int
 
     status: TaskStatus = "PENDING"
     error_code: str | None = None
+
+    @property
+    def url(self) -> URL:
+        return self.address.url
 
     def discover(
         self,
@@ -35,31 +72,7 @@ class Task(Entity):
         scope: CrawlScope,
         max_depth: int,
     ) -> tuple[DiscoveredPage, ...]:
-        depth = self.depth + 1
-
-        if depth > max_depth:
-            return ()
-
-        discovered: dict[URL, DiscoveredPage] = {}
-
-        for link in outgoing:
-            if not scope.contains(link):
-                continue
-
-            try:
-                address = Address.of(link)
-            except InvalidURL:
-                continue
-
-            discovered.setdefault(
-                address.url,
-                DiscoveredPage(
-                    address=address,
-                    depth=depth,
-                ),
-            )
-
-        return tuple(discovered.values())
+        return discover_pages(outgoing, scope, self.depth, max_depth)
 
 
 class TaskStore(ABC):

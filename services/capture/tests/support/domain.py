@@ -4,11 +4,11 @@ from pathlib import Path
 from domain.capture import (
     URL,
     WARC,
+    Address,
     Archive,
     ArchiveEvent,
     ArchiveRevisionConflict,
     ArchiveStore,
-    CaptureAttempt,
     CaptureClaim,
     CaptureReservation,
     CaptureReservationStore,
@@ -138,10 +138,13 @@ class FakeDiscoveryStore(DiscoveryStore):
 
 class FakeCaptureTasks(CaptureTasks):
     def __init__(self) -> None:
+        self.task = Task("task", "page", "archive", Address.of("https://example.com"), 0)
         self.claimed = CaptureClaim(
-            Task("task", "page", "archive", URL("url-key"), 0),
-            CaptureAttempt("attempt", 1, "task"),
-            time.time() + 60,
+            archive_id="archive",
+            task_id="task",
+            attempt_id="attempt",
+            fence=1,
+            lease_until=time.time() + 60,
         )
         self.snapshot: Snapshot | None = None
         self.links: tuple[str, ...] = ()
@@ -151,7 +154,12 @@ class FakeCaptureTasks(CaptureTasks):
         return self.claimed
 
     async def renew(self, claim: CaptureClaim) -> CaptureClaim:
-        return CaptureClaim(claim.task, claim.attempt, time.time() + 120)
+        return CaptureClaim(
+            claim.archive_id, claim.task_id, claim.attempt_id, claim.fence, time.time() + 120
+        )
+
+    async def get_task(self, claim: CaptureClaim) -> Task:
+        return self.task
 
     async def complete(
         self, claim: CaptureClaim, snapshot: Snapshot, outgoing_links: tuple[str, ...]

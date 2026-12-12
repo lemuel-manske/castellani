@@ -53,28 +53,40 @@ class CaptureRunner:
         changed = asyncio.Event()
 
         async def execute() -> None:
-            await self.rate_limiter.wait(claim.task.url, claim.attempt.id)
-            reservation = await self.reservations.reserve(claim.attempt.id)
+            task = await self.tasks.get_task(claims[0])
+
+            if (
+                claim.archive_id != archive_id
+                or task.id != claim.task_id
+                or task.archive_id != claim.archive_id
+                or task.url != URL(url)
+            ):
+                raise CaptureLeaseLost("claimed task does not match requested task")
+
+            await self.rate_limiter.wait(task.url, claim.attempt_id)
+
+            reservation = await self.reservations.reserve(claim.attempt_id)
 
             if reservation is None:
                 raise CaptureLeaseLost("capture capacity unavailable")
 
             reservations.append(reservation)
             changed.set()
+
             self.root.mkdir(parents=True, exist_ok=True)
 
             with tempfile.TemporaryDirectory(dir=self.root) as directory:
-                result = await self.capture.capture(claim.task, Path(directory))
+                result = await self.capture.capture(task.address, Path(directory))
 
                 artifacts = [
-                    await self.warcs.save(path, claim.task.archive_id) for path in result.warc_files
+                    await self.warcs.save(path, task.archive_id) for path in result.warc_files
                 ]
 
                 snapshot = Snapshot(
                     id_=str(uuid4()),
-                    page_id=claim.task.page_id,
-                    archive_id=claim.task.archive_id,
-                    capture_attempt_id=claim.attempt.id,
+                    page_id=task.page_id,
+                    archive_id=task.archive_id,
+                    capture_attempt_id=claim.attempt_id,
                     captured_at=result.captured_at,
                     address=result.address,
                     warc_artifact_ids=tuple(artifact.id_ for artifact in artifacts),
@@ -141,6 +153,7 @@ class CaptureRunner:
 
             if heartbeat in done:
                 await heartbeat
+
                 raise CaptureLeaseLost("capture heartbeat stopped")
 
             await operation

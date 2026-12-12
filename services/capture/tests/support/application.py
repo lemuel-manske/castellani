@@ -2,11 +2,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from application.capture.ports.worker import CaptureResult, PageCapture
-from domain.capture import Address, Task
+from domain.capture import Address
 
 
 class FakePageCapture(PageCapture):
-    async def capture(self, task: Task, directory: Path) -> CaptureResult:
+    async def capture(self, address: Address, directory: Path) -> CaptureResult:
         warc = directory / "capture.warc.gz"
 
         warc.write_bytes(b"warc")
