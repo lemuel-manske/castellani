@@ -71,6 +71,12 @@ class Task(AggregateRoot):
 
     events: tuple[TaskCaptured, ...] = field(default=(), compare=False, repr=False)
 
+    def start(self) -> Task:
+        if self.status != TASK_PENDING:
+            raise ValueError("task is not pending")
+
+        return replace(self, status=TASK_RUNNING)
+
     def complete(self, snapshot: Snapshot, outgoing_links: tuple[str, ...]) -> Task:
         if self.status != TASK_RUNNING:
             raise ValueError("task is not running")

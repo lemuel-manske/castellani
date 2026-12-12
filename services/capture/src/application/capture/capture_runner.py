@@ -94,7 +94,7 @@ class CaptureRunner:
                     id_=str(uuid4()),
                     page_id=task.page_id,
                     archive_id=task.archive_id,
-                    capture_attempt_id=claim.attempt_id,
+                    attempt_id=claim.attempt_id,
                     captured_at=result.captured_at,
                     address=result.address,
                     warc_artifact_ids=tuple(artifact.id_ for artifact in artifacts),

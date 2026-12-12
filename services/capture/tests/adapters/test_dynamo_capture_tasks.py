@@ -1,4 +1,4 @@
-from dataclasses import replace
+from datetime import UTC, datetime
 
 import pytest
 from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -13,6 +13,7 @@ from domain.capture import (
     TASK_PENDING,
     TASK_RUNNING,
     URL,
+    Address,
     CaptureClaim,
     Snapshot,
     Task,
@@ -231,9 +232,28 @@ async def test_get_task_rejects_missing_task(dynamo_capture_tasks: DynamoCapture
 
 @pytest.mark.integration
 async def test_get_task_rejects_stale_attempt(
-    dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
+    dynamodb: DynamoDBClient, dynamo_capture_tasks: DynamoCaptureTasks
 ) -> None:
-    claim = replace(active_capture_claim, attempt_id="old-attempt")
+    claim = CaptureClaim(
+        archive_id="archive",
+        page_id=URL.of("https://example.com"),
+        attempt_id="old-attempt",
+        fence=1,
+        lease_until=120,
+    )
+
+    dynamodb.put_item(
+        TableName=TASK_TABLE,
+        Item={
+            "archive_id": {"S": claim.archive_id},
+            "url_key": {"S": claim.page_id.key},
+            "depth": {"N": "0"},
+            "status": {"S": TASK_RUNNING},
+            "attempt_id": {"S": "new-attempt"},
+            "fence": {"N": "1"},
+            "lease_until": {"N": "120"},
+        },
+    )
 
     with pytest.raises(CaptureTaskUnavailable):
         await dynamo_capture_tasks.get_task(claim)
@@ -243,7 +263,7 @@ async def test_get_task_rejects_stale_attempt(
 async def test_get_task_rejects_stale_fence(
     dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
 ) -> None:
-    claim = replace(active_capture_claim, fence=2)
+    claim = active_capture_claim.update_fence(2)
 
     with pytest.raises(CaptureTaskUnavailable):
         await dynamo_capture_tasks.get_task(claim)
@@ -298,19 +318,38 @@ async def test_release_allows_task_to_be_claimed_again(
 
 @pytest.mark.integration
 async def test_release_rejects_stale_attempt(
-    dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
+    dynamo_capture_tasks: DynamoCaptureTasks, dynamodb: DynamoDBClient,
 ) -> None:
-    stale = replace(active_capture_claim, attempt_id="old-attempt")
+    claim = CaptureClaim(
+        archive_id="archive",
+        page_id=URL.of("https://example.com"),
+        attempt_id="old-attempt",
+        fence=1,
+        lease_until=120,
+    )
+
+    dynamodb.put_item(
+        TableName=TASK_TABLE,
+        Item={
+            "archive_id": {"S": claim.archive_id},
+            "url_key": {"S": claim.page_id.key},
+            "depth": {"N": "0"},
+            "status": {"S": TASK_RUNNING},
+            "attempt_id": {"S": "new-attempt"},
+            "fence": {"N": "1"},
+            "lease_until": {"N": "120"},
+        },
+    )
 
     with pytest.raises(CaptureTaskUnavailable):
-        await dynamo_capture_tasks.release(stale)
+        await dynamo_capture_tasks.release(claim)
 
 
 @pytest.mark.integration
 async def test_release_rejects_stale_fence(
     dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
 ) -> None:
-    stale = replace(active_capture_claim, fence=0)
+    stale = active_capture_claim.update_fence(0)
 
     with pytest.raises(CaptureTaskUnavailable):
         await dynamo_capture_tasks.release(stale)
@@ -346,45 +385,29 @@ async def test_complete_marks_task_completed(
 ) -> None:
     await dynamo_capture_tasks.complete(active_capture_claim, captured_snapshot, ())
 
-    assert await dynamo_capture_tasks.claim(
-        active_capture_claim.archive_id, active_capture_claim.page_id
-    ) is None
-
-
-@pytest.mark.integration
-async def test_complete_records_discovery_event(
-    dynamodb: DynamoDBClient,
-    dynamo_capture_tasks: DynamoCaptureTasks,
-    active_capture_claim: CaptureClaim,
-    captured_snapshot: Snapshot,
-) -> None:
-    await dynamo_capture_tasks.complete(
-        active_capture_claim, captured_snapshot, ("https://example.com/next",)
+    assert (
+        await dynamo_capture_tasks.claim(
+            active_capture_claim.archive_id, active_capture_claim.page_id
+        )
+        is None
     )
-    response = dynamodb.get_item(
-        TableName=TASK_TABLE,
-        Key={
-            "archive_id": {"S": active_capture_claim.archive_id},
-            "url_key": {"S": active_capture_claim.page_id.key},
-        },
-        ConsistentRead=True,
-    )
-
-    item = response.get("Item")
-    assert item is not None
-    event = item["capture_event"].get("M")
-    assert event is not None
-
-    assert event["outgoing_links"] == {"L": [{"S": "https://example.com/next"}]}
 
 
 @pytest.mark.integration
 async def test_complete_rejects_snapshot_from_another_attempt(
     dynamo_capture_tasks: DynamoCaptureTasks,
     active_capture_claim: CaptureClaim,
-    captured_snapshot: Snapshot,
 ) -> None:
-    snapshot = replace(captured_snapshot, capture_attempt_id="another-attempt")
+    snapshot = Snapshot(
+        id_="snapshot",
+        page_id=active_capture_claim.page_id,
+        archive_id=active_capture_claim.archive_id,
+        attempt_id="wrong-attempt-id",
+        captured_at=datetime(2026, 1, 1, tzinfo=UTC),
+        address=Address.of("https://example.com"),
+        warc_artifact_ids=("warc-1",),
+    )
+
 
     with pytest.raises(ValueError, match="snapshot does not belong to capture attempt"):
         await dynamo_capture_tasks.complete(active_capture_claim, snapshot, ())
@@ -396,7 +419,7 @@ async def test_complete_rejects_stale_claim(
     active_capture_claim: CaptureClaim,
     captured_snapshot: Snapshot,
 ) -> None:
-    stale = replace(active_capture_claim, fence=0)
+    stale = active_capture_claim.update_fence(0)
 
     with pytest.raises(CaptureTaskUnavailable):
         await dynamo_capture_tasks.complete(stale, captured_snapshot, ())

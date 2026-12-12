@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Literal, Final
+from typing import Final, Literal
 
 from ..roles import AggregateRoot, DomainEvent, ValueObject
 from .archive_id import ArchiveID
@@ -60,7 +60,7 @@ class ArchiveDecision(ValueObject):
 
     occurred_at: datetime
 
-    version: int
+    version: int = 1
 
     package_digest: str | None = None
     reason_code: str | None = None

@@ -21,11 +21,35 @@ class CaptureClaim(ValueObject):
     page_id: PageID
 
     fence: int
+
     lease_until: float
+
+    def update_fence(self, new_fence: int) -> "CaptureClaim":
+        return CaptureClaim(
+            archive_id=self.archive_id,
+            attempt_id=self.attempt_id,
+            page_id=self.page_id,
+            fence=new_fence,
+            lease_until=self.lease_until,
+        )
+
+    def renew(self, lease_until: float, now: float) -> "CaptureClaim":
+        renewed = CaptureClaim(
+            archive_id=self.archive_id,
+            attempt_id=self.attempt_id,
+            page_id=self.page_id,
+            fence=self.fence,
+            lease_until=lease_until,
+        )
+
+        self.verify_renewal(renewed, now)
+
+        return renewed
 
     def verify_renewal(self, renewed: "CaptureClaim", now: float) -> None:
         if (
-            renewed.archive_id != self.archive_id
+            self.lease_until <= now
+            or renewed.archive_id != self.archive_id
             or renewed.page_id != self.page_id
             or renewed.attempt_id != self.attempt_id
             or renewed.fence != self.fence

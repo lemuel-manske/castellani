@@ -42,7 +42,7 @@ def task_captured_to_item(event: TaskCaptured) -> AttributeValueTypeDef:
             "snapshot_id": {"S": snapshot.id_},
             "archive_id": {"S": snapshot.archive_id},
             "page_id": {"S": snapshot.page_id.key},
-            "attempt_id": {"S": snapshot.capture_attempt_id},
+            "attempt_id": {"S": snapshot.attempt_id},
             "captured_at": {"S": snapshot.captured_at.isoformat()},
             "address": {
                 "M": {

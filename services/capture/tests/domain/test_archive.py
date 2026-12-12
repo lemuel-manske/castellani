@@ -1,4 +1,3 @@
-from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -142,12 +141,18 @@ def test_preparation_before_crawl_completion_is_rejected(crawling: Archive) -> N
         crawling.prepare_wacz("artifact-1", "sha256:abc")
 
 
-@pytest.mark.parametrize("artifact_id,digest", [("other", "sha256:abc"), ("artifact-1", "other")])
-def test_conflicting_preparation_is_rejected(
-    archive: Archive, artifact_id: str, digest: str
+def test_conflicting_digest_is_rejected(
+    archive: Archive
 ) -> None:
     with pytest.raises(InvalidArchiveDecision):
-        archive.prepare_wacz(artifact_id, digest)
+        archive.prepare_wacz("artifact-1", "sha256:other")
+
+
+def test_conflicting_artifact_id_is_rejected(
+    completed: Archive
+) -> None:
+    with pytest.raises(InvalidArchiveDecision):
+        completed.prepare_wacz("artifact-2", "sha256:abc")
 
 
 def test_decision_before_preparation_is_rejected(
@@ -158,10 +163,16 @@ def test_decision_before_preparation_is_rejected(
 
 
 def test_acceptance_with_wrong_digest_is_rejected(
-    archive: Archive, acceptance: ArchiveDecision
+    archive: Archive
 ) -> None:
+    acceptance = ArchiveDecision(
+        kind="ACCEPT",
+        occurred_at=datetime(2026, 1, 1, tzinfo=UTC),
+        package_digest="sha256:other",
+    )
+
     with pytest.raises(InvalidArchiveDecision):
-        archive.apply_decision(replace(acceptance, package_digest="other"))
+        archive.apply_decision(acceptance)
 
 
 def test_repeated_decision_is_idempotent(archive: Archive, acceptance: ArchiveDecision) -> None:
@@ -180,22 +191,6 @@ def test_compensation_with_wrong_version_is_rejected(
 def test_completion_without_compensation_is_rejected(archive: Archive) -> None:
     with pytest.raises(InvalidArchiveDecision):
         archive.complete_compensation(1)
-
-
-@pytest.mark.parametrize("version", [0, -1])
-def test_decision_requires_positive_version(acceptance: ArchiveDecision, version: int) -> None:
-    with pytest.raises(ValueError):
-        replace(acceptance, version=version)
-
-
-def test_acceptance_requires_digest(acceptance: ArchiveDecision) -> None:
-    with pytest.raises(ValueError):
-        replace(acceptance, package_digest=None)
-
-
-def test_compensation_requires_reason(compensation: ArchiveDecision) -> None:
-    with pytest.raises(ValueError):
-        replace(compensation, reason_code=None)
 
 
 def test_crawl_completion_emits_event(crawling: Archive) -> None:

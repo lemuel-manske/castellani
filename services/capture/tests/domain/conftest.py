@@ -1,13 +1,44 @@
 from datetime import UTC, datetime
 
 import pytest
+from support.domain import FakeDiscoveryStore
 
-from domain.capture import URL, Address, CaptureClaim, CrawlScope, Snapshot, Task
+from domain.capture import (
+    URL,
+    Address,
+    CaptureClaim,
+    CrawlFrontier,
+    CrawlScope,
+    DiscoveredPage,
+    DiscoveryPlanner,
+    Snapshot,
+    Task,
+)
 
 
 @pytest.fixture
 def scope() -> CrawlScope:
     return CrawlScope.from_seed("https://example.org/", allowed_origins=("https://other.example/",))
+
+
+@pytest.fixture
+def discovery_store() -> FakeDiscoveryStore:
+    return FakeDiscoveryStore()
+
+
+@pytest.fixture
+def discovery_planner(discovery_store: FakeDiscoveryStore) -> DiscoveryPlanner:
+    return DiscoveryPlanner(discovery_store)
+
+
+@pytest.fixture
+def discovered_page() -> DiscoveredPage:
+    return DiscoveredPage(Address.of("https://example.org/a"), depth=1)
+
+
+@pytest.fixture
+def frontier(scope: CrawlScope) -> CrawlFrontier:
+    return CrawlFrontier("frontier-1", "archive-1", scope=scope, max_depth=2, max_pages=5)
 
 
 @pytest.fixture
@@ -36,7 +67,7 @@ def snapshot(task: Task) -> Snapshot:
         id_="snapshot-1",
         page_id=task.page_id,
         archive_id=task.archive_id,
-        capture_attempt_id="attempt",
+        attempt_id="attempt",
         captured_at=datetime(2026, 1, 1, tzinfo=UTC),
         address=Address.of("https://example.org/"),
         warc_artifact_ids=("warc-1",),

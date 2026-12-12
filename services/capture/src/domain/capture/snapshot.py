@@ -19,7 +19,7 @@ class Snapshot(Entity):
 
     page_id: PageID
     archive_id: ArchiveID
-    capture_attempt_id: CaptureAttemptID
+    attempt_id: CaptureAttemptID
 
     captured_at: datetime
 

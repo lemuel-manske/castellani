@@ -242,7 +242,7 @@ class DynamoCaptureTasks(CaptureTasks):
     ) -> None:
         task = await self.get_task(claim)
 
-        if snapshot.capture_attempt_id != claim.attempt_id:
+        if snapshot.attempt_id != claim.attempt_id:
             raise ValueError("snapshot does not belong to capture attempt")
 
         completed = task.complete(snapshot, outgoing_links)

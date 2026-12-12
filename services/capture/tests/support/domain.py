@@ -2,6 +2,8 @@ import time
 from pathlib import Path
 
 from domain.capture import (
+    URL,
+    WARC,
     Address,
     Archive,
     ArchiveEvent,
@@ -26,8 +28,6 @@ from domain.capture import (
     Snapshot,
     Task,
     TaskStore,
-    URL,
-    WARC,
     WARCArtifact,
     WARCStore,
 )
@@ -161,9 +161,9 @@ class FakeCaptureTasks(CaptureTasks):
         return self.claimed
 
     async def renew(self, claim: CaptureClaim) -> CaptureClaim:
-        return CaptureClaim(
-            claim.archive_id, claim.attempt_id, claim.page_id, claim.fence, time.time() + 120
-        )
+        now = time.time()
+
+        return claim.renew(now + 120, now)
 
     async def get_task(self, claim: CaptureClaim) -> Task:
         return self.task

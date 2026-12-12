@@ -16,11 +16,6 @@ from domain.capture import (
 
 
 @pytest.fixture
-def archives() -> ArchiveStore:
-    return FakeArchiveStore()
-
-
-@pytest.fixture
 def manifest() -> CrawlManifest:
     return CrawlManifest(
         id_="manifest-1",
@@ -30,6 +25,11 @@ def manifest() -> CrawlManifest:
         warc_artifact_ids=("warc-1",),
         closed_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
+
+
+@pytest.fixture
+def archives() -> ArchiveStore:
+    return FakeArchiveStore()
 
 
 @pytest.fixture

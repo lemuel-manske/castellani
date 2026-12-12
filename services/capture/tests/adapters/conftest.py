@@ -65,7 +65,7 @@ def captured_snapshot(active_capture_claim: CaptureClaim) -> Snapshot:
         id_="snapshot",
         page_id=active_capture_claim.page_id,
         archive_id=active_capture_claim.archive_id,
-        capture_attempt_id=active_capture_claim.attempt_id,
+        attempt_id=active_capture_claim.attempt_id,
         captured_at=datetime(2026, 1, 1, tzinfo=UTC),
         address=Address.of("https://example.com"),
         warc_artifact_ids=("warc-1",),

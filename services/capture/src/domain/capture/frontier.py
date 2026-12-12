@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from ..roles import AggregateRoot
@@ -53,3 +53,48 @@ class CrawlFrontier(AggregateRoot):
 
         if self.closed_at is not None and self.outstanding_pages:
             raise ValueError("a closed frontier cannot have outstanding pages")
+
+    def admit(self, count: int = 1) -> CrawlFrontier:
+        if self.closed_at is not None:
+            raise ValueError("frontier is closed")
+
+        if count < 1:
+            raise ValueError("admitted page count must be positive")
+
+        if self.admitted_pages + count > self.max_pages:
+            raise ValueError("frontier page limit exceeded")
+
+        return replace(
+            self,
+            admitted_pages=self.admitted_pages + count,
+            outstanding_pages=self.outstanding_pages + count,
+        )
+
+    def complete_page(self) -> CrawlFrontier:
+        if self.closed_at is not None or self.outstanding_pages == 0:
+            raise ValueError("frontier has no outstanding pages")
+
+        return replace(
+            self,
+            outstanding_pages=self.outstanding_pages - 1,
+            completed_pages=self.completed_pages + 1,
+        )
+
+    def fail_page(self) -> CrawlFrontier:
+        if self.closed_at is not None or self.outstanding_pages == 0:
+            raise ValueError("frontier has no outstanding pages")
+
+        return replace(
+            self,
+            outstanding_pages=self.outstanding_pages - 1,
+            failed_pages=self.failed_pages + 1,
+        )
+
+    def close(self, closed_at: datetime) -> CrawlFrontier:
+        if self.closed_at is not None:
+            raise ValueError("frontier is already closed")
+
+        if self.outstanding_pages:
+            raise ValueError("a closed frontier cannot have outstanding pages")
+
+        return replace(self, closed_at=closed_at)
