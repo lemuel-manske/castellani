@@ -59,10 +59,8 @@ from .dead_letter import (
 from .discovery import (
     MAX_DEPTH_UPDATES_PER_BATCH,
     MAX_NEW_PAGES_PER_BATCH,
-    DiscoveredPage,
     DiscoveryPlan,
     DiscoveryPlanner,
-    DiscoveryStore,
 )
 from .frontier import (
     CrawlFrontier,
@@ -161,10 +159,8 @@ __all__ = [
     "DEAD_LETTER_RECONCILED",
     "DeadLetter",
     "DeadLetterStore",
-    "DiscoveredPage",
     "DiscoveryPlan",
     "DiscoveryPlanner",
-    "DiscoveryStore",
     "HostRateLimiter",
     "InvalidArchiveDecision",
     "InvalidCaptureClaimRenewal",

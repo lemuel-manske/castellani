@@ -10,6 +10,7 @@ from support.clock import SimpleClock
 
 from adapters.browser import BrowserPageCapture
 from adapters.persistence.dynamodb.capture_tasks import DynamoCaptureTasks
+from adapters.persistence.dynamodb.task import DynamoTaskStore
 from domain.capture import TASK_RUNNING, URL, Address, CaptureClaim, Snapshot
 from topology.tables import TASK_TABLE
 
@@ -31,6 +32,11 @@ def dynamo_capture_tasks(
     dynamodb: DynamoDBClient, capture_clock: SimpleClock
 ) -> DynamoCaptureTasks:
     return DynamoCaptureTasks(dynamodb, 60, clock=capture_clock)
+
+
+@pytest.fixture
+def task_store(dynamodb: DynamoDBClient) -> DynamoTaskStore:
+    return DynamoTaskStore(dynamodb)
 
 
 @pytest.fixture

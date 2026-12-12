@@ -7,10 +7,9 @@ from typing import Final, Literal
 from ..roles import AggregateRoot, DomainEvent
 from .archive_id import ArchiveID
 from .crawl import CrawlScope
-from .discovered_page import DiscoveredPage
-from .page import PageID
+from .page import Page, PageID
 from .snapshot import Snapshot
-from .url import URL, Address, InvalidURL
+from .url import Address, InvalidURL
 
 TASK_PENDING: Final = "PENDING"
 TASK_RUNNING: Final = "RUNNING"
@@ -31,13 +30,13 @@ def discover_pages(
     scope: CrawlScope,
     source_depth: int,
     max_depth: int,
-) -> tuple[DiscoveredPage, ...]:
+) -> tuple[Page, ...]:
     depth = source_depth + 1
 
     if depth > max_depth:
         return ()
 
-    discovered: dict[URL, DiscoveredPage] = {}
+    discovered: dict[PageID, Page] = {}
 
     for link in outgoing:
         if not scope.contains(link):
@@ -50,10 +49,7 @@ def discover_pages(
 
         discovered.setdefault(
             address.url,
-            DiscoveredPage(
-                address=address,
-                depth=depth,
-            ),
+            Page(address=address),
         )
 
     return tuple(discovered.values())
@@ -70,6 +66,12 @@ class Task(AggregateRoot):
     error_code: str | None = None
 
     events: tuple[TaskCaptured, ...] = field(default=(), compare=False, repr=False)
+
+    def update_depth(self, depth: int) -> Task:
+        if depth < 0 or depth >= self.depth:
+            raise ValueError("new depth must be nonnegative and shallower")
+
+        return replace(self, depth=depth)
 
     def start(self) -> Task:
         if self.status != TASK_PENDING:
@@ -95,7 +97,7 @@ class Task(AggregateRoot):
         outgoing: tuple[str, ...],
         scope: CrawlScope,
         max_depth: int,
-    ) -> tuple[DiscoveredPage, ...]:
+    ) -> tuple[Page, ...]:
         return discover_pages(outgoing, scope, self.depth, max_depth)
 
 
@@ -106,6 +108,11 @@ class TaskStore(ABC):
         archive_id: ArchiveID,
         page_id: PageID,
     ) -> Task | None: ...
+
+    @abstractmethod
+    async def find_capture(
+        self, archive_id: ArchiveID, page_id: PageID
+    ) -> TaskCaptured | None: ...
 
     @abstractmethod
     async def fail_pending(

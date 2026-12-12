@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
-from support.domain import FakeDiscoveryStore
+from support.domain import FakePageStore, FakeTaskStore
 
 from domain.capture import (
     URL,
@@ -9,8 +9,8 @@ from domain.capture import (
     CaptureClaim,
     CrawlFrontier,
     CrawlScope,
-    DiscoveredPage,
     DiscoveryPlanner,
+    Page,
     Snapshot,
     Task,
 )
@@ -22,18 +22,26 @@ def scope() -> CrawlScope:
 
 
 @pytest.fixture
-def discovery_store() -> FakeDiscoveryStore:
-    return FakeDiscoveryStore()
+def page_store() -> FakePageStore:
+    return FakePageStore()
 
 
 @pytest.fixture
-def discovery_planner(discovery_store: FakeDiscoveryStore) -> DiscoveryPlanner:
-    return DiscoveryPlanner(discovery_store)
+def task_store() -> FakeTaskStore:
+    return FakeTaskStore()
 
 
 @pytest.fixture
-def discovered_page() -> DiscoveredPage:
-    return DiscoveredPage(Address.of("https://example.org/a"), depth=1)
+def discovery_planner(
+    page_store: FakePageStore,
+    task_store: FakeTaskStore,
+) -> DiscoveryPlanner:
+    return DiscoveryPlanner(page_store, task_store)
+
+
+@pytest.fixture
+def discovered_page() -> Page:
+    return Page(Address.of("https://example.org/a"))
 
 
 @pytest.fixture

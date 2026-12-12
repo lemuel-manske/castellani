@@ -1,157 +1,233 @@
-from dataclasses import replace
+from datetime import UTC, datetime
 
 import pytest
-from support.domain import FakeDiscoveryStore
+from support.domain import FakePageStore, FakeTaskStore
 
-from domain.capture import (
-    Address,
-    CrawlScope,
-    DiscoveredPage,
-    DiscoveryPlanner,
-    Task,
-)
+from domain.capture import Address, CrawlScope, DiscoveryPlanner, Page, Snapshot, Task
 
 
-def test_discovered_page_rejects_negative_depth(discovered_page: DiscoveredPage) -> None:
-    with pytest.raises(ValueError):
-        replace(discovered_page, depth=-1)
-
-
-def test_planner_admits_new_page(
+async def test_planner_admits_new_page(
     discovery_planner: DiscoveryPlanner,
     task: Task,
     scope: CrawlScope,
-    discovered_page: DiscoveredPage,
+    discovered_page: Page,
 ) -> None:
-    plan = discovery_planner.plan(
+    plan = await discovery_planner.plan(
         task, scope, (discovered_page,), max_depth=3, admitted=1, maximum=5
     )
 
-    assert plan.new_pages == (discovered_page,)
+    assert len(plan.new_pages) == 1
+    assert plan.new_pages[0] == discovered_page
 
 
-def test_planner_excludes_parent(
+async def test_planner_creates_task_at_next_depth(
     discovery_planner: DiscoveryPlanner,
     task: Task,
     scope: CrawlScope,
+    discovered_page: Page,
 ) -> None:
-    page = DiscoveredPage(
-        Address.of("https://example.org/"),
-        depth=1,
+    plan = await discovery_planner.plan(
+        task, scope, (discovered_page,), max_depth=3, admitted=1, maximum=5
     )
 
-    plan = discovery_planner.plan(task, scope, (page,), max_depth=3, admitted=1, maximum=5)
+    assert len(plan.new_tasks) == 1
+    assert plan.new_tasks[0] == Task(task.archive_id, discovered_page.id, 1)
 
-    assert plan.new_pages == ()
+
+async def test_planner_creates_task_for_known_page(
+    discovery_planner: DiscoveryPlanner,
+    page_store: FakePageStore,
+    task: Task,
+    scope: CrawlScope,
+    discovered_page: Page,
+) -> None:
+    page_store.pages[discovered_page.id] = discovered_page
+
+    plan = await discovery_planner.plan(
+        task, scope, (discovered_page,), max_depth=3, admitted=1, maximum=5
+    )
+
+    assert len(plan.new_tasks) == 1
+    assert plan.new_tasks[0] == Task(task.archive_id, discovered_page.id, 1)
 
 
-def test_planner_respects_capacity(
+async def test_planner_does_not_recreate_known_page(
+    discovery_planner: DiscoveryPlanner,
+    page_store: FakePageStore,
+    task: Task,
+    scope: CrawlScope,
+    discovered_page: Page,
+) -> None:
+    page_store.pages[discovered_page.id] = discovered_page
+
+    plan = await discovery_planner.plan(
+        task, scope, (discovered_page,), max_depth=3, admitted=1, maximum=5
+    )
+
+    assert not plan.new_pages
+
+
+async def test_planner_excludes_parent(
     discovery_planner: DiscoveryPlanner,
     task: Task,
     scope: CrawlScope,
-    discovered_page: DiscoveredPage,
 ) -> None:
-    plan = discovery_planner.plan(
+    page = Page(Address.of("https://example.org/"))
+
+    plan = await discovery_planner.plan(task, scope, (page,), max_depth=3, admitted=1, maximum=5)
+
+    assert not plan.new_tasks
+
+
+async def test_planner_respects_capacity(
+    discovery_planner: DiscoveryPlanner,
+    task: Task,
+    scope: CrawlScope,
+    discovered_page: Page,
+) -> None:
+    plan = await discovery_planner.plan(
         task, scope, (discovered_page,), max_depth=3, admitted=5, maximum=5
     )
 
-    assert plan.new_pages == ()
+    assert not plan.new_tasks
 
 
-def test_planner_respects_new_page_batch_limit(
+async def test_planner_respects_new_page_batch_limit(
     discovery_planner: DiscoveryPlanner,
     task: Task,
     scope: CrawlScope,
-    discovered_page: DiscoveredPage,
+    discovered_page: Page,
 ) -> None:
-    plan = discovery_planner.plan(
+    plan = await discovery_planner.plan(
         task, scope, (discovered_page,), max_depth=3, admitted=1, maximum=5, max_new_pages=0
     )
 
-    assert plan.new_pages == ()
+    assert not plan.new_tasks
 
 
-def test_planner_uses_smallest_discovered_depth(
+async def test_planner_updates_existing_task_at_shallower_depth(
     discovery_planner: DiscoveryPlanner,
+    page_store: FakePageStore,
+    task_store: FakeTaskStore,
     task: Task,
     scope: CrawlScope,
-    discovered_page: DiscoveredPage,
+    discovered_page: Page,
 ) -> None:
-    plan = discovery_planner.plan(
-        task,
-        scope,
-        (replace(discovered_page, depth=3), discovered_page),
-        max_depth=3,
-        admitted=1,
-        maximum=5,
+    page_store.pages[discovered_page.id] = discovered_page
+
+    task_store.tasks[(task.archive_id, discovered_page.id)] = Task(
+        task.archive_id, discovered_page.id, 2
     )
 
-    assert plan.new_pages == (discovered_page,)
-
-
-def test_planner_updates_existing_page_at_shallower_depth(
-    discovery_planner: DiscoveryPlanner,
-    discovery_store: FakeDiscoveryStore,
-    task: Task,
-    scope: CrawlScope,
-    discovered_page: DiscoveredPage,
-) -> None:
-    discovery_store.pages[discovered_page.url_key] = replace(discovered_page, depth=2)
-
-    plan = discovery_planner.plan(
+    plan = await discovery_planner.plan(
         task, scope, (discovered_page,), max_depth=3, admitted=2, maximum=5
     )
 
-    assert plan.depth_updates == {discovered_page.url_key: 1}
+    assert plan.depth_updates == {discovered_page.id: 1}
 
 
-def test_planner_does_not_update_existing_page_at_same_depth(
+async def test_planner_does_not_update_existing_task_at_same_depth(
     discovery_planner: DiscoveryPlanner,
-    discovery_store: FakeDiscoveryStore,
+    page_store: FakePageStore,
+    task_store: FakeTaskStore,
     task: Task,
     scope: CrawlScope,
-    discovered_page: DiscoveredPage,
+    discovered_page: Page,
 ) -> None:
-    discovery_store.pages[discovered_page.url_key] = discovered_page
+    page_store.pages[discovered_page.id] = discovered_page
 
-    plan = discovery_planner.plan(
+    task_store.tasks[(task.archive_id, discovered_page.id)] = Task(
+        task.archive_id, discovered_page.id, 1
+    )
+
+    plan = await discovery_planner.plan(
         task, scope, (discovered_page,), max_depth=3, admitted=2, maximum=5
     )
 
     assert plan.depth_updates == {}
 
 
-def test_planner_revisits_outgoing_links_after_depth_improvement(
+async def test_planner_revisits_capture_links_after_depth_improvement(
     discovery_planner: DiscoveryPlanner,
-    discovery_store: FakeDiscoveryStore,
+    page_store: FakePageStore,
+    task_store: FakeTaskStore,
     task: Task,
     scope: CrawlScope,
-    discovered_page: DiscoveredPage,
+    discovered_page: Page,
 ) -> None:
-    discovery_store.pages[discovered_page.url_key] = replace(
-        discovered_page, depth=3, outgoing_links=("https://example.org/child",)
+    page_store.pages[discovered_page.id] = discovered_page
+
+    existing = Task(task.archive_id, discovered_page.id, depth=3)
+
+    snapshot = Snapshot(
+        id_="snapshot",
+        archive_id=task.archive_id,
+        page_id=discovered_page.id,
+        attempt_id="attempt",
+        captured_at=datetime(2026, 1, 1, tzinfo=UTC),
+        address=discovered_page.address,
+        warc_artifact_ids=("warc",),
     )
 
-    plan = discovery_planner.plan(
+    completed = existing.start() \
+        .complete(snapshot, ("https://example.org/child",))
+
+    task_store.tasks[(task.archive_id, discovered_page.id)] = completed
+    task_store.captures[(task.archive_id, discovered_page.id)] = completed.events[0]
+
+    plan = await discovery_planner.plan(
         task, scope, (discovered_page,), max_depth=3, admitted=2, maximum=5
     )
 
-    child = Address.of("https://example.org/child")
+    child = Page(Address.of("https://example.org/child"))
 
-    assert plan.new_pages == (DiscoveredPage(child, 2),)
+    assert len(plan.new_tasks) == 1
+    assert plan.new_tasks[0] == Task(task.archive_id, child.id, 2)
 
 
-def test_planner_respects_depth_update_batch_limit(
+async def test_planner_respects_depth_update_batch_limit(
     discovery_planner: DiscoveryPlanner,
-    discovery_store: FakeDiscoveryStore,
+    page_store: FakePageStore,
+    task_store: FakeTaskStore,
     task: Task,
     scope: CrawlScope,
-    discovered_page: DiscoveredPage,
+    discovered_page: Page,
 ) -> None:
-    discovery_store.pages[discovered_page.url_key] = replace(discovered_page, depth=2)
+    page_store.pages[discovered_page.id] = discovered_page
 
-    plan = discovery_planner.plan(
+    task_store.tasks[(task.archive_id, discovered_page.id)] = Task(
+        task.archive_id, discovered_page.id, 2
+    )
+
+    plan = await discovery_planner.plan(
         task, scope, (discovered_page,), max_depth=3, admitted=2, maximum=5, max_depth_updates=0
     )
 
     assert plan.depth_updates == {}
+
+
+async def test_planner_rejects_out_of_scope_page(
+    discovery_planner: DiscoveryPlanner, task: Task, scope: CrawlScope
+) -> None:
+    page = Page(Address.of("https://outside.example/"))
+
+    plan = await discovery_planner.plan(task, scope, (page,), max_depth=3, admitted=1, maximum=5)
+
+    assert not plan.new_tasks
+
+
+async def test_planner_rejects_task_with_missing_page(
+    discovery_planner: DiscoveryPlanner,
+    task_store: FakeTaskStore,
+    task: Task,
+    scope: CrawlScope,
+    discovered_page: Page,
+) -> None:
+    task_store.tasks[(task.archive_id, discovered_page.id)] = Task(
+        task.archive_id, discovered_page.id, 2
+    )
+
+    with pytest.raises(RuntimeError, match="existing task references a missing page"):
+        await discovery_planner.plan(
+            task, scope, (discovered_page,), max_depth=3, admitted=2, maximum=5
+        )

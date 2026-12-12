@@ -1,6 +1,6 @@
 import pytest
 
-from domain.capture import CrawlScope, Task
+from domain.capture import Address, CrawlScope, Page, Task
 
 
 @pytest.mark.parametrize("url", ["https://example.org/page", "https://other.example/path"])
@@ -13,10 +13,10 @@ def test_scope_rejects_other_origins_and_invalid_urls(scope: CrawlScope, url: st
     assert not scope.contains(url)
 
 
-def test_discovery_increments_depth(task: Task, scope: CrawlScope) -> None:
+def test_discovery_returns_page(task: Task, scope: CrawlScope) -> None:
     pages = task.discover(("https://example.org/page",), scope, max_depth=1)
 
-    assert pages[0].depth == 1
+    assert pages[0] == Page(Address.of("https://example.org/page"))
 
 
 def test_discovery_respects_maximum_depth(task: Task, scope: CrawlScope) -> None:

@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from ..roles import DomainService, ValueObject
-from .archive import ArchiveID
 from .crawl import CrawlScope
-from .discovered_page import DiscoveredPage
-from .task import Task, discover_pages
-from .url import URL
+from .page import Page, PageID, PageStore
+from .task import Task, TaskStore, discover_pages
 
 MAX_NEW_PAGES_PER_BATCH = 30
 MAX_DEPTH_UPDATES_PER_BATCH = 18
@@ -18,88 +15,99 @@ MAX_DEPTH_UPDATES_PER_BATCH = 18
 
 @dataclass(frozen=True)
 class DiscoveryPlan(ValueObject):
-    new_pages: tuple[DiscoveredPage, ...]
-    depth_updates: Mapping[URL, int]
-
-
-class DiscoveryStore(ABC):
-    @abstractmethod
-    def find(self, archive_id: ArchiveID, url: URL) -> DiscoveredPage | None: ...
+    new_pages: tuple[Page, ...]
+    new_tasks: tuple[Task, ...]
+    depth_updates: Mapping[PageID, int]
 
 
 class DiscoveryPlanner(DomainService):
-    def __init__(self, pages: DiscoveryStore) -> None:
+    def __init__(self, pages: PageStore, tasks: TaskStore) -> None:
         self.pages = pages
+        self.tasks = tasks
 
-    def plan(
+    async def plan(
         self,
         parent: Task,
         scope: CrawlScope,
-        discovered: tuple[DiscoveredPage, ...],
+        discovered: tuple[Page, ...],
         max_depth: int,
         admitted: int,
         maximum: int,
         max_new_pages: int = MAX_NEW_PAGES_PER_BATCH,
         max_depth_updates: int = MAX_DEPTH_UPDATES_PER_BATCH,
     ) -> DiscoveryPlan:
-        queue = deque(discovered)
+        queue = deque((page, parent.depth + 1) for page in discovered)
 
         remaining = max(0, maximum - admitted)
 
-        depth_updates: dict[URL, int] = {}
-        new_pages: dict[URL, DiscoveredPage] = {}
-        seen: dict[URL, int] = {}
+        depth_updates: dict[PageID, int] = {}
+        new_pages: dict[PageID, Page] = {}
+        new_tasks: dict[PageID, Task] = {}
+        seen: dict[PageID, int] = {}
 
         while queue:
-            page = queue.popleft()
+            page, depth = queue.popleft()
 
-            url = page.url_key
+            page_id = page.id
 
-            if url == parent.page_id:
+            if (
+                page_id == parent.page_id
+                or depth > max_depth
+                or not scope.contains(page.address.navigation_url)
+            ):
                 continue
 
-            previous_depth = seen.get(url)
+            previous_depth = seen.get(page_id)
 
-            if previous_depth is not None and page.depth >= previous_depth:
+            if previous_depth is not None and depth >= previous_depth:
                 continue
 
-            seen[url] = page.depth
+            seen[page_id] = depth
 
-            if url in new_pages:
-                new_pages[url] = replace(new_pages[url], depth=page.depth)
-
-                continue
-
-            existing = self.pages.find(parent.archive_id, url)
-
-            if existing is None:
-                if len(new_pages) < remaining and len(new_pages) < max_new_pages:
-                    new_pages[url] = page
+            if page_id in new_tasks:
+                new_tasks[page_id] = new_tasks[page_id].update_depth(depth)
 
                 continue
 
-            if existing.address.navigation_url != page.address.navigation_url:
+            existing_page = await self.pages.find(page_id)
+
+            if (
+                existing_page is not None
+                and existing_page.address.navigation_url != page.address.navigation_url
+            ):
                 raise RuntimeError(
                     "URL identity hash collision: stored navigation identity differs"
                 )
 
-            if existing.depth <= page.depth:
+            existing = await self.tasks.find(parent.archive_id, page_id)
+
+            if existing is None:
+                if len(new_tasks) < remaining and len(new_tasks) < max_new_pages:
+                    if existing_page is None:
+                        new_pages[page_id] = page
+
+                    new_tasks[page_id] = Task(
+                        archive_id=parent.archive_id, page_id=page_id, depth=depth
+                    )
+
                 continue
 
-            if url not in depth_updates and len(depth_updates) >= max_depth_updates:
+            if existing_page is None:
+                raise RuntimeError("existing task references a missing page")
+
+            if existing.depth <= depth:
                 continue
 
-            depth_updates[url] = min(depth_updates.get(url, page.depth), page.depth)
+            if page_id not in depth_updates and len(depth_updates) >= max_depth_updates:
+                continue
 
-            queue.extend(
-                discover_pages(
-                    existing.outgoing_links,
-                    scope,
-                    page.depth,
-                    max_depth,
+            depth_updates[page_id] = min(depth_updates.get(page_id, depth), depth)
+            capture = await self.tasks.find_capture(parent.archive_id, page_id)
+
+            if capture is not None:
+                children = discover_pages(
+                    capture.outgoing_links, scope, depth, max_depth
                 )
-            )
+                queue.extend((child, depth + 1) for child in children)
 
-        urls = tuple(new_pages.values())
-
-        return DiscoveryPlan(urls, depth_updates)
+        return DiscoveryPlan(tuple(new_pages.values()), tuple(new_tasks.values()), depth_updates)

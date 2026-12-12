@@ -17,8 +17,6 @@ from domain.capture import (
     CrawlManifestStore,
     DeadLetter,
     DeadLetterStore,
-    DiscoveredPage,
-    DiscoveryStore,
     HostRateLimiter,
     Page,
     PageBatch,
@@ -27,6 +25,7 @@ from domain.capture import (
     PreparationLease,
     Snapshot,
     Task,
+    TaskCaptured,
     TaskStore,
     WARCArtifact,
     WARCStore,
@@ -51,9 +50,14 @@ class FakeDeadLetterStore(DeadLetterStore):
 class FakeTaskStore(TaskStore):
     def __init__(self) -> None:
         self.failed: list[tuple[str, PageID]] = []
+        self.tasks: dict[tuple[str, PageID], Task] = {}
+        self.captures: dict[tuple[str, PageID], TaskCaptured] = {}
 
     async def find(self, archive_id: str, page_id: PageID) -> Task | None:
-        return None
+        return self.tasks.get((archive_id, page_id))
+
+    async def find_capture(self, archive_id: str, page_id: PageID) -> TaskCaptured | None:
+        return self.captures.get((archive_id, page_id))
 
     async def fail_pending(
         self, archive_id: str, page_id: PageID, reason_code: str, message: str
@@ -134,14 +138,6 @@ class FakeCrawlManifestStore(CrawlManifestStore):
         self.saved = manifest
 
 
-class FakeDiscoveryStore(DiscoveryStore):
-    def __init__(self) -> None:
-        self.pages: dict[URL, DiscoveredPage] = {}
-
-    def find(self, archive_id: str, url: URL) -> DiscoveredPage | None:
-        return self.pages.get(url)
-
-
 class FakeCaptureTasks(CaptureTasks):
     def __init__(self) -> None:
         self.task = Task("archive", URL.of("https://example.com"), 0)
@@ -181,12 +177,13 @@ class FakeCaptureTasks(CaptureTasks):
 class FakePageStore(PageStore):
     def __init__(self) -> None:
         self.page: Page | None = Page(Address.of("https://example.com"))
+        self.pages: dict[PageID, Page] = {}
 
     async def find(self, page_id: PageID) -> Page | None:
         if self.page is not None and self.page.id == page_id:
             return self.page
 
-        return None
+        return self.pages.get(page_id)
 
     async def get_all(self, archive_id: str, limit: int, cursor: str | None) -> PageBatch:
         raise NotImplementedError
