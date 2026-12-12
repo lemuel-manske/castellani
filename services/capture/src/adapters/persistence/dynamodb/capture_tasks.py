@@ -89,6 +89,24 @@ def renew_task(
     return claim_from_item(response["Attributes"])
 
 
+def read_task(client: DynamoDBClient, claim: CaptureClaim) -> tuple[Task, CaptureClaim]:
+    response = client.get_item(
+        TableName=TASK_TABLE,
+        Key={"archive_id": {"S": claim.archive_id}, "url_key": {"S": claim.page_id.key}},
+        ConsistentRead=True,
+    )
+    item = response.get("Item")
+
+    if item is None:
+        raise CaptureTaskUnavailable()
+
+    task = task_from_item(item)
+
+    current = claim_from_item(item)
+
+    return task, current
+
+
 class DynamoCaptureTasks(CaptureTasks):
     def __init__(
         self,
@@ -148,7 +166,26 @@ class DynamoCaptureTasks(CaptureTasks):
         return await complete_before_cancellation(asyncio.to_thread(do_renew))
 
     async def get_task(self, claim: CaptureClaim) -> Task:
-        raise NotImplementedError
+        def do_get_task() -> Task:
+            task, current = read_task(self.client, claim)
+            now = self.clock()
+
+            if task.status != "RUNNING":
+                raise CaptureTaskUnavailable()
+
+            if (
+                current.archive_id != claim.archive_id
+                or current.page_id != claim.page_id
+                or current.attempt_id != claim.attempt_id
+                or current.fence != claim.fence
+                or current.lease_until <= now
+                or claim.lease_until <= now
+            ):
+                raise CaptureTaskUnavailable()
+
+            return task
+
+        return await complete_before_cancellation(asyncio.to_thread(do_get_task))
 
     async def complete(
         self, claim: CaptureClaim, snapshot: Snapshot, outgoing_links: tuple[str, ...]

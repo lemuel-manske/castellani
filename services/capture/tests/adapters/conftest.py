@@ -9,6 +9,8 @@ from support.clock import SimpleClock
 
 from adapters.browser import BrowserPageCapture
 from adapters.persistence.dynamodb.capture_tasks import DynamoCaptureTasks
+from domain.capture import URL, CaptureClaim
+from topology.tables import TASK_TABLE
 
 
 @pytest.fixture
@@ -19,8 +21,41 @@ def browser_capture() -> BrowserPageCapture:
 
 
 @pytest.fixture
-def dynamo_capture_tasks(dynamodb: DynamoDBClient) -> DynamoCaptureTasks:
-    return DynamoCaptureTasks(dynamodb, 60, clock=SimpleClock(now=100))
+def capture_clock() -> SimpleClock:
+    return SimpleClock(now=100)
+
+
+@pytest.fixture
+def dynamo_capture_tasks(
+    dynamodb: DynamoDBClient, capture_clock: SimpleClock
+) -> DynamoCaptureTasks:
+    return DynamoCaptureTasks(dynamodb, 60, clock=capture_clock)
+
+
+@pytest.fixture
+def active_capture_claim(dynamodb: DynamoDBClient) -> CaptureClaim:
+    claim = CaptureClaim(
+        archive_id="archive",
+        page_id=URL.of("https://example.com"),
+        attempt_id="attempt",
+        fence=1,
+        lease_until=120,
+    )
+
+    dynamodb.put_item(
+        TableName=TASK_TABLE,
+        Item={
+            "archive_id": {"S": claim.archive_id},
+            "url_key": {"S": claim.page_id.key},
+            "depth": {"N": "0"},
+            "status": {"S": "RUNNING"},
+            "attempt_id": {"S": claim.attempt_id},
+            "fence": {"N": "1"},
+            "lease_until": {"N": "120"},
+        },
+    )
+
+    return claim
 
 
 @pytest.fixture

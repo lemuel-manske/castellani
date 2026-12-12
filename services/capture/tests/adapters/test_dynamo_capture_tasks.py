@@ -1,11 +1,14 @@
+from dataclasses import replace
+
 import pytest
 from mypy_boto3_dynamodb.client import DynamoDBClient
+from support.clock import SimpleClock
 
 from adapters.persistence.dynamodb.capture_tasks import (
     CaptureTaskUnavailable,
     DynamoCaptureTasks,
 )
-from domain.capture import URL, CaptureClaim
+from domain.capture import URL, CaptureClaim, Task
 from topology.tables import TASK_TABLE
 
 
@@ -194,3 +197,78 @@ async def test_renew_rejects_expired_claim(
 
     with pytest.raises(CaptureTaskUnavailable):
         await dynamo_capture_tasks.renew(claim)
+
+
+@pytest.mark.integration
+async def test_get_task_returns_claimed_task(
+    dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
+) -> None:
+    task = await dynamo_capture_tasks.get_task(active_capture_claim)
+
+    assert task == Task(
+        archive_id="archive",
+        page_id=URL.of("https://example.com"),
+        depth=0,
+        status="RUNNING",
+    )
+
+
+@pytest.mark.integration
+async def test_get_task_rejects_missing_task(dynamo_capture_tasks: DynamoCaptureTasks) -> None:
+    claim = CaptureClaim("archive", "attempt", URL.of("https://example.com"), 1, 120)
+
+    with pytest.raises(CaptureTaskUnavailable):
+        await dynamo_capture_tasks.get_task(claim)
+
+
+@pytest.mark.integration
+async def test_get_task_rejects_stale_attempt(
+    dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
+) -> None:
+    claim = replace(active_capture_claim, attempt_id="old-attempt")
+
+    with pytest.raises(CaptureTaskUnavailable):
+        await dynamo_capture_tasks.get_task(claim)
+
+
+@pytest.mark.integration
+async def test_get_task_rejects_stale_fence(
+    dynamo_capture_tasks: DynamoCaptureTasks, active_capture_claim: CaptureClaim
+) -> None:
+    claim = replace(active_capture_claim, fence=2)
+
+    with pytest.raises(CaptureTaskUnavailable):
+        await dynamo_capture_tasks.get_task(claim)
+
+
+@pytest.mark.integration
+async def test_get_task_rejects_expired_claim(
+    dynamo_capture_tasks: DynamoCaptureTasks,
+    active_capture_claim: CaptureClaim,
+    capture_clock: SimpleClock,
+) -> None:
+    capture_clock.advance(20)
+
+    with pytest.raises(CaptureTaskUnavailable):
+        await dynamo_capture_tasks.get_task(active_capture_claim)
+
+
+@pytest.mark.integration
+async def test_get_task_rejects_completed_task(
+    dynamodb: DynamoDBClient,
+    dynamo_capture_tasks: DynamoCaptureTasks,
+) -> None:
+    claim = CaptureClaim("archive", "attempt", URL.of("https://example.com"), 1, 120)
+
+    dynamodb.put_item(
+        TableName=TASK_TABLE,
+        Item={
+            "archive_id": {"S": claim.archive_id},
+            "url_key": {"S": claim.page_id.key},
+            "depth": {"N": "0"},
+            "status": {"S": "COMPLETED"},
+        },
+    )
+
+    with pytest.raises(CaptureTaskUnavailable):
+        await dynamo_capture_tasks.get_task(claim)
