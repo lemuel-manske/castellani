@@ -1,10 +1,27 @@
 import asyncio
-from collections.abc import Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from functools import partial
 from typing import Any, ParamSpec, TypeVar
 
 P = ParamSpec("P")
 T = TypeVar("T")
+
+
+async def complete_before_cancellation(operation: Awaitable[T]) -> T:
+    """
+    Wait for the operation to finish before propagating cancellation.
+    """
+
+    task = asyncio.ensure_future(operation)
+
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        try:
+            await task
+        except Exception:
+            pass
+        raise
 
 
 def awaitable(func: Callable[P, T]) -> Callable[P, Coroutine[None, None, T]]:

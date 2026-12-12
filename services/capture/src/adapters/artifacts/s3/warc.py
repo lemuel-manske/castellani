@@ -21,6 +21,7 @@ from domain.capture import (
     WARCStore,
 )
 from topology.buckets import WARC_BUCKET
+from utils.fn import complete_before_cancellation
 
 CHUNK_SIZE = 1024 * 1024
 
@@ -139,16 +140,7 @@ class S3WARCStore(WARCStore):
         def do_save() -> WARCArtifact:
             return put(self.client, source, archive_id)
 
-        operation = asyncio.create_task(asyncio.to_thread(do_save))
-
-        try:
-            return await asyncio.shield(operation)
-        except asyncio.CancelledError:
-            try:
-                await operation
-            except Exception:
-                pass
-            raise
+        return await complete_before_cancellation(asyncio.to_thread(do_save))
 
     async def download(self, artifact_id: WARCArtifactID, dest: Path) -> Path:
         def do_download() -> Path:
@@ -193,13 +185,4 @@ class S3WARCStore(WARCStore):
                 if temporary is not None:
                     temporary.unlink(missing_ok=True)
 
-        operation = asyncio.create_task(asyncio.to_thread(do_download))
-
-        try:
-            return await asyncio.shield(operation)
-        except asyncio.CancelledError:
-            try:
-                await operation
-            except Exception:
-                pass
-            raise
+        return await complete_before_cancellation(asyncio.to_thread(do_download))

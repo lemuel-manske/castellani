@@ -15,6 +15,7 @@ def test_scope_rejects_other_origins_and_invalid_urls(scope: CrawlScope, url: st
 
 def test_discovery_increments_depth(task: Task, scope: CrawlScope) -> None:
     pages = task.discover(("https://example.org/page",), scope, max_depth=1)
+
     assert pages[0].depth == 1
 
 

@@ -10,8 +10,22 @@ from config.environment import (
     CAPTURE_AWS_SECRET_ACCESS_KEY,
     CAPTURE_DYNAMODB_ENDPOINT_URL,
 )
+from topology.tables import TASK_TABLE
 
-TABLES: tuple[CreateTableInputTypeDef, ...] = ()
+TABLES: tuple[CreateTableInputTypeDef, ...] = (
+    {
+        "TableName": TASK_TABLE,
+        "KeySchema": [
+            {"AttributeName": "archive_id", "KeyType": "HASH"},
+            {"AttributeName": "url_key", "KeyType": "RANGE"},
+        ],
+        "AttributeDefinitions": [
+            {"AttributeName": "archive_id", "AttributeType": "S"},
+            {"AttributeName": "url_key", "AttributeType": "S"},
+        ],
+        "BillingMode": "PAY_PER_REQUEST",
+    },
+)
 
 
 def new_dynamodb_client() -> DynamoDBClient:
@@ -29,8 +43,10 @@ def new_dynamodb_client() -> DynamoDBClient:
 def setup_dynamodb(client: DynamoDBClient) -> None:
     for table in TABLES:
         client.create_table(**table)
+        client.get_waiter("table_exists").wait(TableName=table["TableName"])
 
 
 def cleanup_dynamodb(client: DynamoDBClient) -> None:
     for table in reversed(TABLES):
         client.delete_table(TableName=table["TableName"])
+        client.get_waiter("table_not_exists").wait(TableName=table["TableName"])

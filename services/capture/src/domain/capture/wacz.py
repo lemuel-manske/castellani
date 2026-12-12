@@ -6,6 +6,8 @@ from pathlib import Path
 
 from crawler.wacz import create_wacz, validate_wacz
 
+from utils.fn import complete_before_cancellation
+
 from ..roles import Entity, ValueObject
 from .archive_id import ArchiveID
 from .manifest import CrawlManifest, CrawlManifestID
@@ -99,16 +101,7 @@ class WACZArtifactFactory:
                 create_wacz(warc_files, wacz_path)
                 validate_wacz(wacz_path, [path.name for path in warc_files])
 
-            building = asyncio.create_task(asyncio.to_thread(build))
-
-            try:
-                await asyncio.shield(building)
-            except asyncio.CancelledError:
-                try:
-                    await building
-                except Exception:
-                    pass
-                raise
+            await complete_before_cancellation(asyncio.to_thread(build))
 
             return await self.artifacts.save(
                 wacz_path,

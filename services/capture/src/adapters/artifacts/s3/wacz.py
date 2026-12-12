@@ -18,6 +18,7 @@ from domain.capture import (
     WACZStore,
 )
 from topology.buckets import WACZ_BUCKET
+from utils.fn import complete_before_cancellation
 
 CHUNK_SIZE = 1024 * 1024
 
@@ -143,28 +144,10 @@ class S3WACZStore(WACZStore):
                 wacz=WACZ(digest=sha256, content_length=size),
             )
 
-        operation = asyncio.create_task(asyncio.to_thread(do_save))
-
-        try:
-            return await asyncio.shield(operation)
-        except asyncio.CancelledError:
-            try:
-                await operation
-            except Exception:
-                pass
-            raise
+        return await complete_before_cancellation(asyncio.to_thread(do_save))
 
     async def delete(self, archive_id: ArchiveID) -> None:
         def do_delete() -> None:
             self.client.delete_object(Bucket=WACZ_BUCKET, Key=artifact_key(archive_id))
 
-        operation = asyncio.create_task(asyncio.to_thread(do_delete))
-
-        try:
-            await asyncio.shield(operation)
-        except asyncio.CancelledError:
-            try:
-                await operation
-            except Exception:
-                pass
-            raise
+        await complete_before_cancellation(asyncio.to_thread(do_delete))

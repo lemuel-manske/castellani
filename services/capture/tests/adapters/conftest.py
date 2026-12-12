@@ -4,8 +4,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from crawler import CaptureLimits
+from mypy_boto3_dynamodb.client import DynamoDBClient
+from support.clock import SimpleClock
 
 from adapters.browser import BrowserPageCapture
+from adapters.persistence.dynamodb.capture_tasks import DynamoCaptureTasks
 
 
 @pytest.fixture
@@ -13,6 +16,11 @@ def browser_capture() -> BrowserPageCapture:
     return BrowserPageCapture(
         CaptureLimits(allow_private_networks=True),
     )
+
+
+@pytest.fixture
+def dynamo_capture_tasks(dynamodb: DynamoDBClient) -> DynamoCaptureTasks:
+    return DynamoCaptureTasks(dynamodb, 60, clock=SimpleClock(now=100))
 
 
 @pytest.fixture

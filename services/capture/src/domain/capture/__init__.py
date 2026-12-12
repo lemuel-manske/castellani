@@ -29,6 +29,7 @@ from .archive import (
     WACZPrepared,
 )
 from .attempt import (
+    new_attempt_id,
     CaptureAttempt,
     CaptureAttemptID,
 )
@@ -207,4 +208,5 @@ __all__ = [
     "WARCArtifactID",
     "WARCArtifactIntegrityError",
     "WARCStore",
+    "new_attempt_id",
 ]

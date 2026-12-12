@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Literal
 
-from ..roles import Entity
+from ..roles import AggregateRoot
 from .archive_id import ArchiveID
 from .crawl import CrawlScope
 from .discovered_page import DiscoveredPage
@@ -49,7 +49,7 @@ def discover_pages(
 
 
 @dataclass(frozen=True)
-class Task(Entity):
+class Task(AggregateRoot):
     id: TaskID
 
     page_id: PageID
