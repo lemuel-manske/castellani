@@ -23,6 +23,8 @@ class Snapshot(Entity):
 
     captured_at: datetime
 
+    # May not be the same Page.address;
+    # The final address reached during this capture, after redirects.
     address: Address
 
     warc_artifact_ids: tuple[WARCArtifactID, ...]

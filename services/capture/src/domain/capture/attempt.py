@@ -4,9 +4,10 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from ..roles import Entity
+from .archive_id import ArchiveID
 from .attempt_id import CaptureAttemptID
+from .page import PageID
 from .snapshot_id import SnapshotID
-from .task_id import TaskID
 
 
 def new_attempt_id() -> CaptureAttemptID:
@@ -19,7 +20,8 @@ class CaptureAttempt(Entity):
 
     fence: int
 
-    task_id: TaskID
+    archive_id: ArchiveID
+    page_id: PageID
     snapshot_id: SnapshotID | None = None
 
     def succeded(self) -> bool:

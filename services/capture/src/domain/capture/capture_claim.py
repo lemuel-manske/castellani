@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from ..roles import ValueObject
 from .archive_id import ArchiveID
 from .attempt_id import CaptureAttemptID
+from .page import PageID
 from .snapshot import Snapshot
 from .task import Task
-from .task_id import TaskID
 from .url import URL
 
 
@@ -18,7 +18,7 @@ class InvalidCaptureClaimRenewal(ValueError):
 class CaptureClaim(ValueObject):
     archive_id: ArchiveID
     attempt_id: CaptureAttemptID
-    task_id: TaskID
+    page_id: PageID
 
     fence: int
     lease_until: float
@@ -26,7 +26,7 @@ class CaptureClaim(ValueObject):
     def verify_renewal(self, renewed: "CaptureClaim", now: float) -> None:
         if (
             renewed.archive_id != self.archive_id
-            or renewed.task_id != self.task_id
+            or renewed.page_id != self.page_id
             or renewed.attempt_id != self.attempt_id
             or renewed.fence != self.fence
             or renewed.lease_until <= max(self.lease_until, now)

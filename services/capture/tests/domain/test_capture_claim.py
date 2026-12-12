@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from domain.capture import CaptureClaim, InvalidCaptureClaimRenewal
+from domain.capture import URL, CaptureClaim, InvalidCaptureClaimRenewal
 
 
 def test_claim_accepts_extended_lease(capture_claim: CaptureClaim) -> None:
@@ -29,5 +29,5 @@ def test_claim_rejects_changed_fence(capture_claim: CaptureClaim) -> None:
 def test_claim_rejects_changed_task(capture_claim: CaptureClaim) -> None:
     with pytest.raises(InvalidCaptureClaimRenewal):
         capture_claim.verify_renewal(
-            replace(capture_claim, task_id="another-task", lease_until=120), 110
+            replace(capture_claim, page_id=URL.of("https://other.example/"), lease_until=120), 110
         )

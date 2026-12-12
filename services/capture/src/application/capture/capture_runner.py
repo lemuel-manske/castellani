@@ -11,6 +11,7 @@ from domain.capture import (
     CaptureTasks,
     HostRateLimiter,
     InvalidCaptureClaimRenewal,
+    PageStore,
     Snapshot,
     WARCStore,
 )
@@ -26,6 +27,7 @@ class CaptureRunner:
     def __init__(
         self,
         tasks: CaptureTasks,
+        pages: PageStore,
         reservations: CaptureReservationStore,
         rate_limiter: HostRateLimiter,
         capture: PageCapture,
@@ -33,6 +35,7 @@ class CaptureRunner:
         root: Path,
     ) -> None:
         self.tasks = tasks
+        self.pages = pages
         self.reservations = reservations
         self.rate_limiter = rate_limiter
         self.capture = capture
@@ -57,13 +60,18 @@ class CaptureRunner:
 
             if (
                 claim.archive_id != archive_id
-                or task.id != claim.task_id
+                or task.page_id != claim.page_id
                 or task.archive_id != claim.archive_id
-                or task.url != URL(url)
+                or claim.page_id != URL(url)
             ):
                 raise CaptureLeaseLost("claimed task does not match requested task")
 
-            await self.rate_limiter.wait(task.url, claim.attempt_id)
+            page = await self.pages.find(task.page_id)
+
+            if page is None or page.id != task.page_id:
+                raise RuntimeError("claimed page is missing or does not match task")
+
+            await self.rate_limiter.wait(page.address.url, claim.attempt_id)
 
             reservation = await self.reservations.reserve(claim.attempt_id)
 
@@ -76,7 +84,7 @@ class CaptureRunner:
             self.root.mkdir(parents=True, exist_ok=True)
 
             with tempfile.TemporaryDirectory(dir=self.root) as directory:
-                result = await self.capture.capture(task.address, Path(directory))
+                result = await self.capture.capture(page.address, Path(directory))
 
                 artifacts = [
                     await self.warcs.save(path, task.archive_id) for path in result.warc_files

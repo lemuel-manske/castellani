@@ -36,6 +36,9 @@ class URL(ValueObject):
 
         return cls(f"v{URL_IDENTITY_VERSION}-{digest}")
 
+    def __str__(self) -> str:
+        return self.key
+
 
 @dataclass(frozen=True)
 class Address(ValueObject):

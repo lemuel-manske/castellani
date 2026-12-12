@@ -18,7 +18,9 @@ from topology.tables import TASK_TABLE
 from utils.fn import complete_before_cancellation
 
 from .errors import is_conditional_failure
-from .items import task_from_item
+from .items import claim_from_item, task_from_item
+
+MAX_CLOCK_SKEW: float = 0.0001
 
 
 class CaptureTaskUnavailable(RuntimeError):
@@ -40,7 +42,6 @@ def claim_task(
             "SET #status = :running, attempt_id = :attempt, lease_until = :lease ADD fence :one"
         ),
         ConditionExpression=(
-            "attribute_type(task_id, :string_type) AND "
             "(#status = :pending OR (#status = :running AND lease_until <= :now))"
         ),
         ExpressionAttributeNames={"#status": "status"},
@@ -51,27 +52,41 @@ def claim_task(
             ":lease": {"N": str(lease_until)},
             ":now": {"N": str(now)},
             ":one": {"N": "1"},
-            ":string_type": {"S": "S"},
         },
         ReturnValues="ALL_NEW",
         ReturnValuesOnConditionCheckFailure="ALL_OLD",
     )
 
-    item = response["Attributes"]
+    return claim_from_item(response["Attributes"])
 
-    task_id = item["task_id"].get("S")
-    fence = item["fence"].get("N")
 
-    assert task_id is not None
-    assert fence is not None
-
-    return CaptureClaim(
-        archive_id=archive_id,
-        task_id=task_id,
-        attempt_id=attempt_id,
-        fence=int(fence),
-        lease_until=lease_until,
+def renew_task(
+    client: DynamoDBClient,
+    claim: CaptureClaim,
+    now: float,
+    lease_until: float,
+) -> CaptureClaim:
+    response = client.update_item(
+        TableName=TASK_TABLE,
+        Key={"archive_id": {"S": claim.archive_id}, "url_key": {"S": claim.page_id.key}},
+        UpdateExpression="SET lease_until = :lease",
+        ConditionExpression=(
+            "#status = :running AND attempt_id = :attempt AND fence = :fence "
+            "AND lease_until = :previous AND lease_until > :now"
+        ),
+        ExpressionAttributeNames={"#status": "status"},
+        ExpressionAttributeValues={
+            ":running": {"S": "RUNNING"},
+            ":attempt": {"S": claim.attempt_id},
+            ":fence": {"N": str(claim.fence)},
+            ":previous": {"N": str(claim.lease_until)},
+            ":now": {"N": str(now)},
+            ":lease": {"N": str(lease_until)},
+        },
+        ReturnValues="ALL_NEW",
     )
+
+    return claim_from_item(response["Attributes"])
 
 
 class DynamoCaptureTasks(CaptureTasks):
@@ -118,7 +133,19 @@ class DynamoCaptureTasks(CaptureTasks):
         return await complete_before_cancellation(asyncio.to_thread(do_claim))
 
     async def renew(self, claim: CaptureClaim) -> CaptureClaim:
-        raise NotImplementedError
+        def do_renew() -> CaptureClaim:
+            now = self.clock()
+            lease_until = max(now + self.lease_duration, claim.lease_until + MAX_CLOCK_SKEW)
+
+            try:
+                return renew_task(self.client, claim, now, lease_until)
+            except ClientError as error:
+                if is_conditional_failure(error):
+                    raise
+
+                raise CaptureTaskUnavailable() from error
+
+        return await complete_before_cancellation(asyncio.to_thread(do_renew))
 
     async def get_task(self, claim: CaptureClaim) -> Task:
         raise NotImplementedError

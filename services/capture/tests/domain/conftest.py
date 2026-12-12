@@ -1,6 +1,6 @@
 import pytest
 
-from domain.capture import Address, CaptureClaim, CrawlScope, Task
+from domain.capture import URL, CaptureClaim, CrawlScope, Task
 
 
 @pytest.fixture
@@ -11,10 +11,8 @@ def scope() -> CrawlScope:
 @pytest.fixture
 def task() -> Task:
     return Task(
-        id="task-1",
-        page_id="page-1",
         archive_id="archive-1",
-        address=Address.of("https://example.org/"),
+        page_id=URL.of("https://example.org/"),
         depth=0,
     )
 
@@ -23,7 +21,7 @@ def task() -> Task:
 def capture_claim(task: Task) -> CaptureClaim:
     return CaptureClaim(
         archive_id=task.archive_id,
-        task_id=task.id,
+        page_id=task.page_id,
         attempt_id="attempt",
         fence=1,
         lease_until=100,

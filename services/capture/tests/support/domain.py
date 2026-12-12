@@ -2,8 +2,6 @@ import time
 from pathlib import Path
 
 from domain.capture import (
-    URL,
-    WARC,
     Address,
     Archive,
     ArchiveEvent,
@@ -20,10 +18,16 @@ from domain.capture import (
     DiscoveredPage,
     DiscoveryStore,
     HostRateLimiter,
+    Page,
+    PageBatch,
+    PageID,
+    PageStore,
     PreparationLease,
     Snapshot,
     Task,
     TaskStore,
+    URL,
+    WARC,
     WARCArtifact,
     WARCStore,
 )
@@ -46,13 +50,15 @@ class FakeDeadLetterStore(DeadLetterStore):
 
 class FakeTaskStore(TaskStore):
     def __init__(self) -> None:
-        self.failed: list[tuple[str, URL]] = []
+        self.failed: list[tuple[str, PageID]] = []
 
-    async def find_by_page(self, archive_id: str, page_id: str) -> Task | None:
+    async def find(self, archive_id: str, page_id: PageID) -> Task | None:
         return None
 
-    async def fail_pending(self, archive_id: str, url: URL, reason_code: str, message: str) -> None:
-        self.failed.append((archive_id, url))
+    async def fail_pending(
+        self, archive_id: str, page_id: PageID, reason_code: str, message: str
+    ) -> None:
+        self.failed.append((archive_id, page_id))
 
 
 class FakeArchiveStore(ArchiveStore):
@@ -138,10 +144,11 @@ class FakeDiscoveryStore(DiscoveryStore):
 
 class FakeCaptureTasks(CaptureTasks):
     def __init__(self) -> None:
-        self.task = Task("task", "page", "archive", Address.of("https://example.com"), 0)
+        self.task = Task("archive", URL.of("https://example.com"), 0)
+
         self.claimed = CaptureClaim(
             archive_id="archive",
-            task_id="task",
+            page_id=self.task.page_id,
             attempt_id="attempt",
             fence=1,
             lease_until=time.time() + 60,
@@ -155,7 +162,7 @@ class FakeCaptureTasks(CaptureTasks):
 
     async def renew(self, claim: CaptureClaim) -> CaptureClaim:
         return CaptureClaim(
-            claim.archive_id, claim.task_id, claim.attempt_id, claim.fence, time.time() + 120
+            claim.archive_id, claim.attempt_id, claim.page_id, claim.fence, time.time() + 120
         )
 
     async def get_task(self, claim: CaptureClaim) -> Task:
@@ -169,6 +176,20 @@ class FakeCaptureTasks(CaptureTasks):
 
     async def release(self, claim: CaptureClaim) -> None:
         self.released = True
+
+
+class FakePageStore(PageStore):
+    def __init__(self) -> None:
+        self.page: Page | None = Page(Address.of("https://example.com"))
+
+    async def find(self, page_id: PageID) -> Page | None:
+        if self.page is not None and self.page.id == page_id:
+            return self.page
+
+        return None
+
+    async def get_all(self, archive_id: str, limit: int, cursor: str | None) -> PageBatch:
+        raise NotImplementedError
 
 
 class FakeCaptureReservationStore(CaptureReservationStore):

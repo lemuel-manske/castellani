@@ -55,7 +55,7 @@ class DiscoveryPlanner(DomainService):
 
             url = page.url_key
 
-            if url == parent.url:
+            if url == parent.page_id:
                 continue
 
             previous_depth = seen.get(url)

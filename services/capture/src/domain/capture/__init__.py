@@ -29,15 +29,16 @@ from .archive import (
     WACZPrepared,
 )
 from .attempt import (
-    new_attempt_id,
     CaptureAttempt,
     CaptureAttemptID,
+    new_attempt_id,
 )
 from .capture_claim import (
     CaptureClaim,
     CaptureTasks,
     InvalidCaptureClaimRenewal,
 )
+from .collection import Collection, CollectionID
 from .crawl import (
     CrawlFinalizer,
     CrawlScope,
@@ -81,7 +82,6 @@ from .outbox import (
     OutboxStore,
 )
 from .page import (
-    CollectionID,
     Page,
     PageBatch,
     PageID,
@@ -94,7 +94,6 @@ from .snapshot import (
 )
 from .task import (
     Task,
-    TaskID,
     TaskStatus,
     TaskStore,
 )
@@ -142,6 +141,7 @@ __all__ = [
     "CaptureReservationLostError",
     "CaptureReservationStore",
     "CaptureTasks",
+    "Collection",
     "CollectionID",
     "CrawlCompleted",
     "CrawlFinalizer",
@@ -190,7 +190,6 @@ __all__ = [
     "SnapshotStore",
     "StartCrawlCommand",
     "Task",
-    "TaskID",
     "TaskStatus",
     "TaskStore",
     "URL",

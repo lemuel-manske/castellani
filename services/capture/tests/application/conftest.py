@@ -6,6 +6,7 @@ from support.domain import (
     FakeCaptureReservationStore,
     FakeCaptureTasks,
     FakeHostRateLimiter,
+    FakePageStore,
     FakeWARCStore,
 )
 
@@ -20,7 +21,12 @@ def capture_tasks() -> CaptureTasks:
 
 
 @pytest.fixture
-def reservations() -> CaptureReservationStore:
+def page_store() -> FakePageStore:
+    return FakePageStore()
+
+
+@pytest.fixture
+def reservation_store() -> CaptureReservationStore:
     return FakeCaptureReservationStore()
 
 
@@ -42,15 +48,17 @@ def warc_store() -> WARCStore:
 @pytest.fixture
 def capture_runner(
     capture_tasks: FakeCaptureTasks,
-    reservations: FakeCaptureReservationStore,
+    page_store: FakePageStore,
+    reservation_store: FakeCaptureReservationStore,
     host_limiter: FakeHostRateLimiter,
     page_capture: FakePageCapture,
     warc_store: FakeWARCStore,
-    tmp_path: Path
+    tmp_path: Path,
 ) -> CaptureRunner:
     return CaptureRunner(
         capture_tasks,
-        reservations,
+        page_store,
+        reservation_store,
         host_limiter,
         page_capture,
         warc_store,

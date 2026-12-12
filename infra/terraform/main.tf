@@ -119,6 +119,25 @@ resource "aws_dynamodb_table" "capture_frontier" {
   }
 }
 
+resource "aws_dynamodb_table" "capture_tasks" {
+  name         = "capture_tasks"
+  billing_mode = "PAY_PER_REQUEST"
+
+  hash_key  = "archive_id"
+  range_key = "url_key"
+
+  attribute {
+    name = "archive_id"
+    type = "S"
+  }
+
+  attribute {
+    name = "url_key"
+    type = "S"
+  }
+
+}
+
 resource "aws_dynamodb_table" "capture_outbox" {
   name         = "capture_outbox"
   billing_mode = "PAY_PER_REQUEST"

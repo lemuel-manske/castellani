@@ -1,10 +1,10 @@
 from contracts.messages import CAPTURE_PAGE_EVENT
 from domain.capture import (
-    URL,
     DeadLetter,
     DeadLetterStore,
     TaskStore,
 )
+from domain.capture.page import page_id_from_key
 
 
 class DeadLetterAccounting:
@@ -26,11 +26,11 @@ class DeadLetterAccounting:
             if letter.archive_id is None or letter.resource_id is None:
                 return
 
-            url = URL(letter.resource_id)
+            page_id = page_id_from_key(letter.resource_id)
 
             await self.tasks.fail_pending(
                 letter.archive_id,
-                url,
+                page_id,
                 letter.reason_code,
                 "page task was dead-lettered",
             )

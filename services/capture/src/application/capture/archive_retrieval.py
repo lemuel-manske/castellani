@@ -63,12 +63,12 @@ class ArchiveRetrieval:
         items: list[PageItem] = []
 
         for page in batch.pages:
-            task = await self.tasks.find_by_page(archive_id, page.id_)
+            task = await self.tasks.find(archive_id, page.id)
 
             if task is None:
                 raise MissingTaskError()
 
-            snapshot = await self.snapshots.find_by_page(archive_id, page.id_)
+            snapshot = await self.snapshots.find_by_page(archive_id, page.id)
 
             items.append(
                 PageItem(

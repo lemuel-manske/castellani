@@ -9,7 +9,6 @@ from .archive_id import ArchiveID
 from .crawl import CrawlScope
 from .discovered_page import DiscoveredPage
 from .page import PageID
-from .task_id import TaskID
 from .url import URL, Address, InvalidURL
 
 type TaskStatus = Literal["PENDING", "RUNNING", "COMPLETED", "FAILED"]
@@ -50,21 +49,13 @@ def discover_pages(
 
 @dataclass(frozen=True)
 class Task(AggregateRoot):
-    id: TaskID
-
-    page_id: PageID
     archive_id: ArchiveID
-
-    address: Address
+    page_id: PageID
 
     depth: int
 
     status: TaskStatus = "PENDING"
     error_code: str | None = None
-
-    @property
-    def url(self) -> URL:
-        return self.address.url
 
     def discover(
         self,
@@ -77,7 +68,7 @@ class Task(AggregateRoot):
 
 class TaskStore(ABC):
     @abstractmethod
-    async def find_by_page(
+    async def find(
         self,
         archive_id: ArchiveID,
         page_id: PageID,
@@ -87,7 +78,7 @@ class TaskStore(ABC):
     async def fail_pending(
         self,
         archive_id: ArchiveID,
-        url: URL,
+        page_id: PageID,
         reason_code: str,
         message: str,
     ) -> None: ...

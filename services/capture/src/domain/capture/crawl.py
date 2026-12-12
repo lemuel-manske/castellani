@@ -7,8 +7,8 @@ from typing import Any
 from ..roles import ValueObject
 from .archive import ArchiveID, ArchiveStore
 from .attempt_id import CaptureAttemptID
+from .collection import CollectionID
 from .manifest import CrawlManifestStore
-from .page import CollectionID
 from .url import URL, Address, InvalidURL
 
 

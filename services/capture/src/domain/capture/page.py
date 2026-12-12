@@ -3,19 +3,27 @@ from dataclasses import dataclass
 
 from ..roles import Entity
 from .archive_id import ArchiveID
-from .url import Address
+from .collection import CollectionID
+from .url import URL, Address
 
-type CollectionID = str
-type PageID = str
+type PageID = URL
+
+
+def page_id_from_key(key: str) -> PageID:
+    return URL(key)
 
 
 @dataclass(frozen=True)
 class Page(Entity):
-    id_: PageID
-
-    collection_id: CollectionID
-
     address: Address
+
+    @property
+    def id(self) -> PageID:
+        return self.address.url
+
+    @property
+    def collection_id(self) -> CollectionID:
+        return self.address.origin()
 
 
 @dataclass(frozen=True)
@@ -25,6 +33,9 @@ class PageBatch:
 
 
 class PageStore(ABC):
+    @abstractmethod
+    async def find(self, page_id: PageID) -> Page | None: ...
+
     @abstractmethod
     async def get_all(
         self,
